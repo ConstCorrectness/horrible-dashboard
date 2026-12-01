@@ -90,6 +90,20 @@ flowchart TD
 
 When `dotnet` is not installed on the host (or `ch-auth-helper` fails to build), `_get_helper_path` returns `None` instead of crashing with an unhandled `FileNotFoundError` / 500, and `_run_helper` falls back directly to `httpx` (`_ch_auth_flow_post`) with `_auth_flow_headers` (verified live end-to-end on Linux 2026-11-17: SMS dispatched and verified via plain `httpx`). If `Program.cs` is newer than an existing `ch-auth-helper` binary on disk, `_get_helper_path` also triggers a rebuild automatically so a stale binary cannot shadow header updates.
 
+#### Silent SMS no-shows & diagnosing `start_phone_number_auth` responses (2026-12-01)
+
+`POST /start_phone_number_auth` (logged as `ch-auth-http [start]` in `logs/backend.log`) answers `200 OK` with `"success": true`, `"is_blocked": false`, and `"send_rc_token": true` even when Clubhouse silently chooses **not** to send an SMS. The distinguishing fields in the JSON reply are `num_digits` and `previous_sequence`:
+
+| Case | `200 OK` JSON shape | What actually happens |
+| --- | --- | --- |
+| **Registered E.164 number (SMS dispatched)** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true,"num_digits":6,"previous_sequence":152}` | Clubhouse matched the account and dispatched the 6-digit SMS. |
+| **Valid-format but unregistered / mistyped E.164 number (silent no-op)** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true,"num_digits":6}` (no `previous_sequence`) | No SMS is sent; a follow-up `/complete_phone_number_auth` answers `is_verified: false`, `number_of_attempts_remaining: 0`, `"that code expired. request a new one."`. |
+| **Invalid / unassigned area code (e.g. `+15550100123`)** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true}` (neither `num_digits` nor `previous_sequence`) | No SMS is sent. |
+
+- **`"send_rc_token": true` is not an error signal:** Clubhouse returns `"send_rc_token": true` on working SMS dispatches too; the reliable indicator in `logs/backend.log` that Clubhouse matched an existing account and sent an SMS is the presence of `previous_sequence`.
+- **Common E.164 input pitfall:** `ClubhouseWidget.tsx` only validates `^\+\d{7,15}$`, so omitting `+1` (`+5551234567`), adding a duplicate `1` (`+115551234567`), or adding `+1` to a non-NANP number passes client validation and yields a `200 OK` without `previous_sequence` (and without an SMS) instead of an error. For example, probing `+12025550123` produces `num_digits: 6` without `previous_sequence`.
+- **Exemption status (verified 2026-12-01):** Clubdeck's live `https://www.clubdeck.app/release/version.json` still serves `clubhouse/android/clubdeck/2578` (`24.01.02` / `3375`), which remains exempted from the Android `"login did not pass token validation!"` gate, and `POST /call_phone_number_auth` also answers `200 {"success": true, "error_message": null}` under the same headers.
+
 ### 3. Token-Connect — the working path
 
 `POST /auth/token` (the **"Auth token"** tab) takes an `auth_token` + `user_id` captured from a real logged-in Clubhouse session and validates them against **`/get_profile`** (of the account's own id) — deliberately **not** `/me`, see the route-block note below. It needs no attestation and is the supported way to link an account. Capture the token from the official app's traffic (or a prior successful sign-in); it is stored server-side only.

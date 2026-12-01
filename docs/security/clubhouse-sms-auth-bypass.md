@@ -207,3 +207,22 @@ sequenceDiagram
     API-->>Widget: 200 OK ClubhouseStatus(connected=True, ...)
     Widget-->>User: Transition to connected RoomsPanel (using 26.11.12 / 1039311 headers)
 ```
+
+---
+
+## 5. Live Response Shapes & Troubleshooting Silent SMS No-Shows
+
+Live verification on **2026-12-01** confirmed that Clubdeck's `https://www.clubdeck.app/release/version.json` still decrypts to `clubhouse/android/clubdeck/2578` (`24.01.02` / `3375`) and remains exempted from the Android `"login did not pass token validation!"` gate (with `POST /call_phone_number_auth` also answering `200 {"success": true, "error_message": null}` under those same headers).
+
+However, `POST /start_phone_number_auth` always returns `HTTP 200` with `"success": true`, `"is_blocked": false`, and `"send_rc_token": true` across three distinct outcomes — only one of which actually dispatches an SMS:
+
+| Case | `200 OK` JSON fields | Behavior |
+| --- | --- | --- |
+| **Registered E.164 number (SMS dispatched)** | `num_digits: 6` **and** `previous_sequence: 152` | Account matched; 6-digit SMS dispatched. |
+| **Valid-format but unregistered / mistyped E.164 number (e.g. `+12025550123`, `+5551234567`, `+115551234567`)** | `num_digits: 6` only (**no** `previous_sequence`) | Silent no-op; no SMS sent. Subsequent `/complete_phone_number_auth` immediately returns `is_verified: false`, `number_of_attempts_remaining: 0`, `"that code expired. request a new one."`. |
+| **Invalid / unassigned area code (e.g. `+15550100123`)** | Neither `num_digits` nor `previous_sequence` | Silent no-op; no SMS sent. |
+
+Two practical takeaways when diagnosing a missing SMS in `logs/backend.log`:
+
+1. **`"send_rc_token": true` is normal** on working SMS dispatches and does not mean the attestation gate blocked the request. Look for **`previous_sequence`** instead.
+2. **Missing `previous_sequence` + immediate `0 attempts remaining` (`"that code expired"`)** points to an E.164 formatting/registration mismatch (for example, omitting `+1`, prepending a duplicate `1`, or adding `+1` to a non-NANP number — all of which pass `^\+\d{7,15}$` in `ClubhouseWidget.tsx`) rather than Clubhouse revoking the Clubdeck exemption.
