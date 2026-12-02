@@ -120,6 +120,17 @@ pnpm build && pnpm --filter @horrible/desktop run package   # apps/desktop/relea
 pnpm smoke:desktop                                         # drive it end to end
 ```
 
+## Run Horrible Interp (standalone IDE)
+
+```bash
+pnpm dev:interp           # FastAPI backend (:8010) + Horrible Interp Vite UI (:5174)
+pnpm dev:interp:desktop   # Horrible Interp Electron shell + supervised backend (:8010)
+pnpm build:interp-runtime # Build relocatable Python + llama-cpp-python + uv runtime
+pnpm build:interp         # Build @horrible/interp-web + native installers in apps/interp-desktop/release/
+```
+
+Horrible Interp runs with `HORRIBLE_APP_PROFILE=interp` so its SQLite database, workspaces, and logs stay isolated from `horrible-dashboard`, while `llama.cpp` automatically discovers existing GGUFs in your dashboard, Ollama, and LM Studio folders read-only. See [Horrible Interp (standalone IDE)](architecture/interp-standalone.mdx).
+
 ## Backend on its own
 
 `pnpm dev` already runs the backend; start it standalone only when iterating on Python:
@@ -153,7 +164,12 @@ Every script in the repo-root `package.json`:
 | `pnpm dev:web` | `pnpm --filter @horrible/web dev` | Frontend only (assumes a backend is already up). |
 | `pnpm dev:lan` | `node scripts/dev.mjs --host 0.0.0.0` | Same as `dev` but bound to `0.0.0.0` for LAN / peer-fabric access. |
 | `pnpm dev:desktop` | `node scripts/dev-desktop.mjs` | Desktop layout (Vite + Electron); the shell supervises the backend. Binds `0.0.0.0` by default — `--host 127.0.0.1` for local only. |
+| `pnpm dev:interp` | `node scripts/dev-interp.mjs` | Standalone Horrible Interp browser stack (`backend.interp_app` on `:8010` + `@horrible/interp-web` on `:5174`, `HORRIBLE_APP_PROFILE=interp`). |
+| `pnpm dev:interp:desktop` | `node scripts/dev-interp.mjs --desktop` | Standalone Horrible Interp Electron shell + Vite UI + supervised backend on `:8010`. |
 | `pnpm build` | `pnpm --filter @horrible/web build` | Production web bundle. |
+| `pnpm build:interp-web` | `pnpm --filter @horrible/interp-web build` | Production Horrible Interp web bundle (`apps/interp-web/dist`). |
+| `pnpm build:interp-runtime` | `node scripts/build-backend-runtime.mjs --profile interp` | Build relocatable Python 3.12 runtime with pre-compiled `llama-cpp-python` and bundled `uv` for Horrible Interp installers. |
+| `pnpm build:interp` | `pnpm build:interp-web && pnpm --filter @horrible/interp-desktop dist` | Standalone Horrible Interp installers for this platform (`apps/interp-desktop/release/`). |
 | `pnpm build:desktop` | `pnpm build && pnpm --filter @horrible/desktop dist` | Desktop installers for this platform (electron-builder → `apps/desktop/release/`). |
 | `pnpm smoke:desktop` | `node scripts/desktop-smoke.mjs` | Launch the packaged desktop app and check it end to end (window, backend, CORS and `/ws`, shell commands, shutdown). |
 | `pnpm build:icons` | `node scripts/build_icons.mjs` | Regenerate app icons from source art. |

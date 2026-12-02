@@ -1,0 +1,110 @@
+name: Release Horrible Interp
+
+# Build the standalone Horrible Interp desktop app (apps/interp-desktop) for
+# Linux (AppImage/deb), macOS (dmg/zip arm64 & x64), and Windows (nsis x64) with
+# pre-compiled llama-cpp-python==0.3.34 and bundled uv inside backend-runtime.
+
+on:
+  push:
+    tags:
+      - 'interp-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to build (must already exist)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  create-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Pre-create Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          IS_PRERELEASE=""
+          if [[ "$TAG" == *"-beta"* ]]; then
+            IS_PRERELEASE="--prerelease"
+          fi
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --title "Horrible Interp $TAG" \
+            --notes "Standalone Horrible Interp Release $TAG" \
+            $IS_PRERELEASE
+
+  build:
+    needs: create-release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            args: '--win --x64'
+            manifest: latest.yml
+          - platform: ubuntu-22.04
+            args: '--linux --x64'
+            manifest: latest-linux.yml
+          - platform: macos-latest
+            args: '--mac --arm64'
+            manifest: latest-mac.yml
+            rename: latest-mac-arm64.yml
+          - platform: macos-latest
+            args: '--mac --x64'
+            manifest: latest-mac.yml
+            rename: latest-mac-x64.yml
+
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref }}
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Build bundled backend runtime (with llama-cpp-python + uv)
+        run: node scripts/build-backend-runtime.mjs --profile interp
+
+      - name: Build Horrible Interp UI
+        run: pnpm build:interp-web
+
+      - name: Package Horrible Interp
+        shell: bash
+        run: |
+          set -euo pipefail
+          pnpm --filter @horrible/interp-desktop build
+          pnpm --filter @horrible/interp-desktop exec electron-builder --publish never ${{ matrix.args }}
+
+      - name: Upload to the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cd apps/interp-desktop/release
+          if [ -n "${{ matrix.rename }}" ]; then mv "${{ matrix.manifest }}" "${{ matrix.rename }}"; fi
+          gh release upload "$TAG" \
+            *.exe *.AppImage *.deb *.zip *.dmg *.blockmap \
+            "${{ matrix.rename || matrix.manifest }}" --clobber

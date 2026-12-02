@@ -186,6 +186,17 @@ Resolution is pure and re-read per call, so a test that monkeypatches
 `HORRIBLE_DATA_DIR` between calls is answered honestly. Nothing in `paths` creates
 directories — the caller `mkdir(parents=True, exist_ok=True)`s what it writes.
 
+## Application profiles (`HORRIBLE_APP_PROFILE=interp`) and `uv_bin()`
+
+Setting `HORRIBLE_APP_PROFILE=interp` (used by `backend/interp_app.py`, `scripts/dev-interp.mjs`,
+and the standalone **Horrible Interp** desktop app) isolates `data_dir()`, `cache_dir()`,
+and `log_dir()` from the main dashboard while leaving `config_dir()` (`~/.horrible`) shared:
+
+- **Checkout:** `<repo>/.data-interp`, `<repo>/.cache-interp`, `<repo>/logs-interp`.
+- **Packaged OS locations:** `HorribleInterp` (Windows `%LOCALAPPDATA%` / macOS `Application Support`, `Caches`, `Logs`) and `horrible-interp` (Linux XDG dirs).
+- **Read-only dashboard discovery:** `paths.dashboard_data_dirs()` returns the default-profile checkout and OS data directories so `backend/modules/llamacpp/catalog.py` can index existing `horrible-dashboard` GGUF weights with `origin="dashboard"` (`deletable: false`) without duplicating gigabytes of weights.
+- **Bundled `uv` lookup (`paths.uv_bin()`):** Packaged desktop builds bundle standalone `uv` and `uvx` binaries under `backend-runtime/bin/`. Notebook and training environment managers call `paths.uv_bin()` so packaged installs can provision isolated virtualenvs without a system-wide `uv`.
+
 ## Writing a JSON store
 
 `paths` says *where* a store lives; **`backend/jsonstore.py`** says how to write it.

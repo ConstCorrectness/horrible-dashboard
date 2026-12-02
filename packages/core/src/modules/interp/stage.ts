@@ -29,6 +29,7 @@ export const NATURAL_COMPANIONS: Readonly<
   Partial<Record<SuiteSection, { section: SuiteSection; label: string }>>
 > = {
   [SUITE_SECTIONS.stepper]: { section: SUITE_SECTIONS.model, label: 'Model Explorer' },
+  [SUITE_SECTIONS.chat]: { section: SUITE_SECTIONS.stepper, label: 'Layer Stepper' },
   [SUITE_SECTIONS.lens]: { section: SUITE_SECTIONS.model, label: 'Model Explorer' },
   [SUITE_SECTIONS.model]: { section: SUITE_SECTIONS.lens, label: 'Logit Lens' },
   [SUITE_SECTIONS.attention]: { section: SUITE_SECTIONS.model, label: 'Model Explorer' },

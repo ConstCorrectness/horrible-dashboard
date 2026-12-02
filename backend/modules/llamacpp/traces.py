@@ -38,7 +38,6 @@ import json
 import logging
 import re
 import shutil
-import struct
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -328,8 +327,33 @@ def decode(payload: bytes, dtype: str) -> list[float]:
     return [float(v) for v in decode_array(payload, dtype)]
 
 
+_F16_MAX = 65504.0
+
+
+def _saturate_to_f16_bytes(arr: Any) -> bytes:
+    """Saturate finite values to ``[-65504, 65504]`` so outlier weights do not turn
+    into ``±inf`` on downcast (which would turn downstream RMSNorm / lens into NaN),
+    while preserving true ``±inf`` / ``NaN``.
+    """
+    import numpy as np
+
+    clamped = np.where(np.isfinite(arr), np.clip(arr, -_F16_MAX, _F16_MAX), arr)
+    return clamped.astype("<f2").tobytes()
+
+
 def encode_f16(values: list[float]) -> bytes:
-    return struct.pack(f"<{len(values)}e", *values)
+    import numpy as np
+
+    return _saturate_to_f16_bytes(np.asarray(values, dtype=np.float32))
+
+
+def f32_bytes_to_f16(payload: bytes) -> bytes:
+    """Vectorized f32 -> little-endian f16 conversion with finite saturation."""
+    import numpy as np
+
+    count = len(payload) // 4
+    arr = np.frombuffer(payload, dtype="<f4", count=count)
+    return _saturate_to_f16_bytes(arr)
 
 
 # --- reading ---------------------------------------------------------------

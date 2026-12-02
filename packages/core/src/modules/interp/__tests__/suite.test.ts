@@ -53,9 +53,9 @@ describe('interpretability suite manifest', () => {
     expect(suite().stageHeader).toBe(SubjectBar);
   });
 
-  it('draws all 20 sections from the one tool list, Home first and default', () => {
+  it('draws all 21 sections from the one tool list, Home first and default', () => {
     const sections = suite().sections ?? [];
-    expect(sections).toHaveLength(20);
+    expect(sections).toHaveLength(21);
     expect(sections.map((s) => s.id)).toEqual(SUITE_TOOLS.map((t) => t.section));
     expect(sections.filter((s) => s.default).map((s) => s.id)).toEqual([SUITE_SECTIONS.home]);
   });

@@ -62,6 +62,12 @@ export const THEMES: ThemeDecl[] = [
     title: 'Retro',
     description: 'Beveled grey 90s chrome, square corners, and a teal desktop.',
   },
+  {
+    id: 'unsloth',
+    title: 'Unsloth Emerald',
+    description:
+      'Deep charcoal-slate research workbench with crisp emerald accents and technical radii.',
+  },
 ];
 
 export const THEME_SETTING_KEY = 'settings.theme';

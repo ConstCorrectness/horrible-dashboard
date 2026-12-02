@@ -39,7 +39,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -97,12 +96,7 @@ def _venv_python(venv: Path) -> Path:
 
 
 def _uv() -> str:
-    exe = shutil.which("uv")
-    if exe is None:
-        raise RuntimeError(
-            "uv not found on PATH — install uv to manage the notebook venv"
-        )
-    return exe
+    return paths.uv_bin()
 
 
 def _run(cmd: list[str], progress: ProgressLine | None) -> None:

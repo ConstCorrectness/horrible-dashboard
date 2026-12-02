@@ -292,18 +292,31 @@ def _lmstudio_files() -> list[ModelFile]:
     return found
 
 
+def _dashboard_files() -> list[ModelFile]:
+    """GGUFs already downloaded under horrible-dashboard's store (read-only)."""
+    found: list[ModelFile] = []
+    for root in paths.dashboard_data_dirs():
+        models = root / "llamacpp" / "models"
+        found.extend(_scan(models, "dashboard"))
+    return found
+
+
 def list_models(include_external: bool = True) -> list[ModelFile]:
     """Every GGUF this node could serve, managed ones first."""
     models: list[ModelFile] = _scan(models_root(), "managed")
     for extra in extra_dirs():
         models.extend(_scan(extra, "extra"))
     if include_external:
+        models.extend(_dashboard_files())
         models.extend(_ollama_blobs())
         models.extend(_lmstudio_files())
     seen: set[str] = set()
     unique: list[ModelFile] = []
     for model in models:
-        key = str(model.path)
+        try:
+            key = str(model.path.resolve())
+        except OSError:
+            key = str(model.path)
         if key in seen:
             continue
         seen.add(key)

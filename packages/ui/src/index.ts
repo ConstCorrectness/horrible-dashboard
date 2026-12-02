@@ -1,5 +1,6 @@
 export { AppRoot } from './AppRoot';
 export { AppShell } from './AppShell';
+export { InterpIdeRoot, InterpIdeShell } from './interp/InterpIdeShell';
 // Avatar3D moved to @horrible/core (so core feature modules — e.g. the agent chat
 // widget — can use it without a core→ui cycle). Re-exported here for back-compat.
 export {

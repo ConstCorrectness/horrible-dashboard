@@ -54,6 +54,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -120,15 +121,34 @@ function capture(cmd, args, opts = {}) {
 }
 
 function parseArgs(argv) {
-  const args = { out: join(REPO, 'apps', 'desktop', 'backend-runtime'), clean: false };
+  const args = {
+    profile: 'dashboard',
+    out: null,
+    clean: false,
+    extras: [],
+    bundleUv: false,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--out') {
       args.out = resolve(argv[++i]);
+    } else if (argv[i] === '--profile') {
+      args.profile = String(argv[++i] || 'dashboard');
+    } else if (argv[i] === '--extra') {
+      args.extras.push(String(argv[++i]));
+    } else if (argv[i] === '--bundle-uv') {
+      args.bundleUv = true;
     } else if (argv[i] === '--clean') {
       args.clean = true;
     } else {
       throw new Error(`unknown argument: ${argv[i]}`);
     }
+  }
+  if (args.profile === 'interp') {
+    if (!args.extras.includes('llamacpp')) args.extras.push('llamacpp');
+    args.bundleUv = true;
+    args.out ??= join(REPO, 'apps', 'interp-desktop', 'backend-runtime');
+  } else {
+    args.out ??= join(REPO, 'apps', 'desktop', 'backend-runtime');
   }
   return args;
 }
@@ -244,23 +264,47 @@ function interpreterPath(pythonDir) {
  * packaged app that shipped all of them would be several gigabytes for features most
  * installs never touch. Every extra is lazy-imported and answers with an install hint.
  */
-function installDependencies(python) {
+function installDependencies(python, extras = []) {
   const staging = mkdtempSync(join(tmpdir(), 'hd-reqs-'));
   const requirements = join(staging, 'requirements.txt');
-  log('exporting locked requirements');
-  const exported = capture('uv', [
+  log(`exporting locked requirements${extras.length ? ` (extras: ${extras.join(', ')})` : ''}`);
+  const exportArgs = [
     'export',
     '--frozen',
     '--no-dev',
     '--no-emit-project',
     '--format',
     'requirements-txt',
-  ]);
+    ...extras.flatMap((extra) => ['--extra', extra]),
+  ];
+  const exported = capture('uv', exportArgs);
   writeFileSync(requirements, exported, 'utf8');
 
   log('installing dependencies into the shipped interpreter (this takes a few minutes)');
   run('uv', ['pip', 'install', '--python', python, '--requirement', requirements]);
   rmSync(staging, { recursive: true, force: true });
+}
+
+function bundleUvBinaries(outDir) {
+  const locator = process.platform === 'win32' ? 'where' : 'which';
+  const raw = capture(locator, ['uv']);
+  const uvPath = raw.split(/\r?\n/)[0]?.trim();
+  if (!uvPath || !existsSync(uvPath)) {
+    throw new Error('could not locate `uv` binary to bundle into runtime');
+  }
+  const binDir = join(outDir, 'bin');
+  mkdirSync(binDir, { recursive: true });
+  const ext = process.platform === 'win32' ? '.exe' : '';
+  const destUv = join(binDir, `uv${ext}`);
+  cpSync(uvPath, destUv);
+  if (process.platform !== 'win32') chmodSync(destUv, 0o755);
+  const siblingUvx = join(dirname(uvPath), `uvx${ext}`);
+  if (existsSync(siblingUvx)) {
+    const destUvx = join(binDir, `uvx${ext}`);
+    cpSync(siblingUvx, destUvx);
+    if (process.platform !== 'win32') chmodSync(destUvx, 0o755);
+  }
+  log(`bundled uv -> ${destUv}`);
 }
 
 /**
@@ -336,7 +380,8 @@ function main() {
 
   const pythonDir = installPython(outDir);
   const python = interpreterPath(pythonDir);
-  installDependencies(python);
+  installDependencies(python, args.extras);
+  if (args.bundleUv) bundleUvBinaries(outDir);
   copySource(outDir);
 
   log('pruning');
@@ -363,6 +408,9 @@ function main() {
     join(outDir, 'runtime.json'),
     `${JSON.stringify(
       {
+        profile: args.profile,
+        extras: args.extras,
+        bundledUv: args.bundleUv,
         pythonVersion: PYTHON_VERSION,
         appVersion,
         builtAt: new Date().toISOString(),

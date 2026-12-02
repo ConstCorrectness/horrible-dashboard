@@ -11,6 +11,11 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+import threading
+
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 
@@ -34,9 +39,17 @@ from backend.modules.browser.models import (
     TraceHopModel,
     TraceResponse,
 )
-from backend.modules.browser.session import PAGE_SCRIPTS, page_script, server_browser_enabled
+from backend.modules.browser.session import (
+    PAGE_SCRIPTS,
+    page_script,
+    server_browser_enabled,
+)
 
 router = APIRouter(prefix="/browser", tags=["browser"])
+
+
+_install_lock = threading.Lock()
+_install_state: dict[str, object] = {"installing": False, "error": None}
 
 
 @router.get("/engine", response_model=EngineStatus)
@@ -51,7 +64,54 @@ def engine_status() -> EngineStatus:
         import playwright  # noqa: F401
     except Exception:  # noqa: BLE001
         installed = False
-    return EngineStatus(enabled=server_browser_enabled(), installed=installed)
+    with _install_lock:
+        installing = bool(_install_state["installing"])
+        install_error = (
+            str(_install_state["error"]) if _install_state["error"] else None
+        )
+    return EngineStatus(
+        enabled=server_browser_enabled(),
+        installed=installed,
+        installing=installing,
+        install_error=install_error,
+    )
+
+
+@router.post("/engine/install", response_model=EngineStatus)
+def install_browser_engine() -> EngineStatus:
+    """Install Playwright's headless Chromium binary in a background thread."""
+    with _install_lock:
+        if _install_state["installing"]:
+            return engine_status()
+        _install_state["installing"] = True
+        _install_state["error"] = None
+
+    def _run() -> None:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "playwright", "install", "chromium"],
+                capture_output=True,
+                text=True,
+                timeout=600,
+            )
+            if proc.returncode != 0:
+                detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+                msg = detail[-1] if detail else f"exit code {proc.returncode}"
+                with _install_lock:
+                    _install_state["error"] = msg
+            else:
+                os.environ["HORRIBLE_ENABLE_SERVER_BROWSER"] = "1"
+        except Exception as exc:  # noqa: BLE001
+            with _install_lock:
+                _install_state["error"] = str(exc)
+        finally:
+            with _install_lock:
+                _install_state["installing"] = False
+
+    threading.Thread(
+        target=_run, name="browser-playwright-install", daemon=True
+    ).start()
+    return engine_status()
 
 
 @router.get("/read", response_model=ReaderResponse)
@@ -93,7 +153,9 @@ def extract(req: ExtractRequest) -> ReaderResponse:
 @router.get("/scripts", response_model=PageScriptsResponse)
 def page_scripts() -> PageScriptsResponse:
     """The snapshot/media page scripts, verbatim from `scripts/`."""
-    return PageScriptsResponse(scripts={name: page_script(name) for name in PAGE_SCRIPTS})
+    return PageScriptsResponse(
+        scripts={name: page_script(name) for name in PAGE_SCRIPTS}
+    )
 
 
 @router.get("/history", response_model=HistoryListResponse)

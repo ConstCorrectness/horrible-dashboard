@@ -24,7 +24,9 @@ from urllib.parse import urlsplit
 #: `/ws` check.
 UI_ORIGINS: tuple[str, ...] = (
     "http://localhost:5173",
+    "http://localhost:5174",
     "app://horrible",
+    "app://horrible-interp",
 )
 
 

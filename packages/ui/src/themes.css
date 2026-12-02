@@ -155,6 +155,50 @@
   --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
 }
 
+/* ----------------------------------------------------------------- unsloth --
+ *
+ * Deep charcoal-slate research workbench with crisp emerald accents and sharp
+ * technical radii — the native signature look for Horrible Interp.
+ */
+:root[data-theme='unsloth'] {
+  color-scheme: dark;
+
+  --bg: #0e1015;
+  --bg-raised: #151921;
+  --bg-elevated: #1c212c;
+  --bg-hover: #232a38;
+  --bg-inset: rgb(0 0 0 / 30%);
+
+  --border: #252c3a;
+  --border-strong: #343e52;
+
+  --text-strong: #f3f5f8;
+  --text: #d7dce5;
+  --text-dim: #8b94a6;
+  --text-faint: #5b6374;
+
+  --accent: #10b981;
+  --accent-contrast: #042419;
+
+  --success: #34d399;
+  --warn: #fbbf24;
+  --danger: #f87171;
+
+  --ramp-pos: #38bdf8;
+  --ramp-neg: #fb7185;
+
+  --radius-sm: 1px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
+
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 32%);
+  --shadow-overlay: 0 16px 48px rgb(0 0 0 / 50%);
+
+  --font-sans: 'Geist', 'Segoe UI', system-ui, sans-serif;
+  --font-display: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+}
+
 /* ------------------------------------------------------------------- glass --
  *
  * Translucent chrome over the backdrop: large radii, soft shadows, and real

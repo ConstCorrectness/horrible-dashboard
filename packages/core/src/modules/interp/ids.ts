@@ -14,6 +14,7 @@ export const SUITE_VIEW = 'interpretability.suite';
 /** Rail sections, in progressive IDE rail order. */
 export const SUITE_SECTIONS = {
   home: 'home',
+  chat: 'chat',
   playground: 'playground',
   runtime: 'runtime',
   evals: 'evals',

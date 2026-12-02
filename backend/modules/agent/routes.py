@@ -23,6 +23,7 @@ from backend.modules.agent.models import (
     VllmSpawnRequest,
 )
 from backend.modules.agent import unsloth_audio
+from backend.modules.agent.model_chat import ModelChatStreamRequest, stream_model_chat
 from backend.modules.agent.vllm import vllm_manager
 from backend.modules.telemetry.instrument import instrumented_client, tee_stream
 from backend import paths
@@ -340,6 +341,20 @@ async def chat(req: ChatRequest) -> StreamingResponse:
             span.ok()
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+@router.post("/model-chat/stream")
+async def model_chat_stream(req: ModelChatStreamRequest) -> StreamingResponse:
+    """Direct, un-prompted multi-provider streaming for the Model Chat & Arena view."""
+    if req.provider not in P.PROVIDERS:
+        raise HTTPException(status_code=422, detail=f"Unknown provider: {req.provider}")
+    info = P.provider_for(req.provider)
+    config = _load_config()
+    endpoint = req.endpoint or _endpoint_for(info, config)
+    return StreamingResponse(
+        stream_model_chat(req, endpoint),
+        media_type="application/x-ndjson",
+    )
 
 
 @router.post("/generate")

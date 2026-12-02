@@ -72,6 +72,8 @@ class EngineStatus(BaseModel):
 
     enabled: bool  # HORRIBLE_ENABLE_SERVER_BROWSER=1
     installed: bool  # the `browser-engine` extra (playwright) is importable
+    installing: bool = False
+    install_error: str | None = None
 
 
 # --- network probes ---------------------------------------------------------

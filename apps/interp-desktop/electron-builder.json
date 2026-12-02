@@ -1,0 +1,49 @@
+{
+  "$schema": "https://raw.githubusercontent.com/electron-userland/electron-builder/master/packages/app-builder-lib/scheme.json",
+  "appId": "com.horrible.interp",
+  "productName": "Horrible Interp",
+  "executableName": "horrible-interp",
+  "copyright": "ConstCorrectness",
+  "directories": {
+    "output": "release",
+    "buildResources": "build"
+  },
+  "files": ["dist/**/*.js", "package.json"],
+  "asar": true,
+  "extraResources": [
+    { "from": "../interp-web/dist", "to": "web" },
+    { "from": "backend-runtime", "to": "backend-runtime", "filter": ["**/*", "!.gitkeep"] }
+  ],
+  "artifactName": "${productName}_${version}_${os}_${arch}.${ext}",
+  "electronLanguages": ["en-US"],
+  "win": {
+    "target": [{ "target": "nsis", "arch": ["x64"] }],
+    "icon": "build/icon.ico"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "deleteAppDataOnUninstall": false
+  },
+  "linux": {
+    "target": ["AppImage", "deb"],
+    "category": "Development;Science",
+    "icon": "build/icon.png",
+    "syncDesktopName": true,
+    "extraResources": [{ "from": "build/icon.png", "to": "icon.png" }],
+    "synopsis": "Standalone mechanistic interpretability and local LLM workbench",
+    "maintainer": "ConstCorrectness"
+  },
+  "deb": {
+    "packageName": "horrible-interp"
+  },
+  "mac": {
+    "target": ["dmg", "zip"],
+    "category": "public.app-category.developer-tools",
+    "icon": "build/icon.png",
+    "extendInfo": {
+      "NSMicrophoneUsageDescription": "Voice and audio features may request microphone access."
+    }
+  }
+}

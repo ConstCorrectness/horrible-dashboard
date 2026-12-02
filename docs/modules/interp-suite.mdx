@@ -5,7 +5,7 @@ sidebar_label: Interpretability suite
 
 # Module: interp (the Interpretability & Model Lab IDE)
 
-One IDE window (`interpretability.suite`) fusing model execution, prompt & trajectory debugging, tool-calling evaluations, architecture inspection, activation stepping, and mechanistic interpretability.
+One IDE window (`interpretability.suite`) fusing model execution, prompt & trajectory debugging, tool-calling evaluations, architecture inspection, activation stepping, and mechanistic interpretability. It also powers the standalone [Horrible Interp IDE](../architecture/interp-standalone.mdx) (`horrible-interp`) with companion lab panes and the persistent right-hand Orchestrator side panel.
 
 Previously, `Interpretability`, `llama.cpp`, `WebML Playground`, `Trajectories`, `Agentpedia`, and `Evals` were scattered across separate windows: clicking `Stepper` hid `Model Explorer` (making live sub-block locus highlighting invisible), `Neurons` kicked you out to `WebML Playground` to load a model, and `Trajectories` and `Agentpedia` carried duplicate `Runs` and `Harness` tabs over the same `turn_id`s.
 
@@ -22,6 +22,7 @@ Now they share:
 | Group                           | Section                | Body                                                                                                                                                                                                         |
 | ------------------------------- | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | —                               | **Home**               | Live runtime tiles, **6 Guided Playbooks** (side-by-side presets), complete tool atlas across all groups, and links to external research panes                                                               |
+| Run & Test                      | **Chat & Arena**       | Direct raw/system-prompted model chat & 2-column Battle Arena (`interp.chat`) with live `` `<think>` `` reasoning traces, top-K logprobs, and 1-click **Trace & Step** / **Logit Lens** / **Persona Axis** |
 | Run & Test                      | **Playground**         | [WebML](./webml.mdx) in-browser WebGPU chat (ONNX & GGUF), token-probability strip, and 1-click **Pair 3D Neurons** / **Pair Logit Lens**                                                                    |
 | Run & Test                      | **Models & llama.cpp** | [llama.cpp](./llamacpp.mdx) local server, per-block VRAM offload planner, and GGUF catalog (`Server & Offload` / `GGUF Catalog`)                                                                             |
 | Run & Test                      | **Evals**              | [Evals](./evals.mdx) suites, runner, results, and diffs (`Suites` / `Run` / `Results` / `Compare`), with **debug beside** on failing rows                                                                    |
@@ -43,6 +44,14 @@ Now they share:
 | —                               | **Library**            | Curated SAEs, transcoders, and Jacobian lenses; compatibility verdicts; GPU worker; Neuronpedia lookups                                                                                                      |
 
 Sections, `Home`'s tool atlas, and `SuiteFrame`'s inline guides all read from `tools.ts`, and `SUITE_GROUPS` is pinned by `suite.test.ts` so no group can be omitted from `Home`. Retired standalone view IDs (`llamacpp.server`, `webml.playground`, `trajectories.hub`, `evals.hub`, `agentpedia.hub`, `interpretability.context`, `interpretability.architecture`, `webml.lens`) resolve into their IDE sections through both `RENAMED_VIEWS` (saved layouts) and `VIEW_ALIASES` (`openPane` and `show`). `interp.goto` also accepts `splitWith` so the specialist agent can compose side-by-side views directly.
+
+## Chat & Arena
+
+**Chat & Arena** (`interp.chat`, implemented in `packages/core/src/modules/interp/chat/ModelChatSection.tsx` and backed by `POST /api/agent/model-chat/stream` in `backend/modules/agent/model_chat.py`) lets you load and converse directly with any configured provider (`llama.cpp`, Ollama, LM Studio, vLLM, Unsloth, or hosted APIs) without injecting the agent orchestrator wrapper, or switch between **Single Chat** and **Side-by-Side Battle Arena** (Model A vs Model B) on the same prompt:
+
+- **Reasoning traces (`<think>`):** Streaming chunks inside `` `<think>`...`</think>` `` tags or provider `reasoning_content` fields render in a live collapsible Reasoning Trace block with TTFT and tokens/sec telemetry (`thinkingMs`, `ttftMs`, `tokensPerSecond`).
+- **Token probability inspection:** When the upstream OpenAI-compatible server returns `logprobs` (`top_logprobs`), hovering each generated token reveals its probability and top alternative candidates.
+- **1-click mechanistic hand-offs:** Every assistant reply provides direct triggers to **Trace & Step** (`traces`/`stepper`), **Logit Lens** (`lens`), **Persona Axis** (`axis`), or **Ask Orchestrator** (routing through `packages/core/src/interp-dock.ts` to either the docked Ask strip or the standalone `OrchestratorSidePanel`). When recording `fp16` traces (`POST /api/llamacpp/traces`), `backend/modules/llamacpp/traces.py` saturates finite outlier activations to `[-65504, 65504]` so models with large residual magnitudes (such as Qwen2.5) neither overflow `fp16` packing nor introduce `±inf`/`NaN` into Logit Lens RMSNorm.
 
 ## Attention
 
@@ -811,7 +820,8 @@ The llama.cpp pane keeps only Server and Models.
 | Kind              | ID                                                     | Notes                                                                                       |
 | ----------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
 | Panel             | `interpretability.suite`                               | Singleton document; rail + keep-alive                                                       |
-| Panels (embedded) | `interp.home` … `interp.library`                       | Section bodies                                                                              |
+| Panels (embedded) | `interp.home` … `interp.library`                       | Section bodies (21 sections including `interp.chat`)                                         |
+| Endpoint          | `/api/agent/model-chat/stream`                         | Direct streaming model chat + Arena (`<think>` traces + OpenAI `logprobs`)                  |
 | Command           | `interp.open`                                          | Open the suite at Home                                                                      |
 | Setting           | `interp.libraryBudgetGb`                               | Library disk budget, GB (40; 0 = no limit)                                                  |
 | Setting           | `interp.neuronpedia.allowText`                         | Allow endpoints that send your text to Neuronpedia (off)                                    |

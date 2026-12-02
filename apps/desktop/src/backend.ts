@@ -36,6 +36,13 @@ export interface BackendStatus {
   error: string | null;
 }
 
+export interface BackendSupervisorOptions {
+  defaultPort?: number;
+  uvicornApp?: string;
+  healthMarker?: string;
+  extraEnv?: Record<string, string>;
+}
+
 const DEFAULT_PORT = 8000;
 /**
  * How long one spawn gets to start listening before it is recycled.
@@ -190,9 +197,12 @@ export function portListening(port: number, timeoutMs = 300): Promise<boolean> {
  * The pure half of {@link isOurBackend}: a 200 whose body names the app
  * (`backend/app.py`'s `health`).
  */
-export function isHealthResponse(response: string): boolean {
+export function isHealthResponse(
+  response: string,
+  healthMarker = '"horrible-dashboard"',
+): boolean {
   const statusLine = response.split(/\r?\n/, 1)[0] ?? '';
-  return statusLine.split(/\s+/)[1] === '200' && response.includes('"horrible-dashboard"');
+  return statusLine.split(/\s+/)[1] === '200' && response.includes(healthMarker);
 }
 
 /**
@@ -204,7 +214,10 @@ export function isHealthResponse(response: string): boolean {
  * when it is done, so reading to EOF is the whole protocol — and capped, because a
  * stranger is free to answer with anything, at any length.
  */
-export function isOurBackend(port: number): Promise<boolean> {
+export function isOurBackend(
+  port: number,
+  healthMarker = '"horrible-dashboard"',
+): Promise<boolean> {
   return new Promise((resolve) => {
     const socket = net.connect({ host: '127.0.0.1', port });
     const chunks: Buffer[] = [];
@@ -214,7 +227,7 @@ export function isOurBackend(port: number): Promise<boolean> {
       if (settled) return;
       settled = true;
       socket.destroy();
-      resolve(isHealthResponse(Buffer.concat(chunks).toString('utf8')));
+      resolve(isHealthResponse(Buffer.concat(chunks).toString('utf8'), healthMarker));
     };
     socket.setTimeout(2_000, finish);
     socket.once('connect', () => {
@@ -291,8 +304,9 @@ export function backendCommand(
   runtime: Runtime,
   host: string,
   port: number,
+  uvicornApp = 'backend.app:app',
 ): { command: string; args: string[]; usesUv: boolean } {
-  const uvicorn = ['backend.app:app', '--host', host, '--port', String(port)];
+  const uvicorn = [uvicornApp, '--host', host, '--port', String(port)];
   // The bundled interpreter is the child itself — no `uv`, no wrapper, and nothing on
   // the machine's PATH is consulted. That is the point of shipping it.
   if (runtime.kind === 'bundled') {
@@ -358,7 +372,10 @@ export class BackendSupervisor {
    * @param resourceDir where a packaged build's bundled runtime lives
    *   (`process.resourcesPath`), or null in a checkout, where nothing needs it.
    */
-  constructor(private readonly resourceDir: string | null) {}
+  constructor(
+    private readonly resourceDir: string | null,
+    private readonly options: BackendSupervisorOptions = {},
+  ) {}
 
   getStatus(): BackendStatus {
     return { ...this.status };
@@ -401,14 +418,16 @@ export class BackendSupervisor {
     // placed beside it is a deliberate act by whoever installed the app.
     loadEnvFile(runtime.root);
 
+    const defaultPort = this.options.defaultPort ?? DEFAULT_PORT;
+    const healthMarker = this.options.healthMarker ?? '"horrible-dashboard"';
     const parsedPort = Number.parseInt(process.env.HORRIBLE_DEV_BACKEND_PORT ?? '', 10);
-    const targetPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : DEFAULT_PORT;
+    const targetPort = Number.isInteger(parsedPort) && parsedPort > 0 ? parsedPort : defaultPort;
 
     // Dev coexistence: an already-running backend (scripts/dev-backend.ps1) wins;
     // don't spawn a duplicate. Ours, though — see `isOurBackend`.
     let avoidTarget = false;
     if (await portListening(targetPort)) {
-      if (await isOurBackend(targetPort)) {
+      if (await isOurBackend(targetPort, healthMarker)) {
         this.setStatus('ready', originFor(targetPort), null);
         return;
       }
@@ -505,9 +524,10 @@ export class BackendSupervisor {
   }
 
   private spawnBackend(runtime: Runtime, host: string, port: number): void {
-    const { command, args } = backendCommand(runtime, host, port);
+    const uvicornApp = this.options.uvicornApp ?? 'backend.app:app';
+    const { command, args } = backendCommand(runtime, host, port, uvicornApp);
 
-    const env: NodeJS.ProcessEnv = { ...process.env };
+    const env: NodeJS.ProcessEnv = { ...process.env, ...(this.options.extraEnv ?? {}) };
     const pathKey = envKey(env, 'PATH');
     const cleaned = sanitizedPath(env[pathKey]);
     if (cleaned !== undefined) env[pathKey] = cleaned;

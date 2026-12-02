@@ -52,6 +52,17 @@ export const SUITE_TOOLS: readonly SuiteTool[] = [
 
   // ── Run & Test ─────────────────────────────────────────────────────────────
   {
+    section: SUITE_SECTIONS.chat,
+    label: 'Chat & Arena',
+    glyph: 'chat',
+    group: 'Run & Test',
+    question: 'How do my local models reason and answer — alone or head-to-head?',
+    when: 'Chat directly with llama.cpp, Unsloth, Ollama, or LM Studio models, inspect live <think> reasoning traces, battle two models side-by-side, and jump straight into Traces, Stepper, or Lens.',
+    howToUse:
+      'Pick a local GGUF or connected provider, toggle Arena to compare two models side-by-side, inspect streamed reasoning blocks, and click Trace & Step on any reply.',
+    needs: 'none',
+  },
+  {
     section: SUITE_SECTIONS.playground,
     label: 'Playground',
     glyph: 'playground',

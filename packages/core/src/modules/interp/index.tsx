@@ -17,6 +17,7 @@ import { SubjectBar } from './SubjectBar';
 import { SUITE_TOOLS } from './tools';
 
 const HomeSection = lazyPane(() => import('./HomeSection'), 'HomeSection');
+const ModelChatBody = lazyPane(() => import('./chat/ModelChatSection'), 'ModelChatSection');
 const PlaygroundBody = lazyPane(() => import('./bodies/runtime'), 'PlaygroundBody');
 const RuntimeBody = lazyPane(() => import('./bodies/runtime'), 'RuntimeBody');
 const EvalsBody = lazyPane(() => import('./bodies/runtime'), 'EvalsBody');
@@ -44,6 +45,7 @@ const AskPanel = lazyPane(() => import('./AskPanel'), 'AskPanel');
  */
 const BODIES: Record<SuiteSection, { title: string; component: PanelDecl['component'] }> = {
   home: { title: 'Interpretability home', component: HomeSection },
+  chat: { title: 'Model chat & arena', component: ModelChatBody },
   playground: { title: 'Model playground (WebGPU)', component: PlaygroundBody },
   runtime: { title: 'Local runtime & GGUF models', component: RuntimeBody },
   evals: { title: 'Evaluation suites & benchmarks', component: EvalsBody },

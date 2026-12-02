@@ -150,6 +150,7 @@ node_modules/
 
 # Regenerable bytes (`paths.cache_dir()` — `<repo>/.cache` in a checkout).
 .cache/
+.cache-*/
 
 # Claude Code local overrides
 .claude/settings.local.json
@@ -165,6 +166,7 @@ node_modules/
 
 # Backend runtime logs (backend/app.py writes logs/backend.log)
 logs/
+logs-*/
 
 # JVM heap/crash dumps. A Gradle OOM while building apps/mobile-android drops a
 # multi-hundred-MB java_pid*.hprof wherever the daemon was launched — often here.
@@ -235,6 +237,8 @@ CLAUDE.local.md
 # entry always has a directory to copy — see the note inside it.
 apps/desktop/backend-runtime/*
 !apps/desktop/backend-runtime/.gitkeep
+apps/interp-desktop/backend-runtime/*
+!apps/interp-desktop/backend-runtime/.gitkeep
 
 # 3D Model Raw Binaries & DCC Project Files (prevent pushing to git)
 *.fbx
@@ -274,6 +278,9 @@ tools/blender/.collision/
 # Desktop shell (apps/desktop) build outputs, and desktop-smoke.mjs results.
 apps/desktop/dist/
 apps/desktop/release/
+!apps/interp-desktop/build/
+apps/interp-desktop/dist/
+apps/interp-desktop/release/
 desktop-smoke-results/
 
 scripts/clubhouse-dj-sink.sh

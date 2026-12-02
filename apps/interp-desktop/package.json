@@ -1,0 +1,27 @@
+{
+  "name": "@horrible/interp-desktop",
+  "version": "0.1.0",
+  "desktopName": "horrible-interp.desktop",
+  "private": true,
+  "description": "Standalone native desktop shell for Horrible Interp (Electron)",
+  "author": "ConstCorrectness",
+  "homepage": "https://github.com/ConstCorrectness/horrible-dashboard",
+  "main": "dist/interp-desktop/src/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsc -p tsconfig.json && electron .",
+    "start": "electron .",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "package": "tsc -p tsconfig.json && electron-builder --dir --publish never",
+    "dist": "tsc -p tsconfig.json && electron-builder --publish never"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "electron": "^44.9.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.8.0"
+  }
+}

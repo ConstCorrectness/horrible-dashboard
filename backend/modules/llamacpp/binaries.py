@@ -288,13 +288,25 @@ def read_install(path: Path) -> Install | None:
 
 
 def list_installs() -> list[Install]:
-    root = bin_root()
-    if not root.is_dir():
-        return []
-    installs = [
-        read_install(child) for child in sorted(root.iterdir()) if child.is_dir()
-    ]
-    return [i for i in installs if i is not None]
+    """Installed ``llama-server`` builds, checking local storage then dashboard stores."""
+    roots = [bin_root(), *(d / "llamacpp" / "bin" for d in paths.dashboard_data_dirs())]
+    found: list[Install] = []
+    seen: set[tuple[str, str]] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir()):
+            if not child.is_dir():
+                continue
+            inst = read_install(child)
+            if inst is None:
+                continue
+            key = (inst.tag, inst.variant)
+            if key in seen:
+                continue
+            seen.add(key)
+            found.append(inst)
+    return found
 
 
 def newest_install() -> Install | None:

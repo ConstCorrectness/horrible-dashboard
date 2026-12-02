@@ -343,7 +343,7 @@ class Tracer:
             meta_only(traces.summarize(traces.decode(raw, dtype)))
             return
         if self.fidelity == "fp16" and dtype == "f32":
-            payload = traces.encode_f16(traces.decode(raw, "f32"))
+            payload = traces.f32_bytes_to_f16(raw)
             stored = "f16"
         else:
             payload = raw

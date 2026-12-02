@@ -209,3 +209,60 @@ def test_paths_route_serves_the_long_form():
     body = TestClient(app).get("/api/paths").json()
     assert {root["id"] for root in body["roots"]} == {"data", "config", "cache", "logs"}
     assert all(root["path"] and root["note"] for root in body["roots"])
+
+
+def test_interp_profile_isolates_checkout_and_platform_roots(monkeypatch, tmp_path):
+    monkeypatch.setenv("HORRIBLE_APP_PROFILE", "interp")
+    monkeypatch.delenv("HORRIBLE_DATA_DIR", raising=False)
+    monkeypatch.delenv("HORRIBLE_CACHE_DIR", raising=False)
+    monkeypatch.delenv("HORRIBLE_LOG_DIR", raising=False)
+
+    monkeypatch.setattr(paths, "repo_root", lambda: tmp_path)
+    assert paths.data_dir() == tmp_path / ".data-interp"
+    assert paths.cache_dir() == tmp_path / ".cache-interp"
+    assert paths.log_dir() == tmp_path / "logs-interp"
+
+    monkeypatch.setattr(paths, "repo_root", lambda: None)
+    home = _fake_home(monkeypatch, tmp_path)
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.delenv("XDG_DATA_HOME", raising=False)
+    assert paths.data_dir() == home / ".local/share" / "horrible-interp"
+
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert (
+        paths.data_dir() == home / "Library" / "Application Support" / "HorribleInterp"
+    )
+
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "Local"))
+    assert paths.data_dir() == tmp_path / "Local" / "HorribleInterp"
+
+
+def test_dashboard_data_dirs_discovers_dashboard_when_in_interp_profile(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setenv("HORRIBLE_APP_PROFILE", "interp")
+    monkeypatch.delenv("HORRIBLE_DATA_DIR", raising=False)
+    monkeypatch.setattr(paths, "repo_root", lambda: tmp_path)
+    dirs = paths.dashboard_data_dirs()
+    assert (tmp_path / ".data") in dirs
+    assert paths.data_dir() not in dirs
+
+
+def test_uv_bin_prefers_override_and_bundled_runtime(monkeypatch, tmp_path):
+    exe_name = "uv.exe" if sys.platform == "win32" else "uv"
+    bundled_py = tmp_path / "runtime" / "python" / "bin" / "python3"
+    bundled_py.parent.mkdir(parents=True)
+    bundled_py.write_text("", encoding="utf-8")
+    bundled_uv = tmp_path / "runtime" / "bin" / exe_name
+    bundled_uv.parent.mkdir(parents=True)
+    bundled_uv.write_text("", encoding="utf-8")
+
+    monkeypatch.delenv("HORRIBLE_UV_BIN", raising=False)
+    monkeypatch.setattr(sys, "executable", str(bundled_py))
+    assert paths.uv_bin() == str(bundled_uv)
+
+    override_uv = tmp_path / "custom-uv"
+    override_uv.write_text("", encoding="utf-8")
+    monkeypatch.setenv("HORRIBLE_UV_BIN", str(override_uv))
+    assert paths.uv_bin() == str(override_uv)

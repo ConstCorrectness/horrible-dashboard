@@ -670,3 +670,20 @@ def test_delete_removes_the_directory(client) -> None:
     write_trace()
     assert client.delete("/api/llamacpp/traces/t1").json() == {"deleted": True}
     assert traces.list_traces() == []
+
+
+def test_encode_f16_saturates_finite_outliers_without_overflow_or_inf() -> None:
+    import math
+    import numpy as np
+
+    values = [100_000.0, -1e9, float("inf"), -float("inf"), 1.5]
+    raw_f16 = traces.encode_f16(values)
+    raw_from_f32 = traces.f32_bytes_to_f16(np.asarray(values, dtype="<f4").tobytes())
+    assert raw_f16 == raw_from_f32
+
+    decoded = traces.decode(raw_f16, "f16")
+    assert decoded[0] == pytest.approx(65504.0)
+    assert decoded[1] == pytest.approx(-65504.0)
+    assert math.isinf(decoded[2]) and decoded[2] > 0
+    assert math.isinf(decoded[3]) and decoded[3] < 0
+    assert decoded[4] == pytest.approx(1.5)

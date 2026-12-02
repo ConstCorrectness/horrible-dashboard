@@ -15,7 +15,6 @@ manager side, jupyter_client, lives only in the backend env) and the local
 from __future__ import annotations
 
 import re
-import shutil
 import subprocess
 import sys
 import threading
@@ -23,6 +22,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from backend import paths
 from backend.modules.training.models import ProjectModel
 from backend.modules.training.providers.base import ProviderError
 
@@ -61,10 +61,10 @@ def venv_ready(project: ProjectModel) -> bool:
 
 
 def _uv() -> str:
-    exe = shutil.which("uv")
-    if exe is None:
-        raise ProviderError("uv not found on PATH — install uv to manage venvs")
-    return exe
+    try:
+        return paths.uv_bin()
+    except RuntimeError as exc:
+        raise ProviderError(str(exc)) from exc
 
 
 def _run(cmd: list[str], cwd: str, progress: ProgressLine) -> None:

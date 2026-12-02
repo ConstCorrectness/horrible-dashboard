@@ -715,3 +715,57 @@ async def test_fetch_release_skips_placeholder_latest() -> None:
 
     release = await binaries.fetch_release(Client(), "latest")  # type: ignore[arg-type]
     assert release["tag_name"] == "b9"
+
+
+def test_catalog_discovers_dashboard_ggufs_as_read_only(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dash_root = tmp_path / "dash-data"
+    dash_gguf = dash_root / "llamacpp" / "models" / "acme--demo" / "demo.gguf"
+    _real_gguf(dash_gguf)
+
+    monkeypatch.setattr(
+        "backend.paths.dashboard_data_dirs",
+        lambda: [dash_root],
+    )
+    models = catalog.list_models()
+    hit = next((m for m in models if m.path == dash_gguf), None)
+    assert hit is not None
+    assert hit.origin == "dashboard"
+    assert hit.to_dict()["deletable"] is False
+
+    with pytest.raises(ValueError, match="managed"):
+        catalog.delete_model(str(dash_gguf))
+
+
+def test_binaries_discovers_dashboard_install_as_read_only(
+    data_dir: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dash_root = tmp_path / "dash-data"
+    install_dir = dash_root / "llamacpp" / "bin" / "b9999-cpu"
+    install_dir.mkdir(parents=True)
+    server_bin = install_dir / binaries.server_filename()
+    server_bin.write_text("bin", encoding="utf-8")
+    (install_dir / "install.json").write_text(
+        json.dumps(
+            {
+                "tag": "b9999",
+                "variant": "cpu",
+                "binary": server_bin.name,
+                "sizeBytes": 3,
+                "sha256": "abc",
+                "verified": True,
+                "asset": "llama-b9999.tar.gz",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    monkeypatch.setattr("backend.paths.dashboard_data_dirs", lambda: [dash_root])
+    installs = binaries.list_installs()
+    hit = next((i for i in installs if i.tag == "b9999" and i.variant == "cpu"), None)
+    assert hit is not None
+    assert hit.binary == server_bin
+    # remove_install only deletes under bin_root(), leaving dashboard installs untouched.
+    assert binaries.remove_install("b9999", "cpu") is False
+    assert server_bin.is_file()

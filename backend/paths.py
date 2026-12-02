@@ -27,6 +27,7 @@ a test that monkeypatches ``HORRIBLE_DATA_DIR`` between calls is answered honest
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -35,6 +36,25 @@ from pathlib import Path
 #: Linux uses the lowercase form under XDG.
 APP_NAME = "HorribleDashboard"
 APP_NAME_UNIX = "horrible-dashboard"
+
+INTERP_APP_NAME = "HorribleInterp"
+INTERP_APP_NAME_UNIX = "horrible-interp"
+
+
+def app_profile() -> str:
+    """Which application profile this backend serves: ``dashboard`` or ``interp``."""
+    raw = os.environ.get("HORRIBLE_APP_PROFILE", "").strip().lower()
+    return "interp" if raw == "interp" else "dashboard"
+
+
+def _app_name(profile: str | None = None) -> str:
+    p = profile if profile is not None else app_profile()
+    return INTERP_APP_NAME if p == "interp" else APP_NAME
+
+
+def _app_name_unix(profile: str | None = None) -> str:
+    p = profile if profile is not None else app_profile()
+    return INTERP_APP_NAME_UNIX if p == "interp" else APP_NAME_UNIX
 
 
 @lru_cache(maxsize=1)
@@ -58,22 +78,22 @@ def _home() -> Path:
     return Path.home()
 
 
-def _xdg(var: str, fallback: str) -> Path:
+def _xdg(var: str, fallback: str, *, profile: str | None = None) -> Path:
     # An XDG variable is only honoured when absolute, per the spec — a relative
     # value is defined to be ignored rather than resolved against the cwd.
     raw = os.environ.get(var, "")
     base = Path(raw) if raw and Path(raw).is_absolute() else _home() / fallback
-    return base / APP_NAME_UNIX
+    return base / _app_name_unix(profile)
 
 
-def _windows_local() -> Path:
+def _windows_local(*, profile: str | None = None) -> Path:
     # LOCALAPPDATA, never APPDATA: roaming profiles are copied to the domain
     # server at logon/logoff, and this directory holds multi-gigabyte GGUFs and
     # llama.cpp builds. Tauri's `app_data_dir` picks roaming; we deliberately
     # differ, because the size of what we store makes it the wrong shelf.
     raw = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
     base = Path(raw) if raw else _home() / "AppData" / "Local"
-    return base / APP_NAME
+    return base / _app_name(profile)
 
 
 def _override(var: str) -> Path | None:
@@ -83,19 +103,24 @@ def _override(var: str) -> Path | None:
     return Path(raw) if raw else None
 
 
+def _platform_data_dir(profile: str) -> Path:
+    if sys.platform == "win32":
+        return _windows_local(profile=profile)
+    if sys.platform == "darwin":
+        return _home() / "Library" / "Application Support" / _app_name(profile)
+    return _xdg("XDG_DATA_HOME", ".local/share", profile=profile)
+
+
 def data_dir() -> Path:
     """Everything the node owns and cannot regenerate: identity keys, settings,
     workspaces, `app.db`, `secrets.db`, LanceDB, libraries, llama.cpp builds and
     GGUFs, traces, karaoke media, plugins."""
     if override := _override("HORRIBLE_DATA_DIR"):
         return override
+    profile = app_profile()
     if root := repo_root():
-        return root / ".data"
-    if sys.platform == "win32":
-        return _windows_local()
-    if sys.platform == "darwin":
-        return _home() / "Library" / "Application Support" / APP_NAME
-    return _xdg("XDG_DATA_HOME", ".local/share")
+        return root / (".data-interp" if profile == "interp" else ".data")
+    return _platform_data_dir(profile)
 
 
 def config_dir() -> Path:
@@ -130,32 +155,86 @@ def cache_dir() -> Path:
     """
     if override := _override("HORRIBLE_CACHE_DIR"):
         return override
+    profile = app_profile()
     if root := repo_root():
-        return root / ".cache"
+        return root / (".cache-interp" if profile == "interp" else ".cache")
     if sys.platform == "win32":
-        return _windows_local() / "cache"
+        return _windows_local(profile=profile) / "cache"
     if sys.platform == "darwin":
-        return _home() / "Library" / "Caches" / APP_NAME
-    return _xdg("XDG_CACHE_HOME", ".cache")
+        return _home() / "Library" / "Caches" / _app_name(profile)
+    return _xdg("XDG_CACHE_HOME", ".cache", profile=profile)
 
 
 def log_dir() -> Path:
     """Where `backend.log` is written.
 
-    In a checkout this stays `<repo>/logs`, which the dev backend's
-    ``--reload-exclude "logs/*"`` depends on and which every debugging note in this
-    project points at.
+    In a checkout this stays `<repo>/logs` (or `logs-interp`), which the dev
+    backend's ``--reload-exclude "logs/*"`` depends on and which every debugging
+    note in this project points at.
     """
     if override := _override("HORRIBLE_LOG_DIR"):
         return override
+    profile = app_profile()
     if root := repo_root():
-        return root / "logs"
+        return root / ("logs-interp" if profile == "interp" else "logs")
     if sys.platform == "win32":
-        return _windows_local() / "logs"
+        return _windows_local(profile=profile) / "logs"
     if sys.platform == "darwin":
-        return _home() / "Library" / "Logs" / APP_NAME
+        return _home() / "Library" / "Logs" / _app_name(profile)
     # XDG has no log directory; the spec's own guidance is that logs are state.
-    return _xdg("XDG_STATE_HOME", ".local/state") / "logs"
+    return _xdg("XDG_STATE_HOME", ".local/state", profile=profile) / "logs"
+
+
+def dashboard_data_dirs() -> list[Path]:
+    """Candidate `horrible-dashboard` data roots for read-only GGUF auto-discovery.
+
+    Excludes the active `data_dir()` so the managed store is never scanned twice,
+    and returns empty under the default ``dashboard`` profile.
+    """
+    if app_profile() == "dashboard":
+        return []
+    candidates: list[Path] = []
+    if root := repo_root():
+        candidates.append(root / ".data")
+    candidates.append(_platform_data_dir("dashboard"))
+    try:
+        active = data_dir().resolve()
+    except OSError:
+        active = data_dir()
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for cand in candidates:
+        try:
+            resolved = cand.resolve()
+        except OSError:
+            resolved = cand
+        if resolved == active or resolved in seen:
+            continue
+        seen.add(resolved)
+        out.append(cand)
+    return out
+
+
+def uv_bin() -> str:
+    """Locate the ``uv`` executable: override → bundled runtime → PATH."""
+    if override := _override("HORRIBLE_UV_BIN"):
+        if override.is_file():
+            return str(override)
+    exe_name = "uv.exe" if sys.platform == "win32" else "uv"
+    exe = Path(sys.executable).resolve()
+    # Packaged runtime layout:
+    #   Windows: <runtime>/python/python.exe -> <runtime>/bin/uv.exe (parents[1])
+    #   POSIX:   <runtime>/python/bin/python3 -> <runtime>/bin/uv (parents[2])
+    for parent in exe.parents[:4]:
+        cand = parent / "bin" / exe_name
+        if cand.is_file():
+            return str(cand)
+    found = shutil.which("uv")
+    if found:
+        return found
+    raise RuntimeError(
+        "uv not found in bundled runtime or on PATH — install uv to manage Python environments"
+    )
 
 
 def describe() -> dict[str, str]:

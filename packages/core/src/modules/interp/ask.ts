@@ -6,6 +6,7 @@
  * it imports — into every section's chunk. This file imports nothing heavy; the
  * panel loads only when the strip opens.
  */
+import { getInterpDockAskHandler } from '../../interp-dock';
 import { revealRegionView } from '../../layout/controller';
 import { getModelLocus } from '../../model-locus';
 import { sendInChat } from '../agent/openSession';
@@ -15,13 +16,8 @@ export const INTERP_AGENT = 'interp';
 export const ASK_VIEW = 'interp.ask';
 
 /**
- * Ask the interpretability agent about `subject`, in the Ask strip.
- *
- * Sent, not drafted: the button says "Ask", and the subject is something the user
- * pointed at rather than wording they would want to edit. The locus is named in
- * the question so the answer is about the block they selected, not the model in
- * general — the digest carries it too, but stated in the question it reads back in
- * the transcript as what was actually asked.
+ * Ask the interpretability agent (or the standalone Orchestrator side panel)
+ * about `subject`.
  */
 export function askInterp(subject: string): void {
   const where = locusLabel(getModelLocus());
@@ -29,6 +25,11 @@ export function askInterp(subject: string): void {
     `Explain what I'm looking at in the ${subject}` +
     (where ? `, at ${where}` : '') +
     '. Ground it in interp.state.';
+  const dockHandler = getInterpDockAskHandler();
+  if (dockHandler) {
+    dockHandler(prompt, subject);
+    return;
+  }
   revealRegionView(ASK_VIEW);
   sendInChat(prompt, { agentId: INTERP_AGENT, open: false });
 }

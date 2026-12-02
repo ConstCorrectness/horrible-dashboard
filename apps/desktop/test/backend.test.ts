@@ -107,6 +107,21 @@ describe('runtime resolution', () => {
     ]);
   });
 
+  it('runs custom uvicornApp when specified', () => {
+    const dir = scratch();
+    layDownRuntime(dir, true, true);
+    const cmd = backendCommand(bundledRuntimeIn(dir)!, '127.0.0.1', 8010, 'backend.interp_app:app');
+    expect(cmd.args).toEqual([
+      '-m',
+      'uvicorn',
+      'backend.interp_app:app',
+      '--host',
+      '127.0.0.1',
+      '--port',
+      '8010',
+    ]);
+  });
+
   it('uses the venv python when synced, else `uv run`', () => {
     const checkout = scratch();
     expect(backendCommand({ kind: 'checkout', root: checkout }, '0.0.0.0', 1).command).toBe('uv');
@@ -168,6 +183,18 @@ describe('our backend vs a stranger', () => {
       isHealthResponse('HTTP/1.1 404 Not Found\r\n\r\nno route for "horrible-dashboard"'),
     ).toBe(false);
     expect(isHealthResponse('')).toBe(false);
+    expect(
+      isHealthResponse(
+        'HTTP/1.0 200 OK\r\n\r\n{"status":"ok","app":"horrible-interp"}',
+        '"horrible-interp"',
+      ),
+    ).toBe(true);
+    expect(
+      isHealthResponse(
+        'HTTP/1.0 200 OK\r\n\r\n{"status":"ok","app":"horrible-dashboard"}',
+        '"horrible-interp"',
+      ),
+    ).toBe(false);
   });
 
   /** Serve one canned response on an ephemeral loopback port. */

@@ -474,6 +474,7 @@ export { localtrackModule } from './modules/localtrack';
 export { notebookModule } from './modules/notebook';
 export { scriveModule } from './modules/scrive';
 export { initWebmlRelay, webmlModule } from './modules/webml';
+export { useEngineState } from './modules/webml/engine';
 export { visualizerModule } from './modules/visualizer';
 export { flowModule } from './modules/flow';
 export { gamesModule } from './modules/games';
@@ -519,12 +520,33 @@ export {
 export { hostedModule } from './modules/hosted';
 export { interpretabilityModule } from './modules/interpretability';
 export { interpSuiteModule } from './modules/interp';
+export {
+  SUITE_SECTIONS,
+  SUITE_VIEW,
+  whenSuiteSection,
+  type SuiteSection,
+} from './modules/interp/ids';
+export {
+  SUITE_GROUPS,
+  SUITE_TOOLS,
+  toolForSection,
+  type SuiteGroup,
+  type SuiteTool,
+} from './modules/interp/tools';
+export {
+  closeSuiteTab,
+  openSuiteTab,
+  parseStageState,
+  splitSuiteWith,
+  swapSuiteSplit,
+} from './modules/interp/stage';
 export { evalsModule } from './modules/evals';
 export { trajectoriesModule } from './modules/trajectories';
 export { agentpediaModule } from './modules/agentpedia';
 export { labModule } from './modules/lab';
 export { discoverModule, openDiscover } from './modules/discover';
 export { llamacppModule } from './modules/llamacpp';
+export { getLlamaStatus, type LlamaStatus } from './modules/llamacpp/api';
 export { observabilityModule } from './modules/observability';
 export { marketplaceModule } from './modules/marketplace';
 export { settingsModule } from './modules/settings';
@@ -671,6 +693,7 @@ export {
   type VllmStatus,
 } from './modules/agent';
 export { openChatSession } from './modules/agent/openSession';
+export { OrchestratorSidePanel } from './modules/agent/OrchestratorSidePanel';
 export { ModelCombobox } from './modules/agent/ModelCombobox';
 export { matchesModelQuery } from './modules/agent/model-filter';
 export { executeTool } from './modules/agent/tool-exec';
@@ -692,6 +715,15 @@ export {
   useModelLocus,
   type ModelLocus,
 } from './model-locus';
+export {
+  getInterpDockAskHandler,
+  interpDockStore,
+  registerInterpDockAskHandler,
+  setInterpDockState,
+  useInterpDock,
+  type InterpDockAskHandler,
+  type InterpDockState,
+} from './interp-dock';
 export { toastsStore, type Toast } from './toasts';
 export { closeTransientChrome, hasTransientChrome, registerTransient } from './transient';
 export {

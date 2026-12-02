@@ -7,7 +7,11 @@ export default tseslint.config(
       '**/dist/**',
       '**/node_modules/**',
       'apps/desktop/release/**', // electron-builder output (unpacked app, installers)
+      'apps/interp-desktop/release/**',
+      'apps/*/backend-runtime/**',
       '**/.venv/**',
+      '.cache/**',
+      '.cache-*/**',
       '.data/**', // runtime data dir (e.g. the notebook module's managed kernel venv)
       '.data-*/**', // sibling data dirs (e.g. .data-peer2/ for the peer fabric)
       '.claude/**', // agent worktrees (each with its own venv/node_modules) live here

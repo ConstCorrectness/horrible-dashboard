@@ -1,0 +1,46 @@
+# Horrible Interp (standalone IDE)
+
+**Status: implemented.** **Horrible Interp** (`horrible-interp` / `com.horrible.interp`, custom protocol `app://horrible-interp`) is a standalone native desktop application (Linux `AppImage`/`deb`, macOS `dmg`/`zip` arm64 & x64, Windows `nsis` `.exe`) and browser app bundling the Interpretability & Model Lab IDE, companion research/coding panes, theme switcher, and persistent Orchestrator Agent side panel.
+
+- **Web entry:** `apps/interp-web/` (Vite on `:5174`)
+- **Desktop shell:** `apps/interp-desktop/` (`apps/desktop/src/bootstrap.ts` `startDesktopApp`, `BackendSupervisorOptions`)
+- **UI workbench:** `packages/ui/src/interp/` (`InterpIdeShell.tsx`, `InterpTopBar.tsx`, `InterpSidebar.tsx`, `interp-shell.css`)
+- **Orchestrator & model chat:** `packages/core/src/modules/agent/OrchestratorSidePanel.tsx`, `packages/core/src/modules/interp/chat/ModelChatSection.tsx`
+- **Backend entry:** `backend/interp_app.py` (FastAPI on `:8010`, `GET /api/health` -> `"app": "horrible-interp"`, `"profile": "interp"`)
+
+## Four-zone Unsloth-inspired workbench
+
+`InterpIdeShell` renders one integrated four-zone workbench tailored to mechanistic interpretability, direct model evaluation, and agent-assisted debugging:
+
+1. **Left collapsible sidebar (`InterpSidebar.tsx`)**: Navigation groups for the 21 Interpretability suite sections (*Run & Test*, *Agents & Prompts*, *Architecture & Layers*, *Mechanistic Lab*, *Home*, and *Library*) alongside **Companion Surfaces** — Hugging Face Hub (`lab.hub`), Datasets (`datasets.browser`), Fine-Tuning (`training.notebook`), LocalTrack (`localtrack.workspace`), Browser Use (`browser.panel`), Research (`research.console`), Knowledge Base (`kb.browse`), Library (`library.panel`), Notebooks (`notebook.editor`), Code Editor (`editor.buffer`), and Files (`files.tree`) — plus quick toggles for the bottom Terminal and Python REPL drawer.
+2. **Top telemetry bar (`InterpTopBar.tsx`)**: Active model selector, live `llama.cpp` server / VRAM pill, WebGPU GPU status chip, clickable **Model Locus** breadcrumb, 7-theme switcher (including `unsloth` Unsloth Emerald), Command Palette button, and **Orchestrator** panel toggle.
+3. **Center keep-alive split stage + bottom utility drawer**: Keep-alive multi-tab and side-by-side split views (`InterpStagePane`) for the `interpretability.suite` sections and companion surfaces (`WorkspacePaneView`), plus a collapsible bottom **Terminal** / **Python REPL** drawer (`terminal.instance`, `repl.console`).
+4. **Right persistent Orchestrator side panel (`OrchestratorSidePanel.tsx`)**: Resizable right-hand agent panel defaulting to the `interp` specialist (with full roster switcher), streaming tool calls, inline `` `<think>` `` reasoning traces, active context digest badges, and 1-click *Browser Use* panel opening.
+
+```mermaid
+flowchart LR
+    Web["apps/interp-web (Vite :5174)"] --> Shell["InterpIdeShell (4-Zone UI)"]
+    Desk["apps/interp-desktop (Electron)"] --> Shell
+    Shell --> Core["packages/core (Modules and WebML)"]
+    Shell --> Orch["OrchestratorSidePanel (Agent and Browser Use)"]
+    Core -->|"HTTP and /ws (:8010)"| Back["backend.interp_app:app (FastAPI)"]
+    Orch -->|"HTTP and /ws (:8010)"| Back
+    Back --> Iso["Isolated Data Dir (HORRIBLE_APP_PROFILE=interp)"]
+    Back -->|"Read-only GGUF scan"| Shared["horrible-dashboard, Ollama, and LM Studio"]
+```
+
+## Isolated storage & coexistence
+
+Horrible Interp runs alongside `horrible-dashboard` without port or database collisions:
+
+- **Default ports:** Vite runs on `:5174` (vs `:5173`) and the backend runs on `:8010` (`HORRIBLE_INTERP_BACKEND_PORT`, vs `:8000`).
+- **Isolated data profile:** Setting `HORRIBLE_APP_PROFILE=interp` (applied automatically by `backend/interp_app.py`, `scripts/dev-interp.mjs`, and `apps/interp-desktop/src/main.ts`) routes `app.db`, `lancedb/`, `workspaces.json`, caches, and logs to dedicated roots (`HorribleInterp` / `horrible-interp` / `.data-interp`, `.cache-interp`, `logs-interp`) while keeping `~/.horrible` shared for API credentials. See [Data directories](data-directories.mdx).
+- **Read-only dashboard asset discovery:** `backend/modules/llamacpp/catalog.py` and `backend/modules/llamacpp/binaries.py` scan `paths.dashboard_data_dirs()` alongside Ollama and LM Studio, surfacing existing `horrible-dashboard` GGUFs (`origin="dashboard"`, `deletable: false`) and `llama-server` binaries without duplicating gigabytes of weights or toolchains.
+
+## Relocatable runtime & cross-platform packaging
+
+To make mechanistic tools (including activation tracing, notebook kernels, and `training` environments) work inside standalone installers with zero manual Python setup:
+
+- `node scripts/build-backend-runtime.mjs --profile interp` builds `apps/interp-desktop/backend-runtime/` with relocatable CPython 3.12, pre-compiled `llama-cpp-python==0.3.34` (`--extra llamacpp`), and the standalone `uv` / `uvx` binaries placed under `backend-runtime/bin/`.
+- `paths.uv_bin()` resolves the bundled `uv` binary inside packaged builds before falling back to `PATH`.
+- `.github/workflows/release-interp.yml` builds and attaches signed release installers for **Linux** (`AppImage`, `deb`), **macOS** (`dmg`, `zip` for arm64 and x64), and **Windows** (`nsis` `.exe`).

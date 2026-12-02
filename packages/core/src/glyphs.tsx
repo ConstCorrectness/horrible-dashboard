@@ -718,6 +718,7 @@ export const NAMED_GLYPHS: Readonly<
   Record<string, (props: SVGProps<SVGSVGElement>) => ReactElement>
 > = {
   home: IconHome,
+  chat: IconComment,
   playground: IconPlayground,
   runtime: IconRuntime,
   evals: IconEvals,

@@ -80,6 +80,10 @@ flowchart TB
   workbench: the single shell view, the pluggable backdrops and wallpaper routes,
   the status bar and Start menu, the boot splash and first-run flow, Spotlight, the
   group header, presenting a pane and app fullscreen.
+- [Horrible Interp (standalone IDE)](architecture/interp-standalone.mdx) — the standalone
+  Unsloth-inspired interpretability desktop/web app (`apps/interp-web`,
+  `apps/interp-desktop`, `backend/interp_app.py`), isolated profile storage, persistent
+  Orchestrator side panel, and cross-platform packaging.
 - [Keybindings](architecture/keybindings.mdx) — the keyboard authority: key specs,
   `when` conditions, precedence, which pane has focus, **input capture** (a game
   or terminal taking the keyboard and giving it back), the Escape ladder, and the
