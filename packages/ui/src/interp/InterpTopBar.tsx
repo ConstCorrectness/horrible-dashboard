@@ -1,70 +1,63 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  clearModelLocus,
-  getLlamaStatus,
   hasCapability,
-  openSuiteTab,
-  registry,
+  IconSearch,
+  IconSplit,
+  NATURAL_COMPANIONS,
   setInterpDockState,
   setSetting,
   SUITE_SECTIONS,
   THEME_SETTING_KEY,
   THEMES,
-  useEngineState,
   useInterpDock,
-  useModelLocus,
   useThemeId,
-  type LlamaStatus,
+  WORKBENCH_VIEW,
 } from '@horrible/core';
 
 import { useAppFullscreen } from '../hooks/useAppFullscreen';
 import { WindowControls } from '../layout/WindowChrome';
+import {
+  closeIdeSplit,
+  openIdePanel,
+  openIdeSuiteTab,
+  toggleBottomPanel,
+  useInterpIdeState,
+} from './interp-ide-store';
+
+export interface InterpTopBarProps {
+  appTitle: string;
+  sidebarCollapsed: boolean;
+  onToggleSidebar: () => void;
+  onOpenPalette: () => void;
+  themeMenuOpen?: boolean;
+  onThemeMenuOpenChange?: (open: boolean) => void;
+}
 
 export function InterpTopBar({
   appTitle,
   sidebarCollapsed,
-  terminalOpen,
   onToggleSidebar,
-  onToggleTerminal,
   onOpenPalette,
-}: {
-  appTitle: string;
-  sidebarCollapsed: boolean;
-  terminalOpen: boolean;
-  onToggleSidebar: () => void;
-  onToggleTerminal: () => void;
-  onOpenPalette: () => void;
-}) {
+  themeMenuOpen,
+  onThemeMenuOpenChange,
+}: InterpTopBarProps) {
   const nativeChrome = hasCapability('chrome.workspaceTabs');
   const { fullscreen } = useAppFullscreen();
-  const webml = useEngineState();
-  const locus = useModelLocus();
+  const stage = useInterpIdeState();
   const dock = useInterpDock();
   const themeId = useThemeId();
 
-  const [llama, setLlama] = useState<LlamaStatus | null>(null);
-  const [themeOpen, setThemeOpen] = useState(false);
+  const [internalThemeOpen, setInternalThemeOpen] = useState(false);
   const themeWrapRef = useRef<HTMLDivElement | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    const poll = () => {
-      void getLlamaStatus()
-        .then((s) => {
-          if (alive) setLlama(s);
-        })
-        .catch(() => undefined);
-    };
-    poll();
-    const id = setInterval(poll, 6000);
-    return () => {
-      alive = false;
-      clearInterval(id);
-    };
-  }, []);
+  const isThemeOpen = themeMenuOpen ?? internalThemeOpen;
+  const setThemeOpen = (next: boolean) => {
+    setInternalThemeOpen(next);
+    onThemeMenuOpenChange?.(next);
+  };
 
   useEffect(() => {
-    if (!themeOpen) return;
+    if (!isThemeOpen) return;
     const onPointer = (e: PointerEvent) => {
       if (themeWrapRef.current && !themeWrapRef.current.contains(e.target as Node)) {
         setThemeOpen(false);
@@ -72,30 +65,38 @@ export function InterpTopBar({
     };
     window.addEventListener('pointerdown', onPointer);
     return () => window.removeEventListener('pointerdown', onPointer);
-  }, [themeOpen]);
+  }, [isThemeOpen]);
 
-  const llamaTone = llama?.ready ? 'ok' : llama?.running ? 'warn' : 'idle';
-  const modelText = llama?.ready
-    ? llama.model || llama.modelPath?.split(/[\\/]/).pop() || 'llama.cpp ready'
-    : webml.kind === 'ready'
-      ? `WebGPU: ${webml.model.split('/').pop() ?? webml.model}`
-      : llama?.running
-        ? 'llama.cpp loading…'
-        : 'No local model loaded';
+  const activeTab = stage.tabs.find((t) => t.id === stage.activeTabId);
+  const isSplit = Boolean(stage.splitTabId);
 
-  const locusParts: string[] = [];
-  if (locus.traceId) locusParts.push(locus.traceId.slice(0, 10));
-  if (locus.layer !== undefined) locusParts.push(locus.layer === -1 ? 'emb' : `L${locus.layer}`);
-  if (locus.stage) locusParts.push(locus.stage);
-  if (locus.position !== undefined) locusParts.push(`@${locus.position}`);
+  const handleToggleSplit = () => {
+    if (isSplit) {
+      closeIdeSplit();
+      return;
+    }
+    if (activeTab?.kind === 'suite') {
+      const natural = NATURAL_COMPANIONS[activeTab.section];
+      if (natural) {
+        openIdeSuiteTab(activeTab.section, { splitWith: natural.section });
+        return;
+      }
+      const fallbackSection =
+        activeTab.section === SUITE_SECTIONS.chat ? SUITE_SECTIONS.model : SUITE_SECTIONS.chat;
+      openIdeSuiteTab(activeTab.section, { splitWith: fallbackSection });
+      return;
+    }
+    openIdePanel(WORKBENCH_VIEW, { split: true });
+  };
 
   return (
     <header className="interp-topbar">
       <button
         type="button"
         className="interp-top-btn"
+        data-active={!sidebarCollapsed}
         onClick={onToggleSidebar}
-        title={sidebarCollapsed ? 'Expand sidebar (Mod+B)' : 'Collapse sidebar (Mod+B)'}
+        title={sidebarCollapsed ? 'Expand navigation sidebar (Mod+B)' : 'Collapse navigation sidebar (Mod+B)'}
       >
         {sidebarCollapsed ? '»' : '«'}
       </button>
@@ -105,45 +106,69 @@ export function InterpTopBar({
         <span>{appTitle}</span>
       </span>
 
+      <div
+        className="interp-topbar-drag"
+        {...(nativeChrome && !fullscreen ? { 'data-app-drag-region': '' } : {})}
+      />
+
       <button
         type="button"
-        className="interp-top-btn"
-        onClick={() => openSuiteTab(SUITE_SECTIONS.runtime)}
-        title="Configure local llama.cpp GGUF weights and VRAM offload"
+        className="interp-command-bar"
+        onClick={onOpenPalette}
+        title="Search tools, models, files, or run command (Mod+K)"
       >
-        <span className="interp-top-status-dot" data-tone={llamaTone} aria-hidden="true" />
-        <span>{modelText}</span>
+        <IconSearch />
+        <span className="interp-command-bar-text">Search tools, models, files, or command…</span>
+        <kbd className="interp-command-bar-kbd">⌘K</kbd>
       </button>
-
-      {locusParts.length > 0 && (
-        <button
-          type="button"
-          className="interp-top-btn"
-          data-active="true"
-          onClick={() => clearModelLocus()}
-          title="Active shared Model Locus — click to clear"
-        >
-          <span>Locus: {locusParts.join(' · ')}</span>
-          <span>×</span>
-        </button>
-      )}
 
       <div
         className="interp-topbar-drag"
         {...(nativeChrome && !fullscreen ? { 'data-app-drag-region': '' } : {})}
       />
 
+      <button
+        type="button"
+        className="interp-top-btn"
+        data-active={isSplit}
+        onClick={handleToggleSplit}
+        title={isSplit ? 'Close split editor' : 'Split editor side-by-side'}
+      >
+        <IconSplit />
+        <span>Split</span>
+      </button>
+
+      <button
+        type="button"
+        className="interp-top-btn"
+        data-active={stage.bottomOpen}
+        onClick={() => toggleBottomPanel()}
+        title="Toggle bottom Terminal / REPL drawer (Mod+J)"
+      >
+        Terminal
+      </button>
+
+      <button
+        type="button"
+        className="interp-top-btn"
+        data-active={dock.open}
+        onClick={() => setInterpDockState({ open: !dock.open })}
+        title="Toggle right-hand Orchestrator Agent panel (Mod+Shift+A)"
+      >
+        Orchestrator
+      </button>
+
       <div ref={themeWrapRef} className="interp-theme-wrap">
         <button
           type="button"
           className="interp-top-btn"
-          data-active={themeOpen}
-          onClick={() => setThemeOpen((v) => !v)}
-          title="Switch theme"
+          data-active={isThemeOpen}
+          onClick={() => setThemeOpen(!isThemeOpen)}
+          title="Switch IDE color theme"
         >
           <span>◐ Theme</span>
         </button>
-        {themeOpen && (
+        {isThemeOpen && (
           <div className="interp-theme-popover" role="menu" aria-label="Select theme">
             {THEMES.map((t) => (
               <button
@@ -165,44 +190,6 @@ export function InterpTopBar({
           </div>
         )}
       </div>
-
-      <button
-        type="button"
-        className="interp-top-btn"
-        onClick={() => registry.openPanel('browser.view')}
-        title="Open embedded Web Browser"
-      >
-        Browser
-      </button>
-
-      <button
-        type="button"
-        className="interp-top-btn"
-        data-active={terminalOpen}
-        onClick={onToggleTerminal}
-        title="Toggle bottom Terminal / REPL drawer (Mod+J)"
-      >
-        Terminal
-      </button>
-
-      <button
-        type="button"
-        className="interp-top-btn"
-        onClick={onOpenPalette}
-        title="Command Palette (Mod+K)"
-      >
-        ⌘K
-      </button>
-
-      <button
-        type="button"
-        className="interp-top-btn"
-        data-active={dock.open}
-        onClick={() => setInterpDockState({ open: !dock.open })}
-        title="Toggle right-hand Orchestrator Agent panel (Mod+Shift+A)"
-      >
-        Orchestrator
-      </button>
 
       {nativeChrome && <WindowControls />}
     </header>

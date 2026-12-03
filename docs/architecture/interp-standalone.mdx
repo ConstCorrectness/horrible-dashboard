@@ -4,25 +4,28 @@
 
 - **Web entry:** `apps/interp-web/` (Vite on `:5174`)
 - **Desktop shell:** `apps/interp-desktop/` (`apps/desktop/src/bootstrap.ts` `startDesktopApp`, `BackendSupervisorOptions`)
-- **UI workbench:** `packages/ui/src/interp/` (`InterpIdeShell.tsx`, `InterpTopBar.tsx`, `InterpSidebar.tsx`, `interp-shell.css`)
+- **UI workbench:** `packages/ui/src/interp/` (`InterpIdeShell.tsx`, `InterpTopBar.tsx`, `InterpSidebar.tsx`, `InterpStage.tsx`, `InterpStatusBar.tsx`, `interp-ide-store.ts`, `interp-shell.css`)
 - **Orchestrator & model chat:** `packages/core/src/modules/agent/OrchestratorSidePanel.tsx`, `packages/core/src/modules/interp/chat/ModelChatSection.tsx`
 - **Backend entry:** `backend/interp_app.py` (FastAPI on `:8010`, `GET /api/health` -> `"app": "horrible-interp"`, `"profile": "interp"`)
 
-## Four-zone Unsloth-inspired workbench
+## Five-part Unsloth/IDE-inspired workbench
 
-`InterpIdeShell` renders one integrated four-zone workbench tailored to mechanistic interpretability, direct model evaluation, and agent-assisted debugging:
+`InterpIdeShell` renders a dedicated five-part IDE layout rather than the multi-window dashboard workbench — no floating window chrome, duplicate suite rails, or dashboard bottom-dock spawning:
 
-1. **Left collapsible sidebar (`InterpSidebar.tsx`)**: Navigation groups for the 21 Interpretability suite sections (*Run & Test*, *Agents & Prompts*, *Architecture & Layers*, *Mechanistic Lab*, *Home*, and *Library*) alongside **Companion Surfaces** — Hugging Face Hub (`lab.hub`), Datasets (`datasets.browser`), Fine-Tuning (`training.notebook`), LocalTrack (`localtrack.workspace`), Browser Use (`browser.panel`), Research (`research.console`), Knowledge Base (`kb.browse`), Library (`library.panel`), Notebooks (`notebook.editor`), Code Editor (`editor.buffer`), and Files (`files.tree`) — plus quick toggles for the bottom Terminal and Python REPL drawer.
-2. **Top telemetry bar (`InterpTopBar.tsx`)**: Active model selector, live `llama.cpp` server / VRAM pill, WebGPU GPU status chip, clickable **Model Locus** breadcrumb, 7-theme switcher (including `unsloth` Unsloth Emerald), Command Palette button, and **Orchestrator** panel toggle.
-3. **Center keep-alive split stage + bottom utility drawer**: Keep-alive multi-tab and side-by-side split views (`InterpStagePane`) for the `interpretability.suite` sections and companion surfaces (`WorkspacePaneView`), plus a collapsible bottom **Terminal** / **Python REPL** drawer (`terminal.instance`, `repl.console`).
-4. **Right persistent Orchestrator side panel (`OrchestratorSidePanel.tsx`)**: Resizable right-hand agent panel defaulting to the `interp` specialist (with full roster switcher), streaming tool calls, inline `` `<think>` `` reasoning traces, active context digest badges, and 1-click *Browser Use* panel opening.
+1. **Slim IDE top command bar (`InterpTopBar.tsx`)**: Sidebar collapse toggle (`Mod+B`), centered **Command Bar** (`Mod+K` palette search for tools, models, files, and commands), side-by-side **Split**, **Terminal** (`Mod+J`), and **Orchestrator** (`Mod+Shift+A`) toggles, plus the 7-theme popover (including `unsloth` Unsloth Emerald) and native window controls.
+2. **Left collapsible navigation sidebar (`InterpSidebar.tsx`)**: Filterable IDE tree across 5 collapsible groups covering all 21 Interpretability suite sections alongside **Companion Surfaces** — Hugging Face Hub (`lab.hub`), Datasets (`datasets.browser`), Fine-Tuning (`training.notebook`), LocalTrack (`localtrack.workspace`), Code & Files (`ide.workbench`), Notebooks (`notebook.editor`), Papers & arXiv (`research.console`), Knowledge Base (`kb.browse`), Web Browser (`browser.view`), and Settings (`settings.home`). Click opens in the center stage; `Shift+Click` or the hover `⊞` button pairs beside the active editor.
+3. **Center keep-alive tab & split stage (`InterpStage.tsx` + `interp-ide-store.ts`)**: One flat IDE tab strip and drag-resizable side-by-side split view that hosts both suite sections directly (without duplicate section rails or chrome headers) and companion panels (`PaneWithRegions` with redundant terminal/agent strips removed). Calls to `openSuiteTab`, `splitSuiteWith`, and `registry.openPanel` route through `registerInterpStageHandler` / `openIdePanel` directly into this stage.
+4. **Keep-alive bottom utility drawer (`terminal.instance`, `repl.console`)**: Single resizable bottom **Terminal** and **Python REPL** drawer (opened automatically whenever `terminal.instance` or `repl.console` is requested) whose running shells stay alive across toggles.
+5. **Right Orchestrator side panel (`OrchestratorSidePanel.tsx`) & 24px bottom status bar (`InterpStatusBar.tsx`)**: Resizable agent dock (`agent.chat` / `interp.ask` route here) plus a persistent IDE footer showing active model architecture, `llama.cpp` server status, WebGPU GPU status, clickable **Model Locus**, split indicator, drawer toggles, and active theme.
 
 ```mermaid
 flowchart LR
-    Web["apps/interp-web (Vite :5174)"] --> Shell["InterpIdeShell (4-Zone UI)"]
+    Web["apps/interp-web (Vite :5174)"] --> Shell["InterpIdeShell (5-Part IDE)"]
     Desk["apps/interp-desktop (Electron)"] --> Shell
-    Shell --> Core["packages/core (Modules and WebML)"]
+    Shell --> Stage["InterpStage (Unified Tabs & Split)"]
+    Shell --> Drawer["Bottom Drawer (Terminal & Python REPL)"]
     Shell --> Orch["OrchestratorSidePanel (Agent and Browser Use)"]
+    Shell --> Core["packages/core (Modules and WebML)"]
     Core -->|"HTTP and /ws (:8010)"| Back["backend.interp_app:app (FastAPI)"]
     Orch -->|"HTTP and /ws (:8010)"| Back
     Back --> Iso["Isolated Data Dir (HORRIBLE_APP_PROFILE=interp)"]

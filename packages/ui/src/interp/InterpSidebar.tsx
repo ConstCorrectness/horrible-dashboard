@@ -1,15 +1,13 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useMemo, useState } from 'react';
+import { NAMED_GLYPHS, SUITE_SECTIONS, WORKBENCH_VIEW, type SuiteSection } from '@horrible/core';
+
 import {
-  activeSectionOf,
-  layoutStore,
-  listPanes,
-  NAMED_GLYPHS,
-  openSuiteTab,
-  registry,
-  SUITE_SECTIONS,
-  SUITE_VIEW,
-  type SuiteSection,
-} from '@horrible/core';
+  openIdePanel,
+  openIdeSuiteTab,
+  panelTabId,
+  suiteTabId,
+  useInterpIdeState,
+} from './interp-ide-store';
 
 interface NavEntry {
   id: string;
@@ -22,7 +20,6 @@ interface NavEntry {
 interface NavGroup {
   id: string;
   title: string;
-  collapsible?: boolean;
   defaultCollapsed?: boolean;
   items: NavEntry[];
 }
@@ -68,7 +65,6 @@ const NAV_GROUPS: NavGroup[] = [
   {
     id: 'mech',
     title: 'Mechanistic Lab',
-    collapsible: true,
     defaultCollapsed: false,
     items: [
       {
@@ -143,9 +139,8 @@ const NAV_GROUPS: NavGroup[] = [
     id: 'research',
     title: 'Notebooks, Code & Web',
     items: [
+      { id: 'code', label: 'Code & Files', glyph: 'list', panelId: WORKBENCH_VIEW },
       { id: 'notebook', label: 'Notebooks', glyph: 'pencil', panelId: 'notebook.editor' },
-      { id: 'editor', label: 'Code Editor', glyph: 'list', panelId: 'editor.buffer' },
-      { id: 'files', label: 'Files', glyph: 'list', panelId: 'files.tree' },
       { id: 'papers', label: 'Papers & arXiv', glyph: 'search', panelId: 'research.console' },
       { id: 'kb', label: 'Knowledge Base', glyph: 'library', panelId: 'kb.browse' },
       { id: 'browser', label: 'Web Browser', glyph: 'search', panelId: 'browser.view' },
@@ -154,81 +149,100 @@ const NAV_GROUPS: NavGroup[] = [
 ];
 
 export function InterpSidebar({ collapsed }: { collapsed: boolean }) {
-  const frame = useSyncExternalStore(
-    layoutStore.subscribe,
-    () => layoutStore.getSnapshot().frame,
-    () => layoutStore.getSnapshot().frame,
-  );
+  const stage = useInterpIdeState();
   const [folded, setFolded] = useState<Record<string, boolean>>({});
+  const [filter, setFilter] = useState('');
 
-  const suitePane = listPanes(frame).find((p) => p.pane.viewId === SUITE_VIEW)?.pane;
-  const activeSuiteSection = suitePane ? activeSectionOf(suitePane) : null;
-  const focusedPane = listPanes(frame).find((p) => p.pane.instanceId === frame.focusedInstanceId)?.pane;
+  const query = filter.trim().toLowerCase();
+
+  const filteredGroups = useMemo(() => {
+    if (!query) return NAV_GROUPS;
+    return NAV_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter(
+        (item) =>
+          item.label.toLowerCase().includes(query) ||
+          item.id.toLowerCase().includes(query) ||
+          g.title.toLowerCase().includes(query),
+      ),
+    })).filter((g) => g.items.length > 0);
+  }, [query]);
 
   const activate = (item: NavEntry, shiftKey: boolean) => {
     if (item.suiteSection) {
-      if (shiftKey && activeSuiteSection && activeSuiteSection !== item.suiteSection) {
-        openSuiteTab(activeSuiteSection as SuiteSection, { splitWith: item.suiteSection });
-      } else {
-        openSuiteTab(item.suiteSection);
-      }
+      openIdeSuiteTab(item.suiteSection, { split: shiftKey });
       return;
     }
     if (item.panelId) {
-      registry.openPanel(item.panelId);
+      openIdePanel(item.panelId, { split: shiftKey });
     }
   };
 
+  const settingsTabId = panelTabId('settings.home');
+  const settingsActive =
+    stage.activeTabId === settingsTabId || stage.splitTabId === settingsTabId;
+
   return (
     <nav className="interp-sidebar" data-collapsed={collapsed} aria-label="IDE navigation">
+      {!collapsed && (
+        <div className="interp-sidebar-filter-wrap">
+          <input
+            type="text"
+            className="interp-sidebar-filter"
+            placeholder="Filter tools & views…"
+            aria-label="Filter tools and views"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </div>
+      )}
+
       <div className="interp-sidebar-scroll">
-        {NAV_GROUPS.map((group) => {
-          const isFolded = Boolean(folded[group.id] ?? group.defaultCollapsed);
+        {filteredGroups.map((group) => {
+          const isFolded = !query && Boolean(folded[group.id] ?? group.defaultCollapsed);
           return (
             <div key={group.id} className="interp-nav-group">
-              {!collapsed &&
-                (group.collapsible ? (
-                  <button
-                    type="button"
-                    className="interp-nav-group-btn"
-                    onClick={() => setFolded((prev) => ({ ...prev, [group.id]: !isFolded }))}
-                  >
-                    <span>{group.title}</span>
-                    <span>{isFolded ? '+' : '−'}</span>
-                  </button>
-                ) : (
-                  <div className="interp-nav-group-btn" style={{ cursor: 'default' }}>
-                    <span>{group.title}</span>
-                  </div>
-                ))}
+              {!collapsed && (
+                <button
+                  type="button"
+                  className="interp-nav-group-btn"
+                  onClick={() => setFolded((prev) => ({ ...prev, [group.id]: !isFolded }))}
+                >
+                  <span>{group.title}</span>
+                  <span>{isFolded ? '+' : '−'}</span>
+                </button>
+              )}
 
-              {(!group.collapsible || !isFolded || collapsed) &&
+              {(!isFolded || collapsed) &&
                 group.items.map((item) => {
                   const Glyph = NAMED_GLYPHS[item.glyph];
-                  const isActive = item.suiteSection
-                    ? focusedPane?.viewId === SUITE_VIEW && activeSuiteSection === item.suiteSection
-                    : focusedPane?.viewId === item.panelId;
+                  const tabId = item.suiteSection
+                    ? suiteTabId(item.suiteSection)
+                    : item.panelId
+                      ? panelTabId(item.panelId)
+                      : '';
+                  const isPrimary = tabId !== '' && stage.activeTabId === tabId;
+                  const isSplit = tabId !== '' && stage.splitTabId === tabId;
+
                   return (
                     <div key={item.id} className="interp-nav-row">
                       <button
                         type="button"
                         className="interp-nav-btn"
-                        data-active={isActive}
-                        title={
-                          item.suiteSection
-                            ? `${item.label} (Shift+Click to split beside current)`
-                            : item.label
-                        }
+                        data-active={isPrimary || isSplit}
+                        data-split={isSplit}
+                        title={`${item.label} (Shift+Click to open beside current)`}
                         onClick={(e) => activate(item, e.shiftKey)}
                       >
                         {Glyph ? <Glyph /> : null}
                         {!collapsed && <span>{item.label}</span>}
                       </button>
-                      {!collapsed && item.suiteSection && (
+                      {!collapsed && (
                         <button
                           type="button"
                           className="interp-nav-split"
-                          title={`Pair ${item.label} side-by-side`}
+                          title={`Split ${item.label} side-by-side`}
+                          aria-label={`Split ${item.label} side-by-side`}
                           onClick={() => activate(item, true)}
                         >
                           ⊞
@@ -246,9 +260,9 @@ export function InterpSidebar({ collapsed }: { collapsed: boolean }) {
         <button
           type="button"
           className="interp-nav-btn"
-          data-active={focusedPane?.viewId === 'settings.home'}
+          data-active={settingsActive}
           title="Settings"
-          onClick={() => registry.openPanel('settings.home')}
+          onClick={(e) => openIdePanel('settings.home', { split: e.shiftKey })}
         >
           {NAMED_GLYPHS.list ? <NAMED_GLYPHS.list /> : null}
           {!collapsed && <span>Settings</span>}

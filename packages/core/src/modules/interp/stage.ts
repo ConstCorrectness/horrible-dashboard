@@ -8,6 +8,7 @@
  * - Preserves every other param on the pane (`turnId`, `modelPath`, etc.) when
  *   dispatching `SET_PANE_PARAMS` (which replaces the params object).
  */
+import { getInterpStageHandler } from '../../interp-dock';
 import { openPane, revealSection, setPaneSection } from '../../layout/controller';
 import { findPaneAnywhere, listPanes } from '../../layout/model';
 import { layoutStore } from '../../layout/store';
@@ -177,6 +178,17 @@ export function openSuiteTab(
   if (opts?.splitWith && opts.companionSubTab) {
     setSubSection(opts.splitWith, opts.companionSubTab);
   }
+  const handler = getInterpStageHandler();
+  if (handler) {
+    return handler({
+      kind: 'open',
+      section,
+      splitWith: opts?.splitWith,
+      subTab: opts?.subTab,
+      companionSubTab: opts?.companionSubTab,
+      params: opts?.params,
+    });
+  }
   const existing = locateSuite();
   if (!existing) {
     const initial = nextOpenParams(undefined, section, section, {
@@ -203,7 +215,16 @@ export function openSuiteTab(
 
 /** Set or clear the companion split section on an open suite pane. */
 export function splitSuiteWith(instanceId: string, companion: SuiteSection | null): void {
+  const handler = getInterpStageHandler();
   const located = locateSuite(instanceId);
+  if (handler) {
+    const active =
+      located && isSuiteSection(located.pane.activeSection)
+        ? located.pane.activeSection
+        : SUITE_SECTIONS.home;
+    handler({ kind: 'split', section: active, companion });
+    return;
+  }
   if (!located) return;
   const active = isSuiteSection(located.pane.activeSection)
     ? located.pane.activeSection
@@ -218,6 +239,11 @@ export function splitSuiteWith(instanceId: string, companion: SuiteSection | nul
 
 /** Swap left and right sides of an active side-by-side split. */
 export function swapSuiteSplit(instanceId: string): void {
+  const handler = getInterpStageHandler();
+  if (handler) {
+    handler({ kind: 'swap' });
+    return;
+  }
   const located = locateSuite(instanceId);
   if (!located) return;
   const active = isSuiteSection(located.pane.activeSection)
@@ -237,6 +263,11 @@ export function swapSuiteSplit(instanceId: string): void {
 
 /** Close one tab from the IDE's stage tab strip. */
 export function closeSuiteTab(instanceId: string, target: SuiteSection): void {
+  const handler = getInterpStageHandler();
+  if (handler) {
+    handler({ kind: 'close', section: target });
+    return;
+  }
   const located = locateSuite(instanceId);
   if (!located) return;
   const active = isSuiteSection(located.pane.activeSection)

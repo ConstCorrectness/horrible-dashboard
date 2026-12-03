@@ -16,6 +16,21 @@ export interface InterpDockState {
 
 export type InterpDockAskHandler = (prompt: string, subject: string) => void;
 
+export type InterpStageMove =
+  | {
+      kind: 'open';
+      section: string;
+      splitWith?: string | null;
+      subTab?: string;
+      companionSubTab?: string;
+      params?: Record<string, unknown>;
+    }
+  | { kind: 'split'; section: string; companion: string | null }
+  | { kind: 'swap' }
+  | { kind: 'close'; section: string };
+
+export type InterpStageHandler = (move: InterpStageMove) => string | null;
+
 const STORAGE_KEY = 'interp.agentDock';
 const DEFAULT_WIDTH = 420;
 const MIN_WIDTH = 300;
@@ -54,6 +69,7 @@ function saveState(next: InterpDockState): void {
 
 let state: InterpDockState = loadState();
 let askHandler: InterpDockAskHandler | null = null;
+let stageHandler: InterpStageHandler | null = null;
 const listeners = new Set<() => void>();
 
 function emit(): void {
@@ -92,4 +108,12 @@ export function registerInterpDockAskHandler(handler: InterpDockAskHandler | nul
 
 export function getInterpDockAskHandler(): InterpDockAskHandler | null {
   return askHandler;
+}
+
+export function registerInterpStageHandler(handler: InterpStageHandler | null): void {
+  stageHandler = handler;
+}
+
+export function getInterpStageHandler(): InterpStageHandler | null {
+  return stageHandler;
 }

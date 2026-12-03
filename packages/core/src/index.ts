@@ -280,6 +280,7 @@ export {
   setRegionView,
   toggleRegion,
   toggleRegionView,
+  VIEW_ALIASES,
   canPopOut,
   dockPopoutBack,
   popOutPane,
@@ -492,7 +493,7 @@ export {
 } from './modules/editor';
 export { filesModule } from './modules/files';
 export { terminalModule, openTerminal, runCommand as runTerminalCommand } from './modules/terminal';
-export { ideModule, openInWorkbench, workbenchInstanceId } from './modules/ide';
+export { ideModule, openInWorkbench, workbenchInstanceId, WORKBENCH_VIEW } from './modules/ide';
 export { replModule } from './modules/repl';
 export {
   clubhouseModule,
@@ -519,7 +520,8 @@ export {
 } from './modules/updates';
 export { hostedModule } from './modules/hosted';
 export { interpretabilityModule } from './modules/interpretability';
-export { interpSuiteModule } from './modules/interp';
+export { interpretabilityStore } from './modules/interpretability/store';
+export { interpSuiteModule, suiteBodyView } from './modules/interp';
 export {
   SUITE_SECTIONS,
   SUITE_VIEW,
@@ -535,6 +537,8 @@ export {
 } from './modules/interp/tools';
 export {
   closeSuiteTab,
+  isSuiteSection,
+  NATURAL_COMPANIONS,
   openSuiteTab,
   parseStageState,
   splitSuiteWith,
@@ -717,12 +721,16 @@ export {
 } from './model-locus';
 export {
   getInterpDockAskHandler,
+  getInterpStageHandler,
   interpDockStore,
   registerInterpDockAskHandler,
+  registerInterpStageHandler,
   setInterpDockState,
   useInterpDock,
   type InterpDockAskHandler,
   type InterpDockState,
+  type InterpStageHandler,
+  type InterpStageMove,
 } from './interp-dock';
 export { toastsStore, type Toast } from './toasts';
 export { closeTransientChrome, hasTransientChrome, registerTransient } from './transient';
