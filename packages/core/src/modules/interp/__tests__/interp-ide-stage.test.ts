@@ -7,6 +7,9 @@
  * center tabs/split stage, bottom drawer, or right orchestrator dock — never
  * into dashboard bottom/side docks.
  */
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@horrible/core', async () => {
@@ -155,5 +158,28 @@ describe('Unified IDE stage store routing', () => {
     }
     expect(interpIdeStore.get().tabs).toHaveLength(1);
     expect(interpIdeStore.get().activeTabId).toBe(suiteTabId(SUITE_SECTIONS.home));
+  });
+});
+
+describe('IDE shell stylesheet collision & row-layout guards', () => {
+  const here = dirname(fileURLToPath(import.meta.url));
+  const uiRoot = join(here, '..', '..', '..', '..', '..', 'ui', 'src');
+  const shellCss = readFileSync(join(uiRoot, 'interp', 'interp-shell.css'), 'utf8');
+  const globalStylesCss = readFileSync(join(uiRoot, 'styles.css'), 'utf8');
+
+  it('defines zero .interp-* class collisions with global packages/ui/src/styles.css', () => {
+    const shellClasses = [...new Set(shellCss.match(/\.(interp-[a-zA-Z0-9_-]+)/g) ?? [])].map(
+      (s) => s.slice(1),
+    );
+    expect(shellClasses.length).toBeGreaterThan(10);
+    const collisions = shellClasses.filter((cls) =>
+      new RegExp(`\\.${cls}(?![a-zA-Z0-9_-])`).test(globalStylesCss),
+    );
+    expect(collisions).toEqual([]);
+  });
+
+  it('explicitly locks horizontal flex-direction row on .interp-ide-main and .interp-stage-canvas', () => {
+    expect(shellCss).toMatch(/\.interp-ide-main\s*\{[^}]*flex-direction:\s*row\b/s);
+    expect(shellCss).toMatch(/\.interp-stage-canvas\s*\{[^}]*flex-direction:\s*row\b/s);
   });
 });

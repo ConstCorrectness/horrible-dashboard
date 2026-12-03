@@ -544,7 +544,7 @@ export function InterpIdeShell({ appTitle }: { appTitle: string }) {
         onThemeMenuOpenChange={setThemeOpenMenu}
       />
 
-      <div className="interp-body">
+      <div className="interp-ide-main">
         <InterpSidebar collapsed={sidebarCollapsed} />
 
         <div className="interp-center-col">
