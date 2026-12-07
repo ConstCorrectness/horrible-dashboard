@@ -339,6 +339,10 @@ pub struct RoomEntry {
     pub seats: u32,
     #[serde(default)]
     pub mode: String,
+    #[serde(default)]
+    pub humans: Option<u32>,
+    #[serde(default)]
+    pub bots: u32,
 }
 
 impl RoomEntry {
@@ -350,8 +354,15 @@ impl RoomEntry {
         }
     }
 
+    fn human_count(&self) -> u32 {
+        self.humans
+            .unwrap_or_else(|| self.players.saturating_sub(self.bots))
+    }
+
     fn open(&self) -> bool {
-        self.players < self.seats()
+        // Tactical 5v5 backfill bots retire 1-for-1 when humans join, so human
+        // occupancy decides whether a seat is open.
+        self.human_count() < self.seats()
     }
 }
 
@@ -660,13 +671,13 @@ pub fn choose_room<'a>(
         // Somebody has to be in it. A room lingers for a minute after its
         // last player leaves, and joining that is being seated alone in a room
         // this client did not open — so no bots are asked for either.
-        .filter(|r| r.open() && r.players > 0 && r.mode != "duel")
+        .filter(|r| r.open() && r.human_count() > 0 && r.mode != "duel")
         .filter(|r| map.is_none_or(|m| r.map == m))
         .filter(|r| mode.is_none_or(|m| r.mode == m))
         // Ties go to the first listed, so the choice does not flicker between
         // two equally full rooms from one refresh to the next.
         .rev()
-        .max_by_key(|r| r.players)
+        .max_by_key(|r| (r.human_count(), r.players))
 }
 
 /// `hd_dust2` as a title: `DUST2`.
@@ -2707,7 +2718,11 @@ impl Front {
             ink,
             &self.mode_name(&room.mode),
         );
-        let seats = format!("{} / {}", room.players, room.seats());
+        let seats = if room.bots > 0 {
+            format!("{} / {} (+{} BOTS)", room.human_count(), room.seats(), room.bots)
+        } else {
+            format!("{} / {}", room.players, room.seats())
+        };
         p.num(
             rect.x + rect.w * 0.72,
             y,
@@ -4309,6 +4324,7 @@ mod tests {
             players,
             seats: 10,
             mode: mode.into(),
+            ..Default::default()
         }
     }
 

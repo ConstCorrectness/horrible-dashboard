@@ -271,6 +271,12 @@ class Weapon:
     """Chambers a round between shots, which a quick switch cancels (the
     "QQ" rule in `_handle_combat`)."""
     bolt_action: bool = False
+    """Built-in acoustic suppressor (HALON Lancer-S): quieter report, omitted
+    from enemy gunfire radar, and no bright muzzle flash."""
+    suppressed: bool = False
+    """Fraction of horizontal velocity damped on a non-lethal bullet hit
+    (CS-style tagging). Unhit movement is untouched."""
+    tagging: float = 0.25
 
     @property
     def visual(self) -> str:
@@ -338,6 +344,8 @@ class Weapon:
             "penetration": self.penetration,
             "armorPen": self.armor_pen,
             "boltAction": self.bolt_action,
+            "suppressed": self.suppressed,
+            "tagging": self.tagging,
         }
 
 
@@ -634,14 +642,15 @@ WEAPONS: tuple[Weapon, ...] = (
         auto=False,
         kickback=0.0,
         slot="melee",
+        tagging=0.15,
     ),
     Weapon(
         id="pistol",
         name="Pistol",
-        damage=14,
-        head_multiplier=2.2,
+        damage=26,
+        head_multiplier=4.0,
         rpm=420,
-        mag=10,
+        mag=12,
         reserve=-1,
         reload_time=1.4,
         spread=0.013,
@@ -651,6 +660,7 @@ WEAPONS: tuple[Weapon, ...] = (
         auto=False,
         kickback=0.0,
         # Accurate when tapped and standing; a spam or a run-and-gun is not.
+        # 1-taps unhelmeted heads on pistol round (104 dmg); 2-taps helmets (52).
         first_shot_spread=0.004,
         move_inaccuracy=0.025,
         air_inaccuracy=0.10,
@@ -658,12 +668,14 @@ WEAPONS: tuple[Weapon, ...] = (
         per_shot_inaccuracy=0.02,
         recovery_time=0.30,
         slot="secondary",
+        armor_pen=0.0,
+        tagging=0.18,
     ),
     Weapon(
         id="assault",
         name="Assault Rifle",
-        damage=21,
-        head_multiplier=2.0,
+        damage=30,
+        head_multiplier=3.8,
         rpm=700,
         mag=20,
         reserve=120,
@@ -685,12 +697,14 @@ WEAPONS: tuple[Weapon, ...] = (
         crouch_scale=0.75,
         price=2700,
         penetration=0.8,
+        armor_pen=0.60,
+        tagging=0.25,
     ),
     Weapon(
         id="shotgun",
         name="Shotgun",
-        damage=11,
-        head_multiplier=1.4,
+        damage=14,
+        head_multiplier=1.5,
         rpm=68,
         mag=7,
         reserve=40,
@@ -709,15 +723,15 @@ WEAPONS: tuple[Weapon, ...] = (
         recovery_time=1.0,
         price=1800,
         kill_reward=900,
+        armor_pen=0.35,
+        tagging=0.28,
     ),
     Weapon(
         id="sniper",
         name="Sniper Rifle",
-        # A body shot kills. It used to take two, which made the most expensive
-        # gun in the game a slower rifle; the scope, the bolt and the movement
-        # penalty are what it pays for this instead.
+        # A body shot kills (~112 post-armour); a leg shot (0.75x, ~86) spares them.
         damage=115,
-        head_multiplier=2.0,
+        head_multiplier=3.5,
         rpm=62,
         mag=5,
         reserve=25,
@@ -744,15 +758,16 @@ WEAPONS: tuple[Weapon, ...] = (
         price=4750,
         kill_reward=100,
         penetration=1.25,
-        armor_pen=0.75,
+        armor_pen=0.95,
         bolt_action=True,
+        tagging=0.35,
     ),
     # ---- appended: indexes 0-4 above keep their meaning on the wire --------------
     Weapon(
         id="hand_cannon",
         name="Hand Cannon",
-        damage=34,
-        head_multiplier=2.4,
+        damage=53,
+        head_multiplier=3.5,
         rpm=240,
         mag=7,
         reserve=35,
@@ -772,13 +787,15 @@ WEAPONS: tuple[Weapon, ...] = (
         slot="secondary",
         model="pistol",
         price=700,
-        penetration=0.5,
+        penetration=0.85,
+        armor_pen=0.72,
+        tagging=0.28,
     ),
     Weapon(
         id="smg",
         name="ARC Viper SMG",
-        damage=14,
-        head_multiplier=1.8,
+        damage=22,
+        head_multiplier=3.2,
         rpm=857,
         mag=30,
         reserve=120,
@@ -799,12 +816,14 @@ WEAPONS: tuple[Weapon, ...] = (
         model="assault",
         price=1250,
         kill_reward=600,
+        armor_pen=0.25,
+        tagging=0.20,
     ),
     Weapon(
         id="raider",
         name="ARC Raider",
-        damage=25,
-        head_multiplier=2.2,
+        damage=36,
+        head_multiplier=3.6,
         rpm=600,
         mag=30,
         reserve=90,
@@ -825,12 +844,14 @@ WEAPONS: tuple[Weapon, ...] = (
         side="t",
         price=2700,
         penetration=0.8,
+        armor_pen=0.65,
+        tagging=0.26,
     ),
     Weapon(
         id="lancer",
         name="HALON Lancer",
-        damage=22,
-        head_multiplier=2.0,
+        damage=32,
+        head_multiplier=3.6,
         rpm=666,
         mag=30,
         reserve=90,
@@ -851,12 +872,14 @@ WEAPONS: tuple[Weapon, ...] = (
         side="ct",
         price=3100,
         penetration=0.8,
+        armor_pen=0.58,
+        tagging=0.25,
     ),
     Weapon(
         id="lancer_s",
         name="HALON Lancer-S",
-        damage=22,
-        head_multiplier=2.0,
+        damage=33,
+        head_multiplier=3.5,
         rpm=600,
         mag=20,
         reserve=80,
@@ -877,12 +900,15 @@ WEAPONS: tuple[Weapon, ...] = (
         side="ct",
         price=2900,
         penetration=0.7,
+        armor_pen=0.58,
+        suppressed=True,
+        tagging=0.25,
     ),
     Weapon(
         id="scout",
         name="Scout",
         damage=75,
-        head_multiplier=2.5,
+        head_multiplier=3.4,
         rpm=48,
         mag=10,
         reserve=40,
@@ -902,13 +928,15 @@ WEAPONS: tuple[Weapon, ...] = (
         model="sniper",
         price=1700,
         penetration=1.0,
+        armor_pen=0.70,
         bolt_action=True,
+        tagging=0.22,
     ),
     Weapon(
         id="breacher",
         name="Breacher",
-        damage=9,
-        head_multiplier=1.4,
+        damage=11,
+        head_multiplier=1.5,
         rpm=240,
         mag=8,
         reserve=32,
@@ -926,6 +954,8 @@ WEAPONS: tuple[Weapon, ...] = (
         model="shotgun",
         price=2000,
         kill_reward=900,
+        armor_pen=0.35,
+        tagging=0.25,
     ),
 )
 
@@ -1723,9 +1753,10 @@ def resolve_shot(
             if head
             else ("groin" if nutshot else ("chest" if rel_z > 0.54 * tall else "legs"))
         )
-        base_dmg = damage_at(weapon, distance) * (
-            weapon.head_multiplier if head else 1.0
+        zone_mult = (
+            weapon.head_multiplier if head else (0.75 if hit_zone == "legs" else 1.0)
         )
+        base_dmg = damage_at(weapon, distance) * zone_mult
         amount = base_dmg * (0.6 if is_wallbang else 1.0)
         hits.append(
             PelletHit(
@@ -1752,14 +1783,17 @@ def resolve_shot(
     )
 
 
-def noise_mult_for(attachments: dict[str, str] | None) -> float:
-    """How much a player's fitted attachments scale the sound of a shot.
+def noise_mult_for(
+    attachments: dict[str, str] | None, weapon: Weapon | Any = None
+) -> float:
+    """How much a player's fitted attachments (and built-in weapon suppressor)
+    scale the sound of a shot.
 
     The product over every slot, so a second quiet part would compose rather
     than be shadowed. Unknown ids are ignored: `_parse_attachments` already
     drops them, and this is not the place to be stricter than the parser.
     """
-    mult = 1.0
+    mult = 0.40 if getattr(weapon, "suppressed", False) else 1.0
     for attachment_id in (attachments or {}).values():
         found = ATTACHMENTS_BY_ID.get(attachment_id)
         if found is not None:

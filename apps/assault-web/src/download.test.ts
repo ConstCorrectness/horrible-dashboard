@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDownloadInfo } from './download';
+import { orderedNativeBuilds, parseDownloadCatalog, parseDownloadInfo } from './download';
 
 const build = {
   file: 'hAssault.exe',
@@ -50,5 +50,29 @@ describe('the native client the server offers', () => {
 
   it('still offers a build that did not say its version', () => {
     expect(parseDownloadInfo({ windows: { ...build, version: undefined } })?.version).toBe('');
+  });
+
+  it('reads Linux and dual-platform catalogs and orders visitor OS first', () => {
+    const linuxBuild = {
+      file: 'hAssault-linux-x64',
+      url: '/download/hAssault-linux-x64',
+      version: '0.3.0',
+      commit: 'def5678',
+      sizeBytes: 128000000,
+    };
+    const catalog = parseDownloadCatalog({ windows: build, linux: linuxBuild });
+    expect(catalog.linux).toEqual({
+      url: '/download/hAssault-linux-x64',
+      version: '0.3.0',
+      sizeBytes: 128000000,
+    });
+    expect(orderedNativeBuilds(catalog, 'Mozilla/5.0 (X11; Linux x86_64)').map((b) => b.platform)).toEqual([
+      'linux',
+      'windows',
+    ]);
+    expect(orderedNativeBuilds(catalog, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)').map((b) => b.platform)).toEqual([
+      'windows',
+      'linux',
+    ]);
   });
 });

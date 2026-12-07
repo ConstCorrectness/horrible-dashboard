@@ -358,9 +358,9 @@ export class CharacterAnimator {
     }
   }
 
-  /** A shot left this player's weapon: flash, and kick the upper body. */
-  triggerRecoil(): void {
-    this.model.triggerMuzzleFlash();
+  /** A shot left this player's weapon: flash (unless suppressed), and kick the upper body. */
+  triggerRecoil(suppressed = false): void {
+    if (!suppressed) this.model.triggerMuzzleFlash();
     this.layer('firing_rifle', FIRE_HOLD, true);
   }
 

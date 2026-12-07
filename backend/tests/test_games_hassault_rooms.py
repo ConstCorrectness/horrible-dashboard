@@ -784,3 +784,47 @@ def test_a_refused_setting_over_the_wire_does_not_end_the_match(server):
                 break
         else:
             pytest.fail("the refusal never came back")
+
+
+def test_defuse_rooms_auto_backfill_5v5_tactical_bots_and_retire_for_humans(
+    referee: HassaultReferee,
+):
+    async def go():
+        alice = seat("alice")
+        bob = seat("bob")
+        w1 = await referee.join(alice, "hd_dust2", mode="defuse")
+        room = referee.server.rooms[w1["room"]]
+
+        # Immediately populated to 5v5 (1 human + 9 bots, 5 per team) and unrated.
+        assert w1["rated"] is False
+        assert len(room.players) == 10
+        assert len(room.humans) == 1
+        assert sum(1 for p in room.players.values() if p.team == 0) == 5
+        assert sum(1 for p in room.players.values() if p.team == 1) == 5
+
+        active = next(r for r in referee.active_rooms() if r["id"] == room.id)
+        assert active["humans"] == 1 and active["bots"] == 9
+
+        # Matchmaking into defuse picks this room instead of opening a second one.
+        matched = referee.find_match(mode="defuse")
+        assert matched["id"] == room.id and matched["opened"] is False
+
+        # Second human joins -> 1 bot retires so room remains 5v5 (2 humans + 8 bots).
+        w2 = await referee.join(bob, "hd_dust2", room.id)
+        assert w2["room"] == room.id
+        assert len(room.players) == 10
+        assert len(room.humans) == 2
+        assert sum(1 for p in room.players.values() if p.team == 0) == 5
+        assert sum(1 for p in room.players.values() if p.team == 1) == 5
+
+        # One human leaves -> 1 bot refills so remaining human keeps 5v5.
+        await referee.leave(bob)
+        assert len(room.players) == 10
+        assert len(room.humans) == 1
+
+        # Last human leaves -> all bots retire so empty_since retires the room cleanly.
+        await referee.leave(alice)
+        assert len(room.players) == 0
+        assert room.empty_since is not None
+
+    asyncio.run(go())

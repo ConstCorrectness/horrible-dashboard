@@ -112,7 +112,7 @@ describe('the buy catalogue', () => {
       expect(item.id).not.toBe('');
       expect(item.name, 'a row with no name is a blank line').not.toBe('');
       expect(item.price).toBeGreaterThan(0);
-      expect(['weapon', 'armour', 'nade']).toContain(item.kind);
+      expect(['weapon', 'armour', 'nade', 'kit']).toContain(item.kind);
     }
   });
 

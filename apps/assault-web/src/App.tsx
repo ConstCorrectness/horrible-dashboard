@@ -176,8 +176,8 @@ export default function App() {
     void toggleFullscreen();
   }, [toggleFullscreen]);
 
-  const join = (room: string, map: string) => {
-    setTarget({ room, map });
+  const join = (room: string, map: string, mode?: string) => {
+    setTarget({ room, map, mode });
     // Bookmarkable and shareable from the moment you pick it.
     window.location.hash = `room=${encodeURIComponent(room)}&map=${encodeURIComponent(map)}`;
     setView('deploy');

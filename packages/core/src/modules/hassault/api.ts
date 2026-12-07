@@ -286,6 +286,8 @@ export interface WeaponSpec {
   armorPen?: number;
   /** Chambers a round; a quick switch cancels it. */
   boltAction?: boolean;
+  suppressed?: boolean;
+  tagging?: number;
 }
 
 /**

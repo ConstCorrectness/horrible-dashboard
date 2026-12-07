@@ -5,6 +5,8 @@ export interface GameRoom {
   id: string;
   map: string;
   playerCount: number;
+  humans?: number;
+  bots?: number;
   maxPlayers: number;
   mode: string;
   hasGuests?: boolean;

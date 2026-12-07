@@ -1,22 +1,9 @@
 /**
- * Tracers and impacts.
+ * Tracers, impacts, ejected brass casings, hit spatter, and transient combat lights.
  *
  * Every shot the server resolves comes back in the snapshot with an origin and
  * one endpoint per pellet, so there is exactly one place that decides where a
- * bullet went and the renderer only draws what it is told. The alternative — a
- * client-side raycast for the local player's own tracer — would be a second
- * implementation of the world ray whose only job is to disagree with the first
- * one occasionally.
- *
- * The visible cost is that your own tracer appears half a round trip after the
- * trigger. On a LAN that is ~10 ms and invisible; what actually sells the shot is
- * the muzzle flash and the crosshair kick, and both of those are local and
- * immediate (`combat.ts`).
- *
- * Separate from the panel for the same reason `avatars.ts` is: this is the only
- * other part of the render loop that touches three's object graph, and it takes
- * the module as a parameter rather than importing it so the lazy-load stays in
- * one place.
+ * bullet went and the renderer only draws what it is told.
  */
 import type * as THREE from 'three';
 
@@ -27,6 +14,8 @@ const TRACER_LIFE = 0.075;
 const IMPACT_LIFE = 0.3;
 /** How long a detonation's light and debris shell last. */
 const BLAST_LIFE = 0.5;
+/** Fixed transient PointLight pool size — never changes mid-match so shaders never recompile. */
+const MAX_TRANSIENT_LIGHTS = 3;
 
 /** The colour a detonation throws. Smoke and fire are tinted like what they
  * become, so the pop and the cloud that follows it read as one event. */
@@ -37,10 +26,10 @@ const BLAST_TINT: Record<string, number> = {
   fire: 0xff7a2a,
 };
 /** Beyond this, older effects are dropped rather than queued. */
-const MAX_LIVE = 160;
+const MAX_LIVE = 192;
 
 /** What an effect is drawn as: each kind is one geometry and one material setup. */
-type Kind = 'tracer' | 'impact' | 'particle' | 'shell' | 'core';
+type Kind = 'tracer' | 'impact' | 'particle' | 'brass' | 'shell' | 'core';
 
 interface Spawned {
   object: THREE.Mesh | THREE.Line;
@@ -57,93 +46,182 @@ interface Live {
   base: number;
   scale: number;
   velocity?: THREE.Vector3;
+  angularVel?: THREE.Vector3;
   drag?: number;
   gravity?: number;
 }
 
+interface TransientLight {
+  light: THREE.PointLight;
+  age: number;
+  life: number;
+  peak: number;
+}
+
 export class EffectsPool {
   private live: Live[] = [];
-  /**
-   * Retired effects, by kind, waiting to be reused.
-   *
-   * An effect used to be a new material and mesh per particle, disposed when it
-   * faded. Beyond the garbage, disposing a material releases its program, and
-   * three deletes a program the moment nothing uses it: so the first tracer
-   * after a quiet spell re-linked its shader, mid-firefight, on the frame it
-   * was fired. Reused, a kind's program lives as long as the pool.
-   */
   private free: Record<Kind, Spawned[]> = {
     tracer: [],
     impact: [],
     particle: [],
+    brass: [],
     shell: [],
     core: [],
   };
   private tracerGeo: THREE.BufferGeometry;
   private impactGeo: THREE.BufferGeometry;
   private particleGeo: THREE.BufferGeometry;
-  /** A unit sphere, grown to a blast's real radius. Low-poly on purpose: it is
-   * drawn as a wireframe and a dense one reads as a solid ball. */
+  private brassGeo: THREE.BufferGeometry;
+  /** A unit sphere, grown to a blast's real radius. */
   private blastGeo: THREE.BufferGeometry;
+
+  private readonly transientLights: TransientLight[] = [];
+  private dynamicLights = false;
+  private nextLightIdx = 0;
 
   constructor(
     private readonly three: typeof THREE,
     private readonly scene: THREE.Scene,
   ) {
-    // One geometry per kind, reused: a tracer is a two-point line scaled and
-    // rotated into place, so per-shot geometry would be pure garbage collection.
     this.tracerGeo = new three.BufferGeometry().setFromPoints([
       new three.Vector3(0, 0, 0),
       new three.Vector3(0, 0, 1),
     ]);
     this.impactGeo = new three.SphereGeometry(0.16, 6, 4);
     this.particleGeo = new three.BoxGeometry(0.045, 0.045, 0.045);
+    this.brassGeo = new three.BoxGeometry(0.026, 0.026, 0.078);
     this.blastGeo = new three.SphereGeometry(1, 12, 8);
+
+    for (let i = 0; i < MAX_TRANSIENT_LIGHTS; i++) {
+      const light = new three.PointLight(0xffb35c, 0, 12, 2);
+      light.castShadow = false;
+      light.visible = false;
+      this.transientLights.push({ light, age: 1, life: 1, peak: 0 });
+    }
   }
 
   /**
-   * A shot, in **cube** coordinates — the axes the netcode speaks.
-   *
-   * Converted here rather than at the call site so every user of this class has
-   * one fewer chance to get `three.z = cube.y` backwards.
+   * Enable or disable dynamic transient combat PointLights (muzzle flashes & blasts).
+   * Called only on graphics tier updates (`tier.lights > 0`) so material shaders
+   * never recompile mid-firefight.
    */
+  setDynamicLights(enabled: boolean): void {
+    if (this.dynamicLights === enabled) return;
+    this.dynamicLights = enabled;
+    for (const slot of this.transientLights) {
+      slot.light.visible = enabled;
+      if (enabled) {
+        this.scene.add(slot.light);
+      } else {
+        slot.light.intensity = 0;
+        slot.peak = 0;
+        this.scene.remove(slot.light);
+      }
+    }
+  }
+
+  private flashLight(
+    pos: THREE.Vector3,
+    color: number,
+    intensity: number,
+    distance: number,
+    life: number,
+  ): void {
+    if (!this.dynamicLights || this.transientLights.length === 0) return;
+    const slot = this.transientLights[this.nextLightIdx % this.transientLights.length];
+    this.nextLightIdx += 1;
+    slot.light.position.copy(pos);
+    slot.light.color.setHex(color);
+    slot.light.distance = distance;
+    slot.light.intensity = intensity;
+    slot.age = 0;
+    slot.life = Math.max(0.01, life);
+    slot.peak = intensity;
+  }
+
+  /** Brief warm illumination cast on nearby walls when an unsuppressed firearm fires. */
+  muzzleLight(at: [number, number, number]): void {
+    const pos = new this.three.Vector3(at[0], at[2], at[1]);
+    this.flashLight(pos, 0xffb35c, 3.5, 11, 0.055);
+  }
+
   /**
-   * A grenade going off: a flash of light and a shell of debris.
-   *
-   * Purely a renderer, like everything else here — the server has already
-   * decided who it hurt and how blind it left anyone. What this owns is the half
-   * second where the room tells you it happened, and the two cues are chosen so
-   * a detonation reads from *outside* its radius too: a light you see reflected,
-   * and an expanding shell you can judge the size of.
-   *
-   * The shell is a wireframe sphere grown to the blast's real `radius` rather
-   * than an artistic one. A player has to be able to learn how far an HE
-   * reaches, and they can only learn that from something drawn at the distance
-   * the damage actually stops.
+   * Eject a spinning metallic brass shell casing from the breach (cube coordinates).
    */
+  ejectShell(at: [number, number, number], yaw: number, pitch: number): void {
+    const three = this.three;
+    // Right vector in Three space from cube yaw: forward is (cos yaw, 0, sin yaw),
+    // so right is (-sin yaw, 0, cos yaw).
+    const fwdX = Math.cos(yaw);
+    const fwdZ = Math.sin(yaw);
+    const rightX = -Math.sin(yaw);
+    const rightZ = Math.cos(yaw);
+
+    const pos = new three.Vector3(
+      at[0] + fwdX * 0.42 + rightX * 0.24,
+      at[2] - 0.14 + Math.sin(pitch) * 0.2,
+      at[1] + fwdZ * 0.42 + rightZ * 0.24,
+    );
+    const vel = new three.Vector3(
+      rightX * (3.2 + Math.random() * 1.4) + fwdX * (0.8 + Math.random() * 0.7),
+      1.9 + Math.random() * 1.1,
+      rightZ * (3.2 + Math.random() * 1.4) + fwdZ * (0.8 + Math.random() * 0.7),
+    );
+    const spin = new three.Vector3(
+      (Math.random() - 0.5) * 28,
+      (Math.random() - 0.5) * 28,
+      18 + Math.random() * 16,
+    );
+
+    const { object: casing, material: brassMat } = this.spawn('brass', 0xd9b343, 0.96);
+    casing.position.copy(pos);
+    this.add(casing, brassMat, 0.48, 1.0, vel, 1.4, 26.0, spin);
+  }
+
+  /**
+   * Crisp crimson blood-mist / Kevlar spark confirmation burst on an enemy body hit.
+   */
+  bodyImpact(at: [number, number, number], armored = false): void {
+    const three = this.three;
+    const pos = new three.Vector3(at[0], at[2], at[1]);
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      const theta = Math.random() * Math.PI * 2;
+      const speed = 2.6 + Math.random() * 4.2;
+      const vel = new three.Vector3(
+        Math.cos(theta) * speed,
+        1.2 + Math.random() * 2.6,
+        Math.sin(theta) * speed,
+      );
+      const isSpark = armored && i === 0;
+      const color = isSpark ? 0xffe066 : i % 2 === 0 ? 0xd92638 : 0x9e1926;
+      const { object: drop, material: mat } = this.spawn('particle', color, 0.92);
+      drop.position.copy(pos);
+      this.add(drop, mat, 0.2 + Math.random() * 0.08, isSpark ? 1.1 : 1.5, vel, 6.0, 18.0);
+    }
+  }
+
   blast(at: [number, number, number], radius: number, kind: string): void {
     const three = this.three;
-    // Cube (x, y, height) -> three (x, height, z).
     const position = new three.Vector3(at[0], at[2], at[1]);
     const tint = BLAST_TINT[kind] ?? BLAST_TINT.he;
 
     const { object: shell, material: shellMat } = this.spawn('shell', tint, 0.5);
     shell.position.copy(position);
-    // `add` grows an entry from 1 to `scale` over its life, so the shell is a
-    // unit sphere told to end up at the blast's real radius — it must not be
-    // pre-scaled here or the first frame of the animation would overwrite it.
     this.add(shell, shellMat, BLAST_LIFE, radius);
 
-    // A smoke or a fire has no flash — the cloud it becomes is the event, and a
-    // white pop in front of it would read as a second explosion.
     if (kind === 'he' || kind === 'flash') {
-      const { object: core, material: coreMat } = this.spawn(
-        'core',
-        kind === 'flash' ? 0xffffff : 0xffcf7a,
-        0.95,
-      );
+      const color = kind === 'flash' ? 0xffffff : 0xffcf7a;
+      const { object: core, material: coreMat } = this.spawn('core', color, 0.95);
       core.position.copy(position);
       this.add(core, coreMat, BLAST_LIFE * 0.45, Math.max(1.2, radius * 0.4));
+      this.flashLight(
+        position,
+        color,
+        kind === 'flash' ? 9.5 : 7.5,
+        Math.max(16, radius * 2.4),
+        0.22,
+      );
     }
   }
 
@@ -155,19 +233,11 @@ export class EffectsPool {
   ): void {
     const three = this.three;
     const from = new three.Vector3(origin[0], origin[2], origin[1]);
-    // Your own shot draws nothing here. Its endpoint is by definition under the
-    // crosshair, so the impact puff — a pale low-poly sphere grown to ~0.4 cubes
-    // — landed as a white shape on the reticle every time you fired, and the
-    // tracer is a line from your own eye. The muzzle flash and the crosshair kick
-    // carry the local shot; this is for seeing where *other* people's fire goes.
     if (self) return;
     for (const end of ends) {
       const to = new three.Vector3(end[0], end[2], end[1]);
       const { object: line, material } = this.spawn('tracer', color, 0.8);
       line.position.copy(from);
-      // Explicitly rotating the geometry's +Z onto the shot direction rather
-      // than using `lookAt`, whose axis convention differs between cameras and
-      // everything else and is the kind of thing that is wrong by 180°.
       const length = from.distanceTo(to);
       if (length > 1e-4) {
         line.quaternion.setFromUnitVectors(
@@ -203,17 +273,14 @@ export class EffectsPool {
     material: SurfaceMaterial = 'default',
   ): void {
     const three = this.three;
-    // Cube [x, y, height] -> three [x, height, z]
     const pos = new three.Vector3(at[0], at[2], at[1]);
     const norm = new three.Vector3(normal[0], normal[2], normal[1]).normalize();
 
-    // Subtle tangent basis for scattering particles outward around normal
     const up = Math.abs(norm.y) < 0.9 ? new three.Vector3(0, 1, 0) : new three.Vector3(1, 0, 0);
     const tangent = new three.Vector3().crossVectors(norm, up).normalize();
     const bitangent = new three.Vector3().crossVectors(norm, tangent).normalize();
 
     if (material === 'metal') {
-      // Hot ricochet sparks: fast, glancing spray with glowing yellow-orange embers
       const count = 5;
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
@@ -230,7 +297,6 @@ export class EffectsPool {
         this.add(spark, sparkMat, 0.16 + Math.random() * 0.08, 1.2, vel, 2.0, 32.0);
       }
     } else if (material === 'wood') {
-      // Splinter debris
       const count = 4;
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
@@ -247,7 +313,6 @@ export class EffectsPool {
         this.add(splinter, woodMat, 0.22 + Math.random() * 0.08, 1.0, vel, 4.0, 22.0);
       }
     } else if (material === 'glass') {
-      // Crystalline glass shards
       const count = 5;
       for (let i = 0; i < count; i++) {
         const vel = norm
@@ -261,7 +326,6 @@ export class EffectsPool {
         this.add(shard, glassMat, 0.18 + Math.random() * 0.06, 0.9, vel, 3.0, 25.0);
       }
     } else {
-      // Concrete / plaster / stone: dust puff
       const count = 4;
       for (let i = 0; i < count; i++) {
         const theta = Math.random() * Math.PI * 2;
@@ -327,7 +391,14 @@ export class EffectsPool {
           wireframe: kind === 'shell',
           depthWrite: !blast,
         });
-        const geometry = kind === 'impact' ? this.impactGeo : blast ? this.blastGeo : this.particleGeo;
+        const geometry =
+          kind === 'impact'
+            ? this.impactGeo
+            : kind === 'brass'
+              ? this.brassGeo
+              : blast
+                ? this.blastGeo
+                : this.particleGeo;
         entry = { object: new three.Mesh(geometry, material), material };
       }
       entry.object.userData.effectKind = kind;
@@ -348,6 +419,7 @@ export class EffectsPool {
     velocity?: THREE.Vector3,
     drag?: number,
     gravity?: number,
+    angularVel?: THREE.Vector3,
   ): void {
     this.scene.add(object);
     this.live.push({
@@ -359,6 +431,7 @@ export class EffectsPool {
       base: material.opacity,
       scale,
       velocity,
+      angularVel,
       drag,
       gravity,
     });
@@ -367,6 +440,19 @@ export class EffectsPool {
 
   /** Age everything by `dt`, fading and retiring as it goes. */
   update(dt: number): void {
+    for (const slot of this.transientLights) {
+      if (slot.peak > 0) {
+        slot.age += dt;
+        const t = slot.age / slot.life;
+        if (t >= 1) {
+          slot.light.intensity = 0;
+          slot.peak = 0;
+        } else {
+          slot.light.intensity = slot.peak * (1 - t) * (1 - t);
+        }
+      }
+    }
+
     for (let i = this.live.length - 1; i >= 0; i--) {
       const entry = this.live[i];
       entry.age += dt;
@@ -380,6 +466,11 @@ export class EffectsPool {
         entry.object.position.addScaledVector(entry.velocity, dt);
         if (entry.gravity) entry.velocity.y -= entry.gravity * dt;
         if (entry.drag) entry.velocity.multiplyScalar(Math.max(0, 1 - entry.drag * dt));
+      }
+      if (entry.angularVel) {
+        entry.object.rotation.x += entry.angularVel.x * dt;
+        entry.object.rotation.y += entry.angularVel.y * dt;
+        entry.object.rotation.z += entry.angularVel.z * dt;
       }
       entry.material.opacity = entry.base * (1 - t);
       if (entry.scale !== 1) {
@@ -400,6 +491,11 @@ export class EffectsPool {
   dispose(): void {
     for (const entry of this.live) this.retire(entry);
     this.live = [];
+    for (const slot of this.transientLights) {
+      this.scene.remove(slot.light);
+      slot.light.dispose();
+    }
+    this.transientLights.length = 0;
     for (const list of Object.values(this.free)) {
       for (const { material } of list) material.dispose();
       list.length = 0;
@@ -407,6 +503,7 @@ export class EffectsPool {
     this.tracerGeo.dispose();
     this.impactGeo.dispose();
     this.particleGeo.dispose();
+    this.brassGeo.dispose();
     this.blastGeo.dispose();
   }
 

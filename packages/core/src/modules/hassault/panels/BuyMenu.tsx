@@ -67,8 +67,9 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
   const sellable = mine.sellable ?? [];
   const canBuy = mine.canBuy ?? false;
   const notice = buyNotice(mine);
-  const groups = buyGroups(catalog, team);
+  const groups = buyGroups(catalog, team, mine.attacking === true);
   const current = group !== null ? groups[group] : undefined;
+  const upgradePrice = mine.helmetUpgradePrice ?? mode?.config?.helmetUpgradePrice ?? 350;
 
   return (
     <div
@@ -130,7 +131,9 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
       {current?.rows.map(({ index, item }, i) => {
         const owned = bought.includes(index);
         const refundable = sellable.includes(index);
-        const afford = money >= item.price;
+        const isUpgrade = item.id === 'armour' && mine.helmetUpgrade === true && !owned;
+        const effectivePrice = isUpgrade ? upgradePrice : item.price;
+        const afford = money >= effectivePrice;
         const colour = refundable
           ? SELLABLE
           : owned
@@ -147,8 +150,19 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
             {/* 1-based, matching the key you press within the group. The
                 index on the wire is the catalogue's. */}
             <span style={{ color: MUTED, width: '1.2em' }}>{i + 1}</span>
-            <span style={{ flex: 1 }}>{item.name}</span>
-            <span>{refundable ? `SELL +$${item.price}` : owned ? 'OWNED' : `$${item.price}`}</span>
+            <span style={{ flex: 1 }}>
+              {item.name}
+              {isUpgrade ? ' (Helmet Upgrade)' : ''}
+            </span>
+            <span>
+              {refundable
+                ? `SELL`
+                : owned
+                  ? 'OWNED'
+                  : isUpgrade
+                    ? `+$${effectivePrice}`
+                    : `$${effectivePrice}`}
+            </span>
           </div>
         );
       })}

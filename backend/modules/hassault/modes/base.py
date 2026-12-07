@@ -205,6 +205,15 @@ class GameMode:
         """
         return True
 
+    def movement_frozen(self, room: MatchRoom, player: MatchPlayer) -> bool:
+        """Whether horizontal wish-motion and jumping are held in spawn right now.
+
+        True during tactical freeze time so round timings and peeks start from
+        known spawn positions while view rotation, buying, selling, dropping and
+        pings remain active.
+        """
+        return False
+
     def outfit(self, room: MatchRoom, player: MatchPlayer) -> None:
         """Adjust a loadout immediately after `reset_loadout`.
 

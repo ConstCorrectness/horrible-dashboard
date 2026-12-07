@@ -235,6 +235,18 @@ pub fn damage_trauma(amount: f32) -> f32 {
     (amount / 100.0).clamp(0.0, 1.0).sqrt() * 0.8
 }
 
+/// Extra trauma from authoritative unarmored `aimPunch` (radians).
+///
+/// Unarmored torso/head hits send ~0.045..0.085 rad while armored hits send
+/// ~0.004 rad, so an unarmored gunfight visibly jolts the render-copy camera
+/// without ever mutating `camera.yaw` or `camera.pitch` on the wire.
+pub fn aim_punch_trauma(aim_punch_rad: f32) -> f32 {
+    if aim_punch_rad <= 0.0 {
+        return 0.0;
+    }
+    (aim_punch_rad * 7.5).clamp(0.0, 0.75)
+}
+
 /// Trauma from a detonation, by how far away it went off.
 ///
 /// Reaching **twice** the blast radius rather than exactly the radius, and

@@ -251,7 +251,7 @@ def test_armour_absorbs_part_of_a_hit_and_spends_itself_doing_it():
 
     room._apply_damage(victim, attacker, 40.0, False, weapon, time.time())
 
-    absorbed = 40.0 * weapons.ARMOUR_ABSORB
+    absorbed = 40.0 * weapons.ARMOUR_ABSORB * (1.0 - weapon.armor_pen)
     assert victim.armour == 100.0 - absorbed
     assert victim.health == weapons.MAX_HEALTH - (40.0 - absorbed)
     # The shooter is told a vest ate some of it, never how much is left.
@@ -268,15 +268,17 @@ def test_damage_dealt_counts_health_lost_not_damage_rolled():
     attacker = room.add("attacker", None)
     victim.armour = 100.0
 
+    weapon = weapons.WEAPONS[weapons.DEFAULT_WEAPON]
     room._apply_damage(
         victim,
         attacker,
         40.0,
         False,
-        weapons.WEAPONS[weapons.DEFAULT_WEAPON],
+        weapon,
         time.time(),
     )
-    assert attacker.damage_dealt == pytest.approx(40.0 * (1 - weapons.ARMOUR_ABSORB))
+    absorbed = 40.0 * weapons.ARMOUR_ABSORB * (1.0 - weapon.armor_pen)
+    assert attacker.damage_dealt == pytest.approx(40.0 - absorbed)
 
 
 def test_armour_runs_out_rather_than_discounting_forever():

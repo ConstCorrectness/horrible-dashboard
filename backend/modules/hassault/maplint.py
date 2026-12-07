@@ -147,7 +147,11 @@ def _reachable(
                 for dy in range(-3, 4)
                 if (int(ladder.x) + dx, int(ladder.y) + dy) in cells
             ]
-            feet = [c for c in near if abs(world.floor_at(*c) - ladder.base) <= physics.STEP_HEIGHT]
+            feet = [
+                c
+                for c in near
+                if abs(world.floor_at(*c) - ladder.base) <= physics.STEP_HEIGHT
+            ]
             heads = [c for c in near if abs(world.floor_at(*c) - ladder.top) <= climb]
             for a in feet:
                 links.setdefault(a, []).extend(heads)
@@ -222,9 +226,12 @@ def _raised_islands(
             if component[0] in islands:
                 continue
             if any(
-                (n in reached or n in islands) and world.floor_at(*n) < world.floor_at(cx, cy)
+                (n in reached or n in islands)
+                and world.floor_at(*n) < world.floor_at(cx, cy)
                 for cx, cy in component
-                for n in ((cx + dx, cy + dy) for dx in range(-3, 4) for dy in range(-3, 4))
+                for n in (
+                    (cx + dx, cy + dy) for dx in range(-3, 4) for dy in range(-3, 4)
+                )
             ):
                 islands.update(component)
                 grown = True

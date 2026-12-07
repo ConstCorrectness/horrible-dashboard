@@ -213,16 +213,18 @@ the debrief poll) and joins a match on load. See
 
 ## The native client download
 
-The server also hands out the **native client** as a file:
-`https://horrible-games.fly.dev/download/hAssault.exe`. Downloaded and
-double-clicked, it plays on this server as a guest with no dashboard node involved
+The server also hands out the **native client** as a standalone file:
+`https://horrible-games.fly.dev/download/hAssault.exe` (Windows x64) and/or
+`https://horrible-games.fly.dev/download/hAssault-linux-x64` (Linux x86_64).
+Downloaded and launched, it plays on this server as a guest with no dashboard node involved
 ([what standalone means for the client](../modules/hassault.mdx#with-no-node-the-downloaded-executable)).
-The landing page links it from the hero.
+The landing page links available builds from the hero, prioritizing the visitor's OS.
 
 | Route | Answers |
 | --- | --- |
-| `GET /download/hAssault.exe` | The Windows build, as an attachment. `Range` and `If-Range` resume an interrupted download; `If-None-Match` is a 304; `X-Checksum-Sha256` carries the checksum |
-| `GET /download/info` | `{"windows": {url, version, commit, sizeBytes, sha256, builtAt}}`, or `{"windows": null}` when this deploy carries no build |
+| `GET /download/hAssault.exe` | The Windows build, as an attachment (`Range`, `If-None-Match`, `X-Checksum-Sha256`) |
+| `GET /download/hAssault-linux-x64` | The Linux x86_64 build, as an attachment (`Range`, `If-None-Match`, `X-Checksum-Sha256`) |
+| `GET /download/info` | `{"windows": {...} \| null, "linux"?: {...}}` describing whichever platform binaries this deploy staged |
 
 It is hosted here, and not only on the GitHub release a node installs from, because
 the client and the server are two halves of one wire. A release asset is keyed by a
@@ -242,10 +244,7 @@ pnpm build:hassault:download -- --no-build
 
 Three behaviours worth knowing before they surprise you:
 
-- **A deploy from Linux or macOS ships no download, and does not fail.** The staging
-  script writes a manifest with `windows: null` and says so loudly. `/download/info`
-  then answers `null` and the landing page shows no button. Deploy from Windows to
-  ship one.
+- **Deploying from Linux stages Linux (`hAssault-linux-x64`) and optionally cross-compiles Windows (`hAssault.exe`).** When `cargo-xwin` (`x86_64-pc-windows-msvc`) or `mingw-w64` (`x86_64-w64-mingw32-gcc` + `rustup target add x86_64-pc-windows-gnu`) is installed on a Linux host, `pnpm deploy:games` cross-compiles and stages **both** `hAssault.exe` and `hAssault-linux-x64`. Without a Windows cross-toolchain on Linux, `hAssault-linux-x64` is still built and served. A deploy from macOS writes `windows: null` and shows no download button.
 - **The checksum is the staging script's claim, not the server's.** Nothing re-hashes
   130 MB per request. The server only repeats the checksum while the file on disk is
   still the size the manifest recorded; a file swapped underneath it is served with

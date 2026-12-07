@@ -58,6 +58,7 @@ export class CharacterModel {
   readonly weaponSocket: THREE.Group;
   readonly nameplate: THREE.Sprite;
   readonly muzzleFlash: THREE.Mesh;
+  readonly contactShadow: THREE.Mesh;
 
   private readonly weaponProps: THREE.Group[];
   private readonly skinPalette: AvatarSkinPalette;
@@ -129,6 +130,26 @@ export class CharacterModel {
 
     this.muzzleFlash = buildMuzzleFlash(three, this.disposables);
     this.weaponSocket.add(this.muzzleFlash);
+
+    // Grounded contact shadow disc under the operator's feet: static map shadow maps
+    // do not cast moving player shadows, so a soft radial disc anchors boots to the floor.
+    const shadowGeo = new three.CircleGeometry(0.92, 18);
+    const shadowTex = createContactShadowTexture(three);
+    const shadowMat = new three.MeshBasicMaterial({
+      color: 0x000000,
+      ...(shadowTex ? { map: shadowTex } : {}),
+      transparent: true,
+      opacity: shadowTex ? 0.42 : 0.22,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+    });
+    this.contactShadow = new three.Mesh(shadowGeo, shadowMat);
+    this.contactShadow.rotation.x = -Math.PI / 2;
+    this.contactShadow.position.y = 0.02;
+    this.rootGroup.add(this.contactShadow);
+    this.disposables.push(shadowGeo, shadowMat);
+    if (shadowTex) this.disposables.push(shadowTex);
 
     const nameplateTex = createNameplateTexture(three, name, this.skinPalette.trimColor);
     const nameplateMat = new three.SpriteMaterial({ map: nameplateTex, transparent: true });
@@ -208,6 +229,8 @@ export class CharacterModel {
     }
     const plate = this.nameplate.material as THREE.SpriteMaterial;
     plate.opacity = opacity;
+    const shadowMat = this.contactShadow.material as THREE.MeshBasicMaterial;
+    shadowMat.opacity = (shadowMat.map ? 0.42 : 0.22) * opacity;
   }
 
   dispose(): void {
@@ -222,4 +245,22 @@ export class CharacterModel {
     }
     this.disposables = [];
   }
+}
+
+function createContactShadowTexture(three: typeof THREE): THREE.Texture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.48)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+  const tex = new three.CanvasTexture(canvas);
+  tex.needsUpdate = true;
+  return tex;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { DEFAULT_CONTROLS, formatBytes, getMapCubes, keyLabel } from '@horrible/core';
 import { accountName, useAuth } from '../auth';
-import { TRAIN_MODE, mapEntry } from '../maps';
+import { TRAIN_MODE, mapEntry, modeLabel } from '../maps';
 import { MapBackdrop } from './MapBackdrop';
 
 export interface DeploySplashProps {
@@ -124,6 +124,7 @@ export function DeploySplash({
           </h1>
           <div className="splash-tags rise" style={{ ['--i' as string]: 2 }}>
             <span className="tag">{map}</span>
+            {mode && mode !== TRAIN_MODE && <span className="tag tag-accent">{modeLabel(mode)}</span>}
             {entry.sites && <span className="tag">A · B sites</span>}
             <span className={`tag${handle ? ' tag-accent' : ''}`}>
               {handle ? 'Signed in' : 'Guest · unrated'}

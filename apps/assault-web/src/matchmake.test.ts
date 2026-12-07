@@ -51,4 +51,27 @@ describe('findMatch', () => {
       opened: false,
     });
   });
+
+  it('forwards explicit mode requests such as 5v5 defuse matchmaking', async () => {
+    let sentBody: unknown = null;
+    const found = await findMatch(
+      '/api/hassault/matchmake',
+      { mode: 'defuse' },
+      async (_url, init) => {
+        sentBody = JSON.parse(String(init?.body));
+        return new Response(
+          JSON.stringify({
+            id: 'defuse55',
+            map: 'hd_dust2',
+            mode: 'defuse',
+            opened: false,
+            playerCount: 10,
+            humans: 2,
+          }),
+        );
+      },
+    );
+    expect(sentBody).toEqual({ map: '', mode: 'defuse' });
+    expect(found).toEqual({ id: 'defuse55', map: 'hd_dust2', mode: 'defuse', opened: false });
+  });
 });

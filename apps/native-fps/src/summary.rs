@@ -440,6 +440,7 @@ mod tests {
             damage: 20.0,
             head,
             killed,
+            ..Default::default()
         }
     }
 

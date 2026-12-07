@@ -107,7 +107,9 @@ def duel_spawns(world: Any, spawns: list[Any]) -> dict[int, list[Any]]:
     """
     a = [e for e in spawns if e.attr2 == 0][:MAX_SPAWNS_SEARCHED]
     b = [e for e in spawns if e.attr2 == 1][:MAX_SPAWNS_SEARCHED]
-    sees = {(i, j): sightline(world, s, t) for i, s in enumerate(a) for j, t in enumerate(b)}
+    sees = {
+        (i, j): sightline(world, s, t) for i, s in enumerate(a) for j, t in enumerate(b)
+    }
     best: tuple[tuple[int, int, float], tuple[int, ...], tuple[int, ...]] | None = None
     for na in range(1, len(a) + 1):
         for sa in combinations(range(len(a)), na):

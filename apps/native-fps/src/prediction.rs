@@ -96,6 +96,8 @@ pub struct Prediction {
     weapon: i32,
     /// The room's tuned boost, from `you.move.knifeBoost`.
     knife_boost: f32,
+    /// True while Defuse freeze-time holds horizontal spawn movement.
+    frozen: bool,
 }
 
 impl Default for Prediction {
@@ -108,6 +110,7 @@ impl Default for Prediction {
             live: false,
             weapon: -1,
             knife_boost: KNIFE_SPEED_BOOST,
+            frozen: false,
         }
     }
 }
@@ -128,7 +131,12 @@ impl Prediction {
         self.error = [0.0; 3];
         self.unacked.clear();
         self.weapon = -1;
+        self.frozen = false;
         self.live = true;
+    }
+
+    pub fn is_frozen(&self) -> bool {
+        self.frozen
     }
 
     /// Simulate one command locally and remember it for replay.
@@ -151,8 +159,26 @@ impl Prediction {
         }
         self.settled.yaw = yaw;
         self.settled.pitch = pitch;
-        let input = with_knife(input, self.weapon, self.knife_boost);
-        step(world, &mut self.settled, &input, dt);
+        if self.frozen {
+            self.settled.vel_x = 0.0;
+            self.settled.vel_y = 0.0;
+        }
+        let raw_input = with_knife(input, self.weapon, self.knife_boost);
+        let step_input = if self.frozen {
+            MoveInput {
+                forward: 0.0,
+                strafe: 0.0,
+                jump: false,
+                ..raw_input
+            }
+        } else {
+            raw_input
+        };
+        step(world, &mut self.settled, &step_input, dt);
+        if self.frozen {
+            self.settled.vel_x = 0.0;
+            self.settled.vel_y = 0.0;
+        }
         if switch >= 0 {
             self.weapon = switch;
         }
@@ -164,7 +190,7 @@ impl Prediction {
         }
         self.unacked.push(Unacked {
             seq,
-            input,
+            input: raw_input,
             switch,
             dt,
             yaw,
@@ -259,6 +285,9 @@ impl Prediction {
             // would be meaningless here and the chain-jump window would open at
             // an arbitrary moment.
             replayed.landed_at = replayed.t - m.since_landed;
+            self.frozen = m.frozen;
+        } else {
+            self.frozen = false;
         }
 
         self.unacked.retain(|c| c.seq > ack);
@@ -266,12 +295,25 @@ impl Prediction {
         for c in &self.unacked {
             replayed.yaw = c.yaw;
             replayed.pitch = c.pitch;
-            step(
-                world,
-                &mut replayed,
-                &with_knife(c.input, held, self.knife_boost),
-                c.dt,
-            );
+            if self.frozen {
+                replayed.vel_x = 0.0;
+                replayed.vel_y = 0.0;
+            }
+            let step_input = if self.frozen {
+                MoveInput {
+                    forward: 0.0,
+                    strafe: 0.0,
+                    jump: false,
+                    ..with_knife(c.input, held, self.knife_boost)
+                }
+            } else {
+                with_knife(c.input, held, self.knife_boost)
+            };
+            step(world, &mut replayed, &step_input, c.dt);
+            if self.frozen {
+                replayed.vel_x = 0.0;
+                replayed.vel_y = 0.0;
+            }
             if c.switch >= 0 {
                 held = c.switch;
             }
@@ -753,5 +795,49 @@ mod tests {
             "{} vs {before}",
             p.settled.x
         );
+    }
+
+    #[test]
+    fn freeze_time_holds_spawn_movement_and_releases_cleanly() {
+        let world = room(64);
+        let mut p = anchored(&world, 2, None);
+        let start = standing();
+        let frozen_move = MoveState {
+            pos: Some([start.x, start.y, start.z]),
+            vel: [0.0, 0.0, 0.0],
+            frozen: true,
+            ..Default::default()
+        };
+        p.reconcile(&world, 0, start.x, start.y, start.z, true, 2, Some(&frozen_move));
+        assert!(p.is_frozen());
+
+        for seq in 1..=15 {
+            p.predict(
+                &world,
+                seq,
+                MoveInput {
+                    jump: true,
+                    ..forward()
+                },
+                1.0 / 60.0,
+                0.0,
+                0.0,
+                -1,
+            );
+        }
+        assert!((p.settled.x - start.x).abs() < 1e-5);
+        assert!(p.settled.on_ground);
+
+        // Once freeze lifts, the player can move immediately.
+        let live_move = MoveState {
+            pos: Some([start.x, start.y, start.z]),
+            vel: [0.0, 0.0, 0.0],
+            frozen: false,
+            ..Default::default()
+        };
+        p.reconcile(&world, 15, start.x, start.y, start.z, true, 2, Some(&live_move));
+        assert!(!p.is_frozen());
+        p.predict(&world, 16, forward(), 1.0 / 60.0, 0.0, 0.0, -1);
+        assert!(p.settled.x > start.x);
     }
 }

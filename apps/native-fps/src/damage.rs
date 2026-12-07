@@ -251,6 +251,7 @@ mod tests {
             damage,
             head,
             killed,
+            ..Default::default()
         }
     }
 

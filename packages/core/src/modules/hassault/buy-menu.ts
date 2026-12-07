@@ -46,11 +46,16 @@ export function categoryOf(item: BuyItem): BuyCategory {
 }
 
 /** The groups `team` sees, in menu order, empty ones left out. */
-export function buyGroups(catalog: BuyItem[], team: number | undefined): BuyGroup[] {
+export function buyGroups(
+  catalog: BuyItem[],
+  team: number | undefined,
+  attacking = false,
+): BuyGroup[] {
   const side = sideOf(team);
   const groups = ORDER.map(({ category, label }) => ({ category, label, rows: [] as BuyRow[] }));
   catalog.forEach((item, index) => {
     if (item.side && item.side !== 'any' && item.side !== side) return;
+    if (attacking && item.id === 'defuser') return;
     groups.find((g) => g.category === categoryOf(item))?.rows.push({ index, item });
   });
   return groups.filter((g) => g.rows.length > 0);

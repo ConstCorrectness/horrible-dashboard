@@ -99,7 +99,11 @@ class Breach(GameMode):
             # If carried by a player, update position to follow player
             if h.carrier_id:
                 carrier = room.players.get(h.carrier_id)
-                if carrier and getattr(carrier, "alive", True) and carrier.state.health > 0:
+                if (
+                    carrier
+                    and getattr(carrier, "alive", True)
+                    and carrier.state.health > 0
+                ):
                     # Hostage follows 1.5m behind carrier
                     rad = math.radians(carrier.state.yaw)
                     h.x = carrier.state.x - math.cos(rad) * 1.5
@@ -107,17 +111,21 @@ class Breach(GameMode):
                     h.z = carrier.state.z
 
                     # Check if reached extraction zone
-                    dist_to_ex = math.hypot(carrier.state.x - ex_x, carrier.state.y - ex_y)
+                    dist_to_ex = math.hypot(
+                        carrier.state.x - ex_x, carrier.state.y - ex_y
+                    )
                     if dist_to_ex <= self.extraction_radius:
                         h.rescued = True
                         h.carrier_id = None
                         self.hostages_rescued_count += 1
                         room.scores[0] = self.hostages_rescued_count
-                        room.fx.append({
-                            "type": "hostage_rescued",
-                            "hostage": h.name,
-                            "rescuer": carrier.id,
-                        })
+                        room.fx.append(
+                            {
+                                "type": "hostage_rescued",
+                                "hostage": h.name,
+                                "rescuer": carrier.id,
+                            }
+                        )
                 else:
                     # Carrier died or disconnected; drop hostage at spot
                     h.carrier_id = None
@@ -133,7 +141,9 @@ class Breach(GameMode):
             else:
                 self.stars_awarded = 1
 
-    def on_command(self, room: MatchRoom, player: MatchPlayer, command: Command) -> None:
+    def on_command(
+        self, room: MatchRoom, player: MatchPlayer, command: Command
+    ) -> None:
         """Handle interaction (press Use/E near hostage to grab or release)."""
         if not getattr(player, "alive", True) or player.team != 0:
             return
@@ -171,15 +181,21 @@ class Breach(GameMode):
 
         # Direct allied bots to carry out squad command
         for p in room.players.values():
-            if getattr(p, "is_bot", False) and p.team == caller.team and p.id != caller.id:
+            if (
+                getattr(p, "is_bot", False)
+                and p.team == caller.team
+                and p.id != caller.id
+            ):
                 setattr(p, "squad_command", cmd_record)
 
-        room.fx.append({
-            "type": "squad_command",
-            "caller": caller.id,
-            "command": command_type.upper(),
-            "target": cmd_record["target"],
-        })
+        room.fx.append(
+            {
+                "type": "squad_command",
+                "caller": caller.id,
+                "command": command_type.upper(),
+                "target": cmd_record["target"],
+            }
+        )
         return cmd_record
 
     def welcome_state(self, room: MatchRoom) -> dict[str, Any]:

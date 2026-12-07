@@ -505,6 +505,10 @@ pub struct WeaponSpec {
     /// Active equipped attachments on this weapon.
     #[serde(default)]
     pub attachments: Vec<String>,
+    #[serde(default)]
+    pub suppressed: bool,
+    #[serde(default)]
+    pub tagging: Option<f32>,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize, Default, PartialEq)]

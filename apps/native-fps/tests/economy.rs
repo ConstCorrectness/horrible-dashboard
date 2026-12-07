@@ -9,7 +9,7 @@
 
 use std::path::PathBuf;
 
-use hassault_native::buy_menu::{buy_groups, category_of, notice, press};
+use hassault_native::buy_menu::{buy_groups, buy_groups_for_role, category_of, notice, press};
 use hassault_native::protocol::{BuyItem, Command, ModeSelf};
 use serde_json::Value;
 
@@ -161,3 +161,22 @@ fn the_market_page_lists_the_cheapest_listings_to_buy() {
     assert_eq!((skin.value.as_str(), skin.action), ("120", Action::BuyListing(0)));
     assert!(rows.iter().any(|r| r.label == "BUY FIELD CASE" && r.value == "300"));
 }
+
+#[test]
+fn attackers_do_not_see_defuser_while_defenders_do_across_halves() {
+    let items = catalog(&vectors());
+    let defuser_idx = items.iter().position(|i| i.id == "defuser").unwrap();
+
+    // Team 1 defending in Half 1 sees defuser; Team 1 attacking after swap does not.
+    let ct_defend = buy_groups_for_role(&items, 1, false);
+    let ct_attack = buy_groups_for_role(&items, 1, true);
+    assert!(ct_defend.iter().any(|g| g.rows.contains(&defuser_idx)));
+    assert!(!ct_attack.iter().any(|g| g.rows.contains(&defuser_idx)));
+
+    // Team 0 attacking in Half 1 does not see defuser; Team 0 defending in Half 2 does.
+    let t_attack = buy_groups_for_role(&items, 0, true);
+    let t_defend = buy_groups_for_role(&items, 0, false);
+    assert!(!t_attack.iter().any(|g| g.rows.contains(&defuser_idx)));
+    assert!(t_defend.iter().any(|g| g.rows.contains(&defuser_idx)));
+}
+

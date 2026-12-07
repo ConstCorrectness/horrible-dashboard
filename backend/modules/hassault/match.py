@@ -113,7 +113,7 @@ def wire_clock() -> float:
 #: Row fields that change only on a join, a team switch, a kill or a death.
 #: A client that declares the `roster` capability gets them in `roster`, sent
 #: on change, instead of in every row of every tick (`MatchServer._broadcast`).
-ROSTER_FIELDS = ("name", "team", "kills", "deaths", "bot")
+ROSTER_FIELDS = ("name", "team", "kills", "assists", "deaths", "bot")
 #: What a client puts in `join.caps` to receive the slim rows.
 CAP_ROSTER = "roster"
 #: Every wire capability this server understands.
@@ -482,6 +482,7 @@ class MatchPlayer:
     #: or selling removes an entry; a thrown grenade stays in it and is refused by
     #: `Defuse._sellable` instead, which checks that what was sold is still held.
     purchased: set[int] = field(default_factory=set)
+    paid_prices: dict[int, int] = field(default_factory=dict)
     #: Objectives completed: flags captured, bombs planted or defused.
     #:
     #: On `MatchPlayer` rather than in a dict the mode keeps, for the reason
@@ -502,6 +503,7 @@ class MatchPlayer:
     #: exactly what you would like to know before starting a fight, and the
     #: public health number already says how the fight is going.
     armour: float = 0.0
+    has_helmet: bool = False
     alive: bool = True
     weapon: int = weapons.DEFAULT_WEAPON
     ammo: dict[int, int] = field(default_factory=dict)
@@ -585,6 +587,7 @@ class MatchPlayer:
     #: being shot at, which is precisely when knowing where somebody is standing
     #: is worth the most.
     pending_hurt: list[dict[str, Any]] = field(default_factory=list)
+    pending_aim_punch: float = 0.0
     #: Items picked up since the last envelope, drained the same way and for the
     #: same reason: what an item gave *you* is yours, while the fact that it is
     #: gone from the map is everyone's and rides in the shared view.
@@ -715,6 +718,7 @@ class MatchPlayer:
         # No armour on spawn: it is something the map gives you, and starting
         # with it would make the pickup that exists to be fought over a top-up.
         self.armour = 0.0
+        self.has_helmet = False
         self.alive = True
         if self.loadouts:
             self.loadout = dict(self.loadouts[weapons.side_of(self.team)])
@@ -764,6 +768,7 @@ class MatchPlayer:
             "alive": self.alive,
             "weapon": self.weapon,
             "kills": self.kills,
+            "assists": self.assists,
             "deaths": self.deaths,
             "bot": self.is_bot,
             # Public, because it changes both what you see and what you can hit:
@@ -792,6 +797,8 @@ class MatchPlayer:
         self.pending_flash_assists = []
         hurt = self.pending_hurt
         self.pending_hurt = []
+        aim_punch = self.pending_aim_punch
+        self.pending_aim_punch = 0.0
         picked = self.pending_pickups
         self.pending_pickups = []
         fell = self.last_fall
@@ -862,7 +869,9 @@ class MatchPlayer:
             #: Damage taken, as bearings. Private for the same reason `hits` is:
             #: it is feedback about what just happened to *you*.
             "hurt": hurt,
+            "aimPunch": round(aim_punch, 4),
             "armour": round(self.armour),
+            "helmet": self.has_helmet,
             #: What you just ran over, with the amounts that actually applied.
             "picked": picked,
             # Private for the same reason ammo is: how much utility somebody has
@@ -1271,6 +1280,7 @@ class MatchRoom:
         # first envelope after the respawn and send a player who has just come
         # back somewhere across the map to look at nothing.
         player.pending_hurt.clear()
+        player.pending_aim_punch = 0.0
         # The spawn faces somewhere the client was not looking, and the first
         # command after it would otherwise read to the AFK timer as a turn —
         # resetting every idle player at every defuse round start.
@@ -1335,17 +1345,21 @@ class MatchRoom:
                 player.state.yaw = command.yaw
                 player.state.pitch = command.pitch
                 if player.alive:
+                    frozen = self.mode.movement_frozen(self, player)
                     # Read by `_movement_consequences`: a walk is silent.
                     player.walking = command.walk
                     before = (player.state.x, player.state.y)
                     was_airborne = not player.state.on_ground
+                    if frozen:
+                        player.state.vel_x = 0.0
+                        player.state.vel_y = 0.0
                     physics.step(
                         self.world,
                         player.state,
                         MoveInput(
-                            forward=command.forward,
-                            strafe=command.strafe,
-                            jump=command.jump,
+                            forward=0.0 if frozen else command.forward,
+                            strafe=0.0 if frozen else command.strafe,
+                            jump=False if frozen else command.jump,
                             crouch=command.crouch,
                             walk=command.walk,
                             yaw=command.yaw,
@@ -2448,7 +2462,7 @@ class MatchRoom:
         # A suppressor shortens how far the shot carries, and takes it off the
         # other side's radar entirely, which is the trade the attachment exists
         # for in every shooter that has one.
-        noise_mult = weapons.noise_mult_for(player.attachments)
+        noise_mult = weapons.noise_mult_for(player.attachments, weapon)
         loudness = noise.shot_loudness(weapon) * noise_mult
         self._noise(player, "shot", loudness, weapon.id)
         player.last_fire_time = time.monotonic()
@@ -2533,29 +2547,31 @@ class MatchRoom:
                 noscope=noscope,
                 blind=blind,
                 backstab=backstab,
+                hit_zone=getattr(hit, "hit_zone", "head" if hit.head else "chest"),
             )
 
-        self._emit(
-            {
-                "kind": "shot",
-                "id": player.id,
-                "weapon": player.weapon,
-                "origin": [round(v, 2) for v in result.origin],
-                "ends": [[round(v, 2) for v in end] for end in result.endpoints],
-                # Which surface each pellet stopped against, parallel to `ends`.
-                # One small integer per pellet — a shotgun costs eight, against
-                # the twenty-four floats `ends` already carries — and it is the
-                # only thing that lets a client orient a bullet mark without
-                # re-deriving the world ray it would then have to agree with.
-                "faces": list(result.faces),
-                # Kept for the clients that read it, but the per-pellet `faces`
-                # is strictly better: a shotgun with one pellet in a body and
-                # seven in a wall is `hit: true` and used to lose all its wall
-                # debris.
-                "hit": bool(result.hits),
-                "alt": bool(command.alt_fire),
-            }
-        )
+        shot_fx: dict[str, Any] = {
+            "kind": "shot",
+            "id": player.id,
+            "weapon": player.weapon,
+            "origin": [round(v, 2) for v in result.origin],
+            "ends": [[round(v, 2) for v in end] for end in result.endpoints],
+            # Which surface each pellet stopped against, parallel to `ends`.
+            # One small integer per pellet — a shotgun costs eight, against
+            # the twenty-four floats `ends` already carries — and it is the
+            # only thing that lets a client orient a bullet mark without
+            # re-deriving the world ray it would then have to agree with.
+            "faces": list(result.faces),
+            # Kept for the clients that read it, but the per-pellet `faces`
+            # is strictly better: a shotgun with one pellet in a body and
+            # seven in a wall is `hit: true` and used to lose all its wall
+            # debris.
+            "hit": bool(result.hits),
+            "alt": bool(command.alt_fire),
+        }
+        if noise_mult < 1.0 and not is_knife:
+            shot_fx["suppressed"] = True
+        self._emit(shot_fx)
 
     def _apply_damage(
         self,
@@ -2572,6 +2588,7 @@ class MatchRoom:
         noscope: bool = False,
         blind: bool = False,
         backstab: bool = False,
+        hit_zone: str = "chest",
     ) -> None:
         if victim.god:
             return
@@ -2589,17 +2606,28 @@ class MatchRoom:
         if amount <= 0.0:
             return
 
-        # Armour next: it decides how much of this ever reaches health, and
-        # every number below — the hitmarker, `damage_dealt`, the kill — is about
-        # health. It spends itself point for point on what it absorbs, so a vest
-        # is a fixed amount of protection rather than a permanent discount.
+        zone = "head" if head else hit_zone
+        # Armour next: legs are unarmored, headshots require a helmet, and
+        # torso hits spend vest protection point for point on what they absorb.
         absorbed = 0.0
-        if victim.armour > 0:
+        armoured_hit = False
+        if zone == "legs":
+            armoured_hit = False
+        elif zone == "head":
+            armoured_hit = victim.has_helmet and victim.armour > 0
+        else:
+            armoured_hit = victim.armour > 0
+
+        if armoured_hit:
             # Some rounds ignore part of a vest (`Weapon.armor_pen`).
             pen = getattr(weapon, "armor_pen", 0.0)
             absorbed = min(victim.armour, amount * weapons.ARMOUR_ABSORB * (1.0 - pen))
             victim.armour -= absorbed
             amount -= absorbed
+
+        dink = bool(head and absorbed > 0.0)
+        if dink:
+            self._noise(victim, "dink", noise.DINK_LOUDNESS)
 
         # Before the subtraction: what actually landed is capped by what was
         # left, and reading it afterwards would count the overkill too.
@@ -2625,7 +2653,30 @@ class MatchRoom:
                 # is left: "that one hit a vest" is feedback about the shot they
                 # just took, while the remaining total is the victim's business.
                 hit["armour"] = True
+            if dink:
+                hit["dink"] = True
             attacker.pending_hits.append(hit)
+
+        # Aim-punch: strong flinch when struck unarmored (or unhelmeted in the
+        # head), damped by ~92% when protected by Kevlar/Helmet.
+        if not killed and landed > 0:
+            if armoured_hit:
+                punch = 0.005
+            elif head:
+                punch = 0.065
+            else:
+                punch = 0.045
+            victim.pending_aim_punch = max(victim.pending_aim_punch, punch)
+
+            # Hit tagging: damp victim horizontal velocity on bullet/melee impact
+            # while leaving unhit movement (bhops, air-strafe, shoot-jump) intact.
+            if (
+                isinstance(weapon, weapons.Weapon)
+                and getattr(weapon, "id", "") != "knife"
+            ):
+                tag = max(0.0, min(0.85, float(getattr(weapon, "tagging", 0.25))))
+                victim.state.vel_x *= 1.0 - tag
+                victim.state.vel_y *= 1.0 - tag
 
         # And the other half of the same event: the victim is told which way to
         # turn. A bearing and an amount, resolved here because only the server
@@ -2792,6 +2843,8 @@ class MatchRoom:
         # value the clients predicted with the default would rubber-band every
         # knife-out run.
         you["move"]["knifeBoost"] = self.settings.knife_speed_boost
+        if self.mode.movement_frozen(self, player):
+            you["move"]["frozen"] = True
         # What is in hand, by the mode's rule, and the chosen loadout by slot,
         # so the number keys select a slot and the HUD lists what you carry.
         you["held"] = [
@@ -2942,6 +2995,7 @@ class MatchRoom:
                 "name": p.name,
                 "team": p.team,
                 "kills": p.kills,
+                "assists": p.assists,
                 "deaths": p.deaths,
                 "bot": p.is_bot,
             }

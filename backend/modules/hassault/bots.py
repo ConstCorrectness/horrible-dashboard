@@ -1444,45 +1444,94 @@ class BotBrain:
             # used to read a `buy_open` flag no mode had, so bots never bought.)
             if can_buy and index_of and hasattr(me, "money") and can_buy(room, me):
                 owned_weapons = getattr(me, "owned", set())
+                owned_extras = getattr(me, "owned_extras", set())
                 has_primary = any(
                     weapons.WEAPONS[slot].slot == "primary" for slot in owned_weapons
                 )
+                has_sidearm_upgrade = any(
+                    weapons.WEAPONS[slot].slot == "secondary" and slot != 1
+                    for slot in owned_weapons
+                )
+                side = weapons.side_of(getattr(me, "team", 0))
+                round_no = getattr(mode_state, "round", 0)
+                is_pistol_round = round_no in (1, 5) and me.money <= 1200
                 # The grenade the team plan has this bot throw comes first once
                 # there is a gun, or when there is no money for one anyway.
                 planned = tactics(room).lineup.get(me.id)
                 if (
                     planned is not None
                     and not me.nades.has(planned.slot)
-                    and (has_primary or me.money < 1800)
+                    and (has_primary or me.money < 1250)
                     and index_of(planned.kind) >= 0
                     and me.money >= 300
                 ):
                     buy_item = index_of(planned.kind)
-                elif not has_primary:
+                elif is_pistol_round:
                     if (
-                        me.money >= 4750
+                        me.money >= 650
+                        and getattr(me, "armour", 0) < 100
+                        and not has_sidearm_upgrade
+                        and self.rng.random() < 0.7
+                    ):
+                        buy_item = index_of("vest")
+                    elif me.money >= 700 and not has_sidearm_upgrade:
+                        buy_item = index_of("hand_cannon")
+                    elif (
+                        me.money >= 400
+                        and "defuser" not in owned_extras
+                        and getattr(me, "team", 0)
+                        != getattr(mode_state, "attackers", 0)
+                    ):
+                        buy_item = index_of("defuser")
+                elif not has_primary:
+                    rifle_id = (
+                        "raider"
+                        if side == "t"
+                        else ("lancer_s" if self.rng.random() < 0.5 else "lancer")
+                    )
+                    rifle_price = weapons.WEAPON_BY_ID[rifle_id].price
+                    if (
+                        me.money >= 5750
                         and self.skill.name in ("hard", "expert")
-                        and self.rng.random() < 0.35
+                        and self.rng.random() < 0.30
                     ):
                         buy_item = index_of("sniper")
+                    elif me.money >= rifle_price:
+                        buy_item = index_of(rifle_id)
                     elif me.money >= 2700:
                         buy_item = index_of("assault")
-                    elif me.money >= 1800:
+                    elif me.money >= 1700 and self.rng.random() < 0.45:
+                        buy_item = index_of("scout")
+                    elif me.money >= 1800 and self.rng.random() < 0.4:
                         buy_item = index_of("shotgun")
+                    elif side == "t" and me.money >= 1250:
+                        buy_item = index_of("smg")
+                    elif (
+                        me.money >= 700 and not has_sidearm_upgrade and me.money < 1900
+                    ):
+                        buy_item = index_of("hand_cannon")
                 elif (
-                    me.money >= 1000
-                    and "armour" not in getattr(me, "owned_extras", set())
-                    and getattr(me, "armour", 0) < 100
+                    getattr(me, "armour", 0) >= 100
+                    and not getattr(me, "has_helmet", False)
+                    and me.money >= 350
                 ):
                     buy_item = index_of("armour")
                 elif (
+                    me.money >= 1000
+                    and "armour" not in owned_extras
+                    and getattr(me, "armour", 0) < 100
+                ):
+                    buy_item = index_of("armour")
+                elif me.money >= 650 and getattr(me, "armour", 0) < 100:
+                    buy_item = index_of("vest")
+                elif (
                     me.money >= 400
-                    and "defuser" not in getattr(me, "owned_extras", set())
+                    and "defuser" not in owned_extras
                     and getattr(me, "team", 0) != getattr(mode_state, "attackers", 0)
                 ):
                     buy_item = index_of("defuser")
                 elif me.money >= 300 and not getattr(me, "owned_nades", set()):
-                    buy_item = index_of("he")
+                    buy_item = index_of("smoke" if self.rng.random() < 0.5 else "he")
 
         # -- tactical utility throw -----------------------------------------
         throw = False

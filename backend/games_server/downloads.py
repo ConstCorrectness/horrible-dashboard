@@ -46,10 +46,11 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
-#: The name the file is served and saved under. A constant rather than whatever
-#: the manifest says: it is in a URL people share, and it is the name of the thing
-#: a player double-clicks.
+#: The names the files are served and saved under. Constants rather than whatever
+#: the manifest says: they are in URLs people share, and they are the names of
+#: the executables a player launches.
 FILENAME = "hAssault.exe"
+LINUX_FILENAME = "hAssault-linux-x64"
 
 router = APIRouter(prefix="/download", tags=["download"])
 
@@ -59,6 +60,7 @@ class Build:
     """One staged client."""
 
     path: Path
+    file: str
     version: str
     commit: str
     size_bytes: int
@@ -67,8 +69,8 @@ class Build:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "file": FILENAME,
-            "url": f"/download/{FILENAME}",
+            "file": self.file,
+            "url": f"/download/{self.file}",
             "version": self.version,
             "commit": self.commit,
             "sizeBytes": self.size_bytes,
@@ -84,20 +86,18 @@ def download_dir() -> Path:
     return Path(os.environ.get("GAMES_DOWNLOAD_DIR") or default)
 
 
-def windows_build() -> Build | None:
-    """The staged Windows client, or None when this deploy carries none."""
+def _platform_build(platform_key: str, served_filename: str) -> Build | None:
+    """Read one platform's staged client from `manifest.json`, or None."""
     root = download_dir()
     try:
         manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    entry = manifest.get("windows") if isinstance(manifest, dict) else None
+    entry = manifest.get(platform_key) if isinstance(manifest, dict) else None
     if not isinstance(entry, dict):
         return None
     name = str(entry.get("file") or "")
-    # A bare file name in the staging directory and nothing else. The manifest is
-    # ours, but "ours" is one mistaken copy away from "a path somebody typed", and
-    # this is the one route here that hands back a file from disk.
+    # A bare file name in the staging directory and nothing else.
     if not name or "/" in name or "\\" in name or name in (".", ".."):
         return None
     path = root / name
@@ -110,6 +110,7 @@ def windows_build() -> Build | None:
     recorded = entry.get("sizeBytes")
     return Build(
         path=path,
+        file=served_filename,
         version=str(entry.get("version") or ""),
         commit=str(entry.get("commit") or ""),
         size_bytes=size,
@@ -118,54 +119,84 @@ def windows_build() -> Build | None:
     )
 
 
+def windows_build() -> Build | None:
+    """The staged Windows client, or None when this deploy carries none."""
+    return _platform_build("windows", FILENAME)
+
+
+def linux_build() -> Build | None:
+    """The staged Linux x86_64 client, or None when this deploy carries none."""
+    return _platform_build("linux", LINUX_FILENAME)
+
+
 @router.get("/info")
 def download_info() -> dict[str, Any]:
     """What can be downloaded from this server, per platform. `null` for a
     platform means there is no build of it here."""
-    build = windows_build()
-    return {"windows": build.to_dict() if build else None}
+    win = windows_build()
+    lin = linux_build()
+    out: dict[str, Any] = {"windows": win.to_dict() if win else None}
+    if lin is not None:
+        out["linux"] = lin.to_dict()
+    return out
 
 
-# HEAD as well as GET: a download manager asks for the size first, and FastAPI,
-# unlike Starlette's own routes, does not answer HEAD for a GET route.
-@router.api_route(f"/{FILENAME}", methods=["GET", "HEAD"])
-def download_windows(request: Request) -> Response:
-    build = windows_build()
+def _serve_build(
+    request: Request,
+    build: Build | None,
+    *,
+    filename: str,
+    media_type: str,
+    missing_detail: str,
+) -> Response:
     if build is None:
-        raise HTTPException(
-            status_code=404, detail="this server carries no Windows client"
-        )
+        raise HTTPException(status_code=404, detail=missing_detail)
     headers = {
-        # The name is stable and the bytes are not, so it must be revalidated:
-        # a cached copy of last month's client is a client a deploy behind the
-        # server it is about to join.
         "Cache-Control": "no-cache",
     }
     if build.sha256:
         headers["X-Checksum-Sha256"] = build.sha256
     try:
         stat = build.path.stat()
-    except OSError as exc:  # gone between the manifest read and here
+    except OSError as exc:
         raise HTTPException(status_code=404, detail="the client is gone") from exc
-    # `stat_result` up front so the validators exist before the body is sent.
-    # `FileResponse` answers `Range` and `If-Range` itself, which is what lets an
-    # interrupted 130 MB download resume.
     response = FileResponse(
         build.path,
-        media_type="application/vnd.microsoft.portable-executable",
-        filename=FILENAME,
+        media_type=media_type,
+        filename=filename,
         headers=headers,
         stat_result=stat,
     )
-    # It does **not** answer `If-None-Match` — only `StaticFiles` does — so a
-    # revalidation would be the whole file again. Answered here, against the
-    # ETag it just computed, so the two can never be different validators.
     etag = response.headers.get("etag", "")
     if etag and _matches(request.headers.get("if-none-match", ""), etag):
         return Response(
             status_code=304, headers={"ETag": etag, "Cache-Control": "no-cache"}
         )
     return response
+
+
+# HEAD as well as GET: a download manager asks for the size first, and FastAPI,
+# unlike Starlette's own routes, does not answer HEAD for a GET route.
+@router.api_route(f"/{FILENAME}", methods=["GET", "HEAD"])
+def download_windows(request: Request) -> Response:
+    return _serve_build(
+        request,
+        windows_build(),
+        filename=FILENAME,
+        media_type="application/vnd.microsoft.portable-executable",
+        missing_detail="this server carries no Windows client",
+    )
+
+
+@router.api_route(f"/{LINUX_FILENAME}", methods=["GET", "HEAD"])
+def download_linux(request: Request) -> Response:
+    return _serve_build(
+        request,
+        linux_build(),
+        filename=LINUX_FILENAME,
+        media_type="application/octet-stream",
+        missing_detail="this server carries no Linux client",
+    )
 
 
 def _matches(if_none_match: str, etag: str) -> bool:

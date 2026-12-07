@@ -762,6 +762,12 @@ impl WeaponViewModel {
     /// being dead; this client does not, so the key would flash on shots the
     /// server refused.
     pub fn fire(&mut self) {
+        self.fire_ex(false);
+    }
+
+    /// Fire with optional barrel suppression (`HALON Lancer-S`): suppresses the
+    /// hot muzzle flash billboards while preserving recoil kick.
+    pub fn fire_ex(&mut self, suppressed: bool) {
         if self.weapon == "knife" {
             // A blade does not recoil and has no muzzle: the attack is the
             // swing. Restarted by every attack, so a held trigger chains them.
@@ -770,8 +776,10 @@ impl WeaponViewModel {
         }
         // Additive but capped: holding an assault rifle should climb to a steady
         // shake, not to a weapon behind the player's ear.
-        self.kick = (self.kick + 0.8).min(1.0);
-        self.flash_age = 0.0;
+        self.kick = (self.kick + if suppressed { 0.62 } else { 0.8 }).min(1.0);
+        if !suppressed {
+            self.flash_age = 0.0;
+        }
         // One seed per shot, not per frame — see `flash_seed`.
         self.flash_seed = self.flash_seed.wrapping_add(1);
         // Firing cancels a hand animation for the reason it cancels an inspect:

@@ -113,7 +113,7 @@ fn the_buy_catalogue_arrives_with_the_welcome() {
         assert!(!item.id.is_empty());
         assert!(!item.name.is_empty(), "a row with no name is a blank line");
         assert!(item.price > 0);
-        assert!(matches!(item.kind.as_str(), "weapon" | "armour" | "nade"));
+        assert!(matches!(item.kind.as_str(), "weapon" | "armour" | "nade" | "kit"));
     }
     // The index *is* `Command::buy`, so a duplicated id would make two rows buy
     // the same thing while the menu showed two.

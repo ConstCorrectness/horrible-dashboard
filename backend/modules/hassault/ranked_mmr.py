@@ -16,7 +16,11 @@ PLACEMENT_MATCHES_REQUIRED = 10
 
 TIER_DETAILS = {
     18: {"tier": "The Global Elite", "badge": "global_elite", "min_rating": 2400.0},
-    17: {"tier": "Supreme Master First Class", "badge": "supreme", "min_rating": 2200.0},
+    17: {
+        "tier": "Supreme Master First Class",
+        "badge": "supreme",
+        "min_rating": 2200.0,
+    },
     16: {"tier": "Legendary Eagle Master", "badge": "lem", "min_rating": 2000.0},
     15: {"tier": "Legendary Eagle", "badge": "le", "min_rating": 1850.0},
     14: {"tier": "Distinguished Master Guardian", "badge": "dmg", "min_rating": 1700.0},
@@ -121,11 +125,17 @@ def get_player_ranked_profile(account_id: str) -> dict[str, Any]:
     adr = round(total_dmg / total_rounds, 1)
     wins = base_rating.get("wins", 0)
     losses = base_rating.get("losses", 0)
-    win_rate = round((wins / max(1, wins + losses)) * 100.0, 1) if (wins + losses) > 0 else 0.0
+    win_rate = (
+        round((wins / max(1, wins + losses)) * 100.0, 1) if (wins + losses) > 0 else 0.0
+    )
 
     history = [dict(r) for r in recent_rows]
 
-    display_tier = tier_info["tier"] if is_calibrated else f"Unranked ({matches_played}/{PLACEMENT_MATCHES_REQUIRED})"
+    display_tier = (
+        tier_info["tier"]
+        if is_calibrated
+        else f"Unranked ({matches_played}/{PLACEMENT_MATCHES_REQUIRED})"
+    )
     badge = tier_info["badge"] if is_calibrated else "unranked"
 
     return {
@@ -172,9 +182,13 @@ def record_ranked_match(
         calib_mult = 1.6
         adj_result = dict(result)
         adj_result["adr"] = float(result.get("adr", 100.0)) * calib_mult
-        updated_rating = rating.update_player_rating(account_id, adj_result, opp_rating, opp_rd)
+        updated_rating = rating.update_player_rating(
+            account_id, adj_result, opp_rating, opp_rd
+        )
     else:
-        updated_rating = rating.update_player_rating(account_id, result, opp_rating, opp_rd)
+        updated_rating = rating.update_player_rating(
+            account_id, result, opp_rating, opp_rd
+        )
 
     rating_after = updated_rating["rating"]
     rating_delta = updated_rating["delta"]
@@ -235,21 +249,29 @@ def get_ranked_leaderboard_extended(limit: int = 50) -> list[dict[str, Any]]:
         tier_info = TIER_DETAILS.get(tier_num, TIER_DETAILS[1])
         wins = entry.get("wins", 0)
         losses = entry.get("losses", 0)
-        win_rate = round((wins / max(1, wins + losses)) * 100.0, 1) if (wins + losses) > 0 else 0.0
+        win_rate = (
+            round((wins / max(1, wins + losses)) * 100.0, 1)
+            if (wins + losses) > 0
+            else 0.0
+        )
 
-        out.append({
-            "rank": entry.get("rank", 1),
-            "accountId": acc_id,
-            "name": entry.get("name", acc_id[:8]),
-            "rating": entry.get("rating", rating.DEFAULT_RATING),
-            "tier": tier_info["tier"] if is_calib else f"Unranked ({matches}/{PLACEMENT_MATCHES_REQUIRED})",
-            "tierName": tier_info["tier"],
-            "tierBadge": tier_info["badge"] if is_calib else "unranked",
-            "isCalibrated": is_calib,
-            "matchesPlayed": matches,
-            "wins": wins,
-            "losses": losses,
-            "winRate": win_rate,
-            "lastChange": entry.get("last_change", 0.0),
-        })
+        out.append(
+            {
+                "rank": entry.get("rank", 1),
+                "accountId": acc_id,
+                "name": entry.get("name", acc_id[:8]),
+                "rating": entry.get("rating", rating.DEFAULT_RATING),
+                "tier": tier_info["tier"]
+                if is_calib
+                else f"Unranked ({matches}/{PLACEMENT_MATCHES_REQUIRED})",
+                "tierName": tier_info["tier"],
+                "tierBadge": tier_info["badge"] if is_calib else "unranked",
+                "isCalibrated": is_calib,
+                "matchesPlayed": matches,
+                "wins": wins,
+                "losses": losses,
+                "winRate": win_rate,
+                "lastChange": entry.get("last_change", 0.0),
+            }
+        )
     return out

@@ -97,10 +97,9 @@ HALF_AT = ROUNDS_TO_WIN - 1
 
 #: Buy time at the top of a round, in seconds.
 #:
-#: Damage is off during it (`damage_scale` returns 0), so the round cannot be
-#: decided before it starts. Movement is deliberately *not* frozen: doing that
-#: would mean a physics hook, and every mode paying for a branch that only one of
-#: them uses. Walking to your side of the map during the buy is not an exploit.
+#: Damage is off during it (`damage_scale` returns 0) and spawn translation is
+#: held (`movement_frozen` returns True) so round timings start together on
+#: `round_live`, while aiming, buying, selling, dropping and pings remain open.
 FREEZE_TIME = 8.0
 
 #: How long the attackers have to plant, in seconds.
@@ -122,6 +121,9 @@ DEFUSE_TIME_STANDARD = 10.0
 DEFUSE_TIME_KIT = 5.0
 DEFUSE_TIME = DEFUSE_TIME_STANDARD
 DEFUSER_PRICE = 400
+VEST_PRICE = 650
+ARMOUR_PRICE = 1000
+HELMET_UPGRADE_PRICE = 350
 
 #: Seconds a player's own drop ignores them.
 #:
@@ -250,12 +252,13 @@ FREE_SLOTS = (0, 1)
 #: for something you cannot not own would be a row that never does anything.
 CATALOG: tuple[BuyItem, ...] = (
     *_weapon_rows(),
-    BuyItem("armour", "Armour", "armour", -1, 1000),
+    BuyItem("vest", "Kevlar Vest", "armour", -1, VEST_PRICE, category="gear"),
+    BuyItem("armour", "Kevlar + Helmet", "armour", -1, ARMOUR_PRICE, category="gear"),
     BuyItem("he", "HE Grenade", "nade", 0, 300, category="grenade"),
     BuyItem("flash", "Flashbang", "nade", 1, 200, category="grenade"),
     BuyItem("smoke", "Smoke Grenade", "nade", 2, 300, category="grenade"),
     BuyItem("molotov", "Incendiary", "nade", 3, 600, category="grenade"),
-    BuyItem("defuser", "Defusal Kit", "kit", -1, DEFUSER_PRICE),
+    BuyItem("defuser", "Defusal Kit", "kit", -1, DEFUSER_PRICE, category="gear"),
 )
 
 CATALOG_INDEX = {item.id: index for index, item in enumerate(CATALOG)}
@@ -821,6 +824,7 @@ class Defuse(GameMode):
             player.owned_nades.clear()
             player.owned_extras.clear()
             player.purchased.clear()
+            player.paid_prices.clear()
             room.respawn(player)
             player.action_progress = 0.0
             player.action_kind = ""
@@ -915,6 +919,10 @@ class Defuse(GameMode):
         and a player who buys nothing has still not walked off — and the post
         round and a finished match have nothing to do in them at all."""
         return self.state.phase in (LIVE, WARMUP)
+
+    def movement_frozen(self, room: MatchRoom, player: MatchPlayer) -> bool:
+        """Hold horizontal movement and jumping in spawn until `round_live`."""
+        return self.state.phase == FREEZE
 
     def damage_scale(
         self, room: MatchRoom, attacker: MatchPlayer, victim: MatchPlayer
@@ -1104,11 +1112,18 @@ class Defuse(GameMode):
             return
         if self._owns(player, item):
             return
-        if player.money < item.price:
+        is_helmet_upgrade = (
+            item.id == "armour"
+            and player.armour >= weapons.MAX_ARMOUR
+            and not player.has_helmet
+        )
+        price = HELMET_UPGRADE_PRICE if is_helmet_upgrade else item.price
+        if player.money < price:
             return
-        player.money -= item.price
-        player.total_spent += float(item.price)
+        player.money -= price
+        player.total_spent += float(price)
         player.purchased.add(index)
+        player.paid_prices[index] = price
         if item.kind == "weapon":
             # One gun per slot, as you carry it: a rifle bought over a rifle
             # puts the old one on the floor, where a teammate can have it.
@@ -1130,6 +1145,8 @@ class Defuse(GameMode):
         elif item.kind == "armour":
             player.owned_extras.add(item.id)
             player.armour = weapons.MAX_ARMOUR
+            if item.id == "armour":
+                player.has_helmet = True
         elif item.kind == "kit":
             player.owned_extras.add(item.id)
         # No public effect. What somebody bought is revealed by the gun in their
@@ -1141,8 +1158,17 @@ class Defuse(GameMode):
             return item.slot in player.owned
         if item.kind == "nade":
             return item.slot in player.owned_nades
-        if item.kind == "armour":
-            return item.id in player.owned_extras or player.armour >= weapons.MAX_ARMOUR
+        if item.id == "vest":
+            return (
+                "vest" in player.owned_extras
+                or "armour" in player.owned_extras
+                or player.armour >= weapons.MAX_ARMOUR
+            )
+        if item.id == "armour":
+            return (
+                "armour" in player.owned_extras
+                and (player.armour >= weapons.MAX_ARMOUR or not player.alive)
+            ) or (player.armour >= weapons.MAX_ARMOUR and player.has_helmet)
         if item.id == "defuser":
             return item.id in player.owned_extras or player.team == self.state.attackers
         return item.id in player.owned_extras
@@ -1162,6 +1188,14 @@ class Defuse(GameMode):
             return item.slot in player.owned
         if item.kind == "nade":
             return player.nades.counts.get(item.slot, 0) > 0
+        if item.id == "vest":
+            # If upgraded to Kevlar + Helmet, sell the helmet upgrade first.
+            return (
+                "vest" in player.owned_extras
+                and "armour" not in player.owned_extras
+                and not player.has_helmet
+                and player.armour >= weapons.MAX_ARMOUR
+            )
         if item.kind == "armour":
             return (
                 item.id in player.owned_extras and player.armour >= weapons.MAX_ARMOUR
@@ -1180,7 +1214,9 @@ class Defuse(GameMode):
             return
         item = CATALOG[index]
         player.purchased.discard(index)
-        player.money = min(MAX_MONEY, player.money + item.price)
+        refund = player.paid_prices.pop(index, item.price)
+        player.money = min(MAX_MONEY, player.money + refund)
+        player.total_spent = max(0.0, player.total_spent - float(refund))
         if item.kind == "weapon":
             player.owned.discard(item.slot)
             player.ammo[item.slot] = 0
@@ -1192,7 +1228,13 @@ class Defuse(GameMode):
             player.nades.counts[item.slot] = 0
         elif item.kind == "armour":
             player.owned_extras.discard(item.id)
-            player.armour = 0.0
+            if item.id == "armour":
+                player.has_helmet = False
+                player.armour = (
+                    weapons.MAX_ARMOUR if "vest" in player.owned_extras else 0.0
+                )
+            else:
+                player.armour = 0.0
         else:
             player.owned_extras.discard(item.id)
 
@@ -1263,7 +1305,9 @@ class Defuse(GameMode):
         player.owned.discard(slot)
         # Out of your hands is out of `purchased`. Otherwise buy, drop for a
         # teammate, and sell the empty slot back: one rifle, two refunds' worth.
-        player.purchased.discard(_catalog_index("weapon", slot))
+        cat_idx = _catalog_index("weapon", slot)
+        player.purchased.discard(cat_idx)
+        player.paid_prices.pop(cat_idx, None)
         player.ammo[slot] = 0
         player.reserve[slot] = 0
 
@@ -1346,7 +1390,9 @@ class Defuse(GameMode):
             i: (1 if i in player.owned_nades else 0)
             for i in range(len(grenades.GRENADES))
         }
-        player.armour = weapons.MAX_ARMOUR if "armour" in player.owned_extras else 0.0
+        has_vest = "armour" in player.owned_extras or "vest" in player.owned_extras
+        player.armour = weapons.MAX_ARMOUR if has_vest else 0.0
+        player.has_helmet = "armour" in player.owned_extras
         # Hold something you actually have. Defaulting to the rifle leaves a
         # player who could not afford one holding an empty gun and wondering why
         # the trigger does nothing.
@@ -1388,6 +1434,7 @@ class Defuse(GameMode):
                 "defuseReward": DEFUSE_REWARD,
                 "buyTime": BUY_TIME,
                 "buyZoneRadius": BUY_ZONE_RADIUS,
+                "helmetUpgradePrice": HELMET_UPGRADE_PRICE,
             },
             #: What can be bought, in the order a menu lists it. The index into
             #: this list *is* `Command.buy`, so a client never invents an id.
@@ -1443,6 +1490,8 @@ class Defuse(GameMode):
             "bomb": bomb,
             "kits": [k.to_dict() for k in self.dropped_kits],
             "drops": [d.to_dict() for d in self.dropped_weapons],
+            "lossStreak": [self._loss_streak[0], self._loss_streak[1]],
+            "lastWinner": state.last_winner,
         }
 
     def private_state(self, room: MatchRoom, player: MatchPlayer) -> dict[str, Any]:
@@ -1466,6 +1515,20 @@ class Defuse(GameMode):
             "inBuyZone": self.in_buy_zone(player),
             "hasKit": has_kit,
             "defuseTime": DEFUSE_TIME_KIT if has_kit else DEFUSE_TIME_STANDARD,
+            "helmetUpgrade": (
+                player.armour >= weapons.MAX_ARMOUR and not player.has_helmet
+            ),
+            "helmetUpgradePrice": HELMET_UPGRADE_PRICE,
+            "teammates": {
+                p.id: {
+                    "money": p.money,
+                    "hasKit": "defuser" in p.owned_extras,
+                    "helmet": p.has_helmet,
+                    "armour": round(p.armour),
+                }
+                for p in room.players.values()
+                if p.team == player.team
+            },
             # Indices into the served catalogue, so a menu can grey out what is
             # already owned without keeping its own idea of what that means.
             "bought": sorted(

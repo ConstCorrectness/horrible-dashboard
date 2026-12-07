@@ -333,6 +333,8 @@ class WeaponOut(BaseModel):
     penetration: float = 0.0
     armorPen: float = 0.0  # noqa: N815
     boltAction: bool = False  # noqa: N815
+    suppressed: bool = False
+    tagging: float = 0.25
 
 
 class ThrowPhysicsOut(BaseModel):

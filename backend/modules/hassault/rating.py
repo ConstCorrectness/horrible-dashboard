@@ -51,6 +51,7 @@ def tier_for_rating(rating: float) -> tuple[str, int]:
 def init_rating_db() -> None:
     """Initialize the hassault_ratings table in app.db (idempotent)."""
     from backend.modules.hassault.results import init_results_db
+
     init_results_db()
     with get_db_conn() as conn:
         conn.execute(

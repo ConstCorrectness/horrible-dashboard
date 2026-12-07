@@ -91,6 +91,7 @@ export class AvatarPool {
    */
   private hitboxes = new Map<string, Hitbox>();
   private showHitboxes = false;
+  private hiddenId: string | null = null;
 
   /**
    * The operator GLB, once it has arrived.
@@ -266,7 +267,9 @@ export class AvatarPool {
       // A dead player stays drawn so the death animation can play out. The rig
       // this replaced had no death clip to run, so hiding the body on the frame
       // it died was all there was; now hiding it would cut the kill short.
-      avatar.group.visible = true;
+      // When spectating a teammate in first person, hide that teammate's 3P body
+      // so the operator mesh never clips the spectator camera.
+      avatar.group.visible = row.id !== this.hiddenId;
 
       // Position in Three.js coordinates: Cube (x, y, height) -> Three (x, height, z)
       avatar.group.position.set(row.x, row.z, row.y);
@@ -354,8 +357,22 @@ export class AvatarPool {
    * shot is an event and a row is a position. Silently ignores an id with no
    * avatar: our own shots arrive here too and we do not draw ourselves.
    */
-  fired(id: string): void {
-    this.avatars.get(id)?.animator.triggerRecoil();
+  /** Hide one player's 3P operator while spectating through their eyes. */
+  setHiddenId(id: string | null): void {
+    if (this.hiddenId === id) return;
+    if (this.hiddenId) {
+      const prev = this.avatars.get(this.hiddenId);
+      if (prev) prev.group.visible = true;
+    }
+    this.hiddenId = id;
+    if (id) {
+      const next = this.avatars.get(id);
+      if (next) next.group.visible = false;
+    }
+  }
+
+  fired(id: string, suppressed = false): void {
+    this.avatars.get(id)?.animator.triggerRecoil(suppressed);
   }
 
   dispose(): void {

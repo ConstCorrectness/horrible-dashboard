@@ -207,6 +207,7 @@ export interface PlayerRow {
   alive: boolean;
   weapon: number;
   kills: number;
+  assists?: number;
   deaths: number;
   bot: boolean;
   /**
@@ -251,6 +252,8 @@ export interface MoveState {
   crouchedInAir: boolean;
   /** Seconds since the last landing — the chain-boost window is measured from it. */
   sinceLanded: number;
+  /** True while tactical freeze-time holds horizontal spawn movement. */
+  frozen?: boolean;
 }
 
 /** One thing this player just heard. See `backend/modules/hassault/noise.py`. */
@@ -347,6 +350,7 @@ export interface SelfState {
     killed: boolean;
     armour?: boolean;
     wallbang?: boolean;
+    dink?: boolean;
   }[];
   /**
    * Damage taken since the last snapshot, as bearings to whoever dealt it.
@@ -354,6 +358,10 @@ export interface SelfState {
    * around the crosshair (`damage-arrows.ts`). Optional: older servers send none.
    */
   hurt?: { bearing: number; amount: number }[];
+  /** Unarmored aim-punch flinch in radians, drained server-side per tick. */
+  aimPunch?: number;
+  /** True while freeze-time holds spawn movement (Defuse `FREEZE`). */
+  frozen?: boolean;
   /** What prediction rebases on. Absent only from a server older than momentum. */
   move?: MoveState;
   /** Audible noises since the last snapshot, drained server-side. */
@@ -369,6 +377,8 @@ export interface SelfState {
    * carrying is exactly what you would like to know before starting a fight.
    */
   armour?: number;
+  /** Whether head armour (helmet) is equipped alongside the vest. */
+  helmet?: boolean;
   /**
    * Items picked up since the last snapshot, drained server-side like `hits`.
    *
@@ -455,6 +465,8 @@ export interface PickedItem {
   kind: string;
   health?: number;
   armour?: number;
+  /** Whether head armour (helmet) is equipped alongside the vest. */
+  helmet?: boolean;
   rounds?: number;
   nade?: string;
 }
@@ -530,6 +542,8 @@ export interface ShotFx {
   hit: boolean;
   /** Whether alt fire was active (e.g. knife heavy stab). */
   alt?: boolean;
+  /** True when fired through an integral or attached suppressor. */
+  suppressed?: boolean;
 }
 
 export interface KillFx {
@@ -701,6 +715,9 @@ export interface ModeInfo {
     defuseTimeKit?: number;
     fuseTime?: number;
     startMoney?: number;
+    lossReward?: number;
+    lossStreakBonus?: number;
+    helmetUpgradePrice?: number;
   };
   /**
    * What can be bought, in the order a menu lists it. Absent for a mode with no
@@ -769,6 +786,8 @@ export interface ModeShared {
   drops?: ModeDrop[];
   flags?: ModeFlag[];
   over?: boolean;
+  lossStreak?: [number, number];
+  lastWinner?: number;
   remain?: number;
   bombPlanted?: boolean;
   site?: number;
@@ -812,6 +831,19 @@ export interface ModeSelf {
    * Empty outside the freeze.
    */
   sellable?: number[];
+  /** True when full Kevlar is worn without a helmet, enabling the $350 upgrade. */
+  helmetUpgrade?: boolean;
+  helmetUpgradePrice?: number;
+  /** Teammate-only economy & gear visibility (never includes opponents). */
+  teammates?: Record<
+    string,
+    {
+      money: number;
+      hasKit: boolean;
+      helmet: boolean;
+      armour: number;
+    }
+  >;
 }
 
 /**
@@ -832,7 +864,10 @@ export const SUPPORTED_MODE_V = 1;
 export const WIRE_CAPS: readonly string[] = ['roster'];
 
 /** The row fields that change only on a join, a team switch, a kill or a death. */
-export type RosterEntry = Pick<PlayerRow, 'id' | 'name' | 'team' | 'kills' | 'deaths' | 'bot'>;
+export type RosterEntry = Pick<
+  PlayerRow,
+  'id' | 'name' | 'team' | 'kills' | 'assists' | 'deaths' | 'bot'
+>;
 
 /**
  * Puts the roster fields back into a slim snapshot's rows.
@@ -856,6 +891,7 @@ export class RosterCache {
       row.name = r.name;
       row.team = r.team;
       row.kills = r.kills;
+      if (r.assists !== undefined) row.assists = r.assists;
       row.deaths = r.deaths;
       row.bot = r.bot;
     }
@@ -957,6 +993,8 @@ export class Predictor {
   private weapon = -1;
   /** The room's tuned boost, from `you.move.knifeBoost`. */
   private knifeBoost = KNIFE_SPEED_BOOST;
+  /** True while the server holds spawn translation during freeze time. */
+  private frozen = false;
   /** Visual-only offset, decayed to zero, so corrections do not jolt the camera. */
   correction: Vec3 = { x: 0, y: 0, z: 0 };
   /** Last correction magnitude, for the HUD. */
@@ -1043,7 +1081,18 @@ export class Predictor {
     if (sell !== undefined && sell >= 0) command.sell = sell;
     if (drop) command.drop = true;
     this.pending.push(command);
-    step(world, player, this.withKnife(input), clamped);
+    if (this.frozen) {
+      player.velX = 0;
+      player.velY = 0;
+    }
+    step(
+      world,
+      player,
+      this.withKnife(
+        this.frozen ? { ...input, forward: 0, strafe: 0, jump: false } : input,
+      ),
+      clamped,
+    );
     if (command.weapon !== undefined && command.weapon >= 0) this.weapon = command.weapon;
     if (kick && (kick.x !== 0 || kick.y !== 0 || kick.z !== 0)) {
       this.kicks.set(command.seq, { ...kick });
@@ -1100,6 +1149,7 @@ export class Predictor {
       // A duration, converted against *our* simulated clock — the two clocks are
       // unrelated, so the timestamp itself would be meaningless here.
       player.landedAt = player.t - move.sinceLanded;
+      this.frozen = move.frozen === true;
     }
     for (const command of this.pending) {
       // Replay uses each command's *recorded* view angles rather than the
@@ -1107,13 +1157,17 @@ export class Predictor {
       // replayed path.
       player.yaw = command.yaw;
       player.pitch = command.pitch;
+      if (this.frozen) {
+        player.velX = 0;
+        player.velY = 0;
+      }
       step(
         world,
         player,
         this.withKnife({
-          forward: command.forward,
-          strafe: command.strafe,
-          jump: command.jump,
+          forward: this.frozen ? 0 : command.forward,
+          strafe: this.frozen ? 0 : command.strafe,
+          jump: this.frozen ? false : command.jump,
           crouch: command.crouch,
           walk: command.walk ?? false,
           noclip: false,
@@ -1173,6 +1227,7 @@ export class Predictor {
     this.pending = [];
     this.kicks.clear();
     this.weapon = -1;
+    this.frozen = false;
     this.correction = { x: 0, y: 0, z: 0 };
     this.lastError = 0;
   }

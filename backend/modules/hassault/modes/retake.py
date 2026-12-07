@@ -140,6 +140,7 @@ class Retake(Defuse):
         player.reserve[card] = spec.reserve
         player.weapon = card
         player.armour = weapons.MAX_ARMOUR
+        player.has_helmet = True
         player.owned_extras = {"armour"}
         if player.team != self.state.attackers:
             player.owned_extras.add("defuser")

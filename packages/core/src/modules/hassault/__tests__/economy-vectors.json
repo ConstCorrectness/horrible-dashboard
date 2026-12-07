@@ -91,8 +91,17 @@
       "category": "primary"
     },
     {
+      "id": "vest",
+      "name": "Kevlar Vest",
+      "kind": "armour",
+      "slot": -1,
+      "price": 650,
+      "side": "any",
+      "category": "gear"
+    },
+    {
       "id": "armour",
-      "name": "Armour",
+      "name": "Kevlar + Helmet",
       "kind": "armour",
       "slot": -1,
       "price": 1000,
@@ -188,17 +197,18 @@
         "label": "GEAR",
         "rows": [
           10,
-          15
+          11,
+          16
         ]
       },
       {
         "category": "grenade",
         "label": "GRENADES",
         "rows": [
-          11,
           12,
           13,
-          14
+          14,
+          15
         ]
       }
     ],
@@ -229,17 +239,18 @@
         "label": "GEAR",
         "rows": [
           10,
-          15
+          11,
+          16
         ]
       },
       {
         "category": "grenade",
         "label": "GRENADES",
         "rows": [
-          11,
           12,
           13,
-          14
+          14,
+          15
         ]
       }
     ]

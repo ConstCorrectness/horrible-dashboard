@@ -853,6 +853,7 @@ impl TrainingRange {
                 damage: h.damage,
                 head: h.head,
                 killed: h.killed,
+                ..Default::default()
             })
             .collect();
         SelfState {

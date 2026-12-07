@@ -212,6 +212,7 @@ export interface WeaponSkin {
   patternType: string;
   /** 0 Factory New … 1 Battle-Scarred. */
   floatValue: number;
+  patternSeed?: number;
 }
 
 /**
@@ -229,6 +230,7 @@ export function equippedSkins(
   inventory: {
     isEquipped: boolean;
     floatValue: number;
+    patternSeed?: number;
     definition?: {
       id?: string;
       name?: string;
@@ -249,6 +251,7 @@ export function equippedSkins(
       accentColor: item.definition.accentColor,
       patternType: item.definition.patternType,
       floatValue: item.floatValue,
+      patternSeed: item.patternSeed,
     };
   }
   return out;
@@ -903,15 +906,18 @@ export class WeaponViewModel {
   }
 
   /** A shot left the barrel this frame: kick the model and light the muzzle (or slash if knife). */
-  fire(): void {
+  fire(suppressed = false): void {
     if (this.weaponId === 'knife') {
       this.slash();
       return;
     }
     // Additive but capped: holding down an assault rifle should climb to a steady
-    // shake, not to a weapon behind the player's ear.
-    this.kick = Math.min(1, this.kick + 0.8);
-    this.flashAge = 0;
+    // shake, not to a weapon behind the player's ear. Suppressed barrels hide the
+    // hot flash sprites while keeping bolt kick and a subtle gas wisp.
+    this.kick = Math.min(1, this.kick + (suppressed ? 0.62 : 0.8));
+    if (!suppressed) {
+      this.flashAge = 0;
+    }
     this.smokeAge = 0;
     // One seed per shot, not per frame — see `flashSeed`.
     this.flashSeed += 1;

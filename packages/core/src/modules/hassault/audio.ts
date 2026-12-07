@@ -310,6 +310,9 @@ export function weaponVoice(weapon: WeaponSpec | undefined): Timbre {
   if (weapon.kickback <= 0 && weapon.range <= 6) {
     return { frequency: 2600, q: 2.2, decay: 0.12, gain: 0.45, body: 0 };
   }
+  if (weapon.suppressed) {
+    return { frequency: 2150, q: 3.6, decay: 0.09, gain: 0.58, body: 125 };
+  }
   const fast = Math.min(1, weapon.rpm / 700);
   const spread = weapon.pellets > 1;
   const heft = Math.min(1, weapon.damage / 90);

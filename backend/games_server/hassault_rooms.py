@@ -157,6 +157,19 @@ class SeatConn:
 #: matched by the queue, on the map the server picks (`duel_map`).
 MENU_MODES = ("dm", "tdm", "defuse", "retake", "aim", "awp")
 
+#: Round-based tactical modes that auto-backfill to 5v5 with tactical bots on
+#: the game server while at least one human is seated, retiring bots 1-for-1 as
+#: humans arrive and emptying completely when the last human leaves.
+TACTICAL_BOT_MODES = ("defuse", "retake")
+
+
+def tactical_bot_target() -> int:
+    """Target total seats (humans + bots) for tactical team modes (`0` disables)."""
+    try:
+        return max(0, int(os.environ.get("HASSAULT_TACTICAL_BOT_TARGET", "10")))
+    except ValueError:
+        return 10
+
 
 @lru_cache(maxsize=64)
 def _declared_modes(path: str, _mtime_ns: int) -> tuple[str, ...]:
@@ -252,11 +265,15 @@ class HassaultReferee:
         """Active rooms currently ticking on this game server."""
         result = []
         for room in self.server.rooms.values():
+            humans = len(room.humans)
+            bot_count = max(0, len(room.players) - humans)
             result.append(
                 {
                     "id": room.id,
                     "map": room.map_name,
                     "playerCount": len(room.players),
+                    "humans": humans,
+                    "bots": bot_count,
                     "maxPlayers": MAX_PLAYERS,
                     "mode": room.mode.id if room.mode else "dm",
                     "hasGuests": any(
@@ -372,7 +389,12 @@ class HassaultReferee:
             if mode and room.mode.id != mode:
                 continue
             held = self._holds(room.id, now)
-            if len(room.players) + held + seats > MAX_PLAYERS:
+            occupied = (
+                len(room.humans)
+                if room.mode.id in TACTICAL_BOT_MODES and tactical_bot_target() > 0
+                else len(room.players)
+            )
+            if occupied + held + seats > MAX_PLAYERS:
                 continue
             rank = (len(room.humans) + held, len(room.players))
             # Strictly greater: ties go to the room listed first, so the answer
@@ -471,7 +493,13 @@ class HassaultReferee:
             mode = existing.mode.id
         elif mode in MENU_MODES and mode not in self.map_modes(target_map):
             raise ValueError(f"{target_map} does not offer {mode}")
-        opening = existing is None and (new or not self._has_space(target_map, mode))
+        want_mode = mode or modes.DEFAULT_MODE
+        candidate = (
+            existing
+            if existing is not None
+            else (None if new else self._find_open_room(target_map, want_mode))
+        )
+        opening = candidate is None
         if opening and len(self.server.rooms) >= max_rooms():
             raise ValueError("this server is full; try a room that is already running")
         if opening:
@@ -479,17 +507,26 @@ class HassaultReferee:
             # host the mode is a refusal with a reason, before anyone is seated.
             room_id = self.server.create(target_map, mode=mode).id
             self.creators[room_id] = conn.account_id
-        elif existing is not None:
-            # A seat `find_match` promised is taken by the join that follows
-            # it; which promise is not tracked, only how many are outstanding.
-            held = self._held.get(existing.id)
-            if held:
-                held.pop(0)
-            if existing.id in self._unclaimed:
-                # Opened for a search and reached first by this seat: theirs,
-                # exactly as if this join had opened it.
-                self._unclaimed.discard(existing.id)
-                self.creators[existing.id] = conn.account_id
+        else:
+            room_id = candidate.id
+            if existing is not None:
+                # A seat `find_match` promised is taken by the join that follows
+                # it; which promise is not tracked, only how many are outstanding.
+                held = self._held.get(existing.id)
+                if held:
+                    held.pop(0)
+                if existing.id in self._unclaimed:
+                    # Opened for a search and reached first by this seat: theirs,
+                    # exactly as if this join had opened it.
+                    self._unclaimed.discard(existing.id)
+                    self.creators[existing.id] = conn.account_id
+            # If replaceable bots currently fill MAX_PLAYERS, free one seat before `server.join`.
+            if (
+                candidate.mode.id in TACTICAL_BOT_MODES
+                and len(candidate.players) >= MAX_PLAYERS
+                and len(candidate.humans) < MAX_PLAYERS
+            ):
+                await self._retire_one_bot(candidate)
         loadouts, look = self.account_look(conn)
         if isinstance(loadout, (dict, str)) and loadout:
             loadouts = weapons.loadouts_for(loadout)
@@ -502,12 +539,14 @@ class HassaultReferee:
             loadouts=loadouts,
             cosmetics=look,
         )
+        await self._rebalance_tactical_bots(room)
         has_guests = conn.is_guest or any(
             getattr(p.conn, "is_guest", False) for p in room.players.values()
         )
+        has_bots = any(p.is_bot for p in room.players.values())
         welcome = room.state_payload()
         welcome["playerId"] = player.id
-        welcome["rated"] = not has_guests
+        welcome["rated"] = not has_guests and not has_bots
         welcome["roomSettings"] = self.settings_payload(room)
         return welcome
 
@@ -596,16 +635,84 @@ class HassaultReferee:
             )
         return [b.name for b in gone]
 
+    def _room_has_human_space(self, room: Any) -> bool:
+        if room.mode.id in TACTICAL_BOT_MODES and tactical_bot_target() > 0:
+            return len(room.humans) < MAX_PLAYERS
+        return len(room.players) < MAX_PLAYERS
+
+    def _find_open_room(self, map_name: str, mode: str) -> Any | None:
+        for room in self.server.rooms.values():
+            if (
+                room.map_name == map_name
+                and room.mode.id == mode
+                and self._room_has_human_space(room)
+            ):
+                return room
+        return None
+
     def _has_space(self, map_name: str, mode: str | None = None) -> bool:
         """Whether a join on `map_name` in `mode` would land in a room that
-        already exists — the same test `MatchServer.find_or_create` makes."""
+        already exists."""
         want = mode or modes.DEFAULT_MODE
-        return any(
-            room.map_name == map_name
-            and room.mode.id == want
-            and len(room.players) < MAX_PLAYERS
-            for room in self.server.rooms.values()
+        return self._find_open_room(map_name, want) is not None
+
+    async def _retire_one_bot(self, room: Any) -> bool:
+        """Remove one bot from the currently fuller team so teams stay balanced."""
+        all_bots = [p for p in reversed(list(room.players.values())) if p.is_bot]
+        if not all_bots:
+            return False
+        t0 = sum(1 for p in room.players.values() if p.team == 0)
+        t1 = len(room.players) - t0
+        prefer_team = 0 if t0 >= t1 else 1
+        victim = next((b for b in all_bots if b.team == prefer_team), all_bots[0])
+        room.remove(victim.id)
+        await self.server.broadcast_event(
+            room, "left", {"room": room.id, "playerId": victim.id}
         )
+        return True
+
+    async def _rebalance_tactical_bots(self, room: Any) -> None:
+        """Maintain a balanced 5v5 tactical bot roster in Defuse/Retake rooms
+        while >= 1 human is playing, and strip all bots when the last human leaves."""
+        if room.mode.id not in TACTICAL_BOT_MODES:
+            return
+        if not room.humans:
+            removed = room.remove_bots()
+            if removed:
+                await self.server.broadcast_event(
+                    room, "roster", {"room": room.id, "removed": removed}
+                )
+            return
+        target = min(tactical_bot_target(), MAX_PLAYERS)
+        if target <= 0:
+            return
+        desired_bots = max(0, target - len(room.humans))
+        current_bots = [p for p in room.players.values() if p.is_bot]
+        if len(current_bots) > desired_bots:
+            excess = len(current_bots) - desired_bots
+            retired = 0
+            for _ in range(excess):
+                if await self._retire_one_bot(room):
+                    retired += 1
+            if retired:
+                await self.server.broadcast_event(
+                    room, "roster", {"room": room.id, "removed": retired}
+                )
+        elif len(current_bots) < desired_bots:
+            need = desired_bots - len(current_bots)
+            added = bots.add_bots(room, need, bots.DEFAULT_SKILL)
+            if added:
+                now = time.monotonic()
+                for bot in added:
+                    await self.server.broadcast_event(
+                        room,
+                        "joined",
+                        {"room": room.id, "player": bot.snapshot(now)},
+                        bot.id,
+                    )
+                await self.server.broadcast_event(
+                    room, "roster", {"room": room.id, "added": [b.name for b in added]}
+                )
 
     @staticmethod
     def account_look(
@@ -914,6 +1021,8 @@ class HassaultReferee:
         # The host may have been the one who left: tell whoever is still there
         # who holds the room now, so their console knows whose call it is.
         room = self.server.rooms.get(str(result.get("room", "")))
+        if room is not None:
+            await self._rebalance_tactical_bots(room)
         if room is not None and room.humans:
             await self.server.broadcast_event(
                 room, "room_settings", self.settings_payload(room)

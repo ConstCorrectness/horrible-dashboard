@@ -483,3 +483,104 @@ def test_what_you_own_is_reported_as_catalogue_indices(game):
     assert BY_ID["assault"] in bought
     assert BY_ID["flash"] in bought
     assert BY_ID["sniper"] not in bought
+
+
+def test_kevlar_vest_and_350_helmet_upgrade_and_exact_refunds(game):
+    from backend.modules.hassault.modes.defuse import (
+        ARMOUR_PRICE,
+        HELMET_UPGRADE_PRICE,
+        VEST_PRICE,
+    )
+
+    room, att, _dfn, mode = game
+    att.money = 1000
+    buyer = Buyer(room)
+
+    # Buy $650 Kevlar Vest -> 100 armour, no helmet, $350 remaining.
+    buyer.buy(att, "vest")
+    assert att.armour == weapons.MAX_ARMOUR
+    assert att.has_helmet is False
+    assert att.money == 1000 - VEST_PRICE
+    view = mode.private_state(room, att)
+    assert view["helmetUpgrade"] is True
+    assert BY_ID["vest"] in view["bought"]
+    assert BY_ID["armour"] not in view["bought"]
+
+    # Upgrade to Kevlar + Helmet for $350 (instead of $1000).
+    buyer.buy(att, "armour")
+    assert att.has_helmet is True
+    assert att.money == 1000 - VEST_PRICE - HELMET_UPGRADE_PRICE == 0
+    assert ARMOUR_PRICE == VEST_PRICE + HELMET_UPGRADE_PRICE
+
+    # Selling Kevlar + Helmet refunds the $350 upgrade and leaves the $650 vest on.
+    room.enqueue(
+        att,
+        Command(
+            seq=buyer.seq,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.0,
+            pitch=0.0,
+            dt=0.016,
+            sell=BY_ID["armour"],
+        ),
+    )
+    buyer.seq += 1
+    room.simulate(0.05)
+    assert att.money == HELMET_UPGRADE_PRICE
+    assert att.has_helmet is False
+    assert att.armour == weapons.MAX_ARMOUR
+
+    # Selling the vest now refunds the remaining $650.
+    room.enqueue(
+        att,
+        Command(
+            seq=buyer.seq,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.0,
+            pitch=0.0,
+            dt=0.016,
+            sell=BY_ID["vest"],
+        ),
+    )
+    buyer.seq += 1
+    room.simulate(0.05)
+    assert att.money == 1000
+    assert att.armour == 0.0
+
+
+def test_freeze_holds_spawn_translation_until_round_live_and_hides_enemy_economy(game):
+    room, att, dfn, mode = game
+    start_xy = (att.state.x, att.state.y)
+    assert room.private_view_for(att)["move"].get("frozen") is True
+
+    # Teammate economy only includes own team, never opponents.
+    att_teammates = room.private_view_for(att)["mode"]["teammates"]
+    assert att.id in att_teammates
+    assert dfn.id not in att_teammates
+
+    # Attempting to run and jump during FREEZE holds position while allowing yaw turn.
+    for seq in range(1, 10):
+        room.enqueue(
+            att,
+            Command(
+                seq=seq,
+                forward=1.0,
+                strafe=1.0,
+                jump=True,
+                yaw=1.25,
+                pitch=0.1,
+                dt=0.016,
+            ),
+        )
+        room.simulate(0.05)
+    assert (att.state.x, att.state.y) == pytest.approx(start_xy, abs=1e-4)
+    assert att.state.yaw == pytest.approx(1.25)
+
+    # Once LIVE begins, frozen clears and movement works normally.
+    go_live(room)
+    assert mode.state.phase == LIVE
+    assert not room.private_view_for(att)["move"].get("frozen")

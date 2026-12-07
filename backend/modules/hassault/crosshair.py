@@ -211,7 +211,11 @@ KEYS = {
 def hex_rgb(text: str) -> tuple[int, int, int] | None:
     """`#rrggbb` as bytes, or None. Strict: no shorthand, no names, no spaces."""
     t = text.strip()
-    if len(t) != 7 or t[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in t[1:]):
+    if (
+        len(t) != 7
+        or t[0] != "#"
+        or any(c not in "0123456789abcdefABCDEF" for c in t[1:])
+    ):
         return None
     return (int(t[1:3], 16), int(t[3:5], 16), int(t[5:7], 16))
 
@@ -558,4 +562,3 @@ PRESETS: dict[str, Spec] = {
     "ring": Spec(style="circle", thickness=0.4, gap=6.0, dot=True, color="magenta"),
     "dot": Spec(style="dot", thickness=1.0, outline=0.4, color="red", alpha=1.0),
 }
-

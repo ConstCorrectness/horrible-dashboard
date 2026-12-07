@@ -46,7 +46,9 @@ use hassault_native::arc::{self, ThrowArc};
 use hassault_native::audio::GameAudio;
 use hassault_native::bench::{BenchRun, FrameRing, Sample, FRAME_RING};
 use hassault_native::bodies;
-use hassault_native::camera::{blast_trauma, damage_trauma, fire_trauma, Camera, Shake};
+use hassault_native::camera::{
+    aim_punch_trauma, blast_trauma, damage_trauma, fire_trauma, Camera, Shake,
+};
 use hassault_native::chat::{ChatChannel, ChatState};
 use hassault_native::console::{self, ClientCvars, Console, Definitions, Dispatch};
 use hassault_native::cosmetics::Cosmetics;
@@ -59,7 +61,8 @@ use hassault_native::geometry::{build_world_mesh, MeshData};
 use hassault_native::held;
 use hassault_native::hud::NetGraphStats;
 use hassault_native::hud::{
-    self, ConsoleView, Hud, HudView, OverlayVertex, RadarView, ScoreRow, UtilitySlot, UtilityView,
+    self, ConsoleView, Hud, HudView, OverlayVertex, RadarView, ScoreRow, SpectateInfo, UtilitySlot,
+    UtilityView,
 };
 use hassault_native::interp::{PingTracker, SnapshotBuffer};
 use hassault_native::items::ItemField;
@@ -315,6 +318,7 @@ pub struct App {
     pub freecam_active: bool,
     pub auto_director_active: bool,
     pub freecam_pos: [f32; 3],
+    spectate_idx: isize,
     nades: NadePool,
     /// Items on the map: placements from `MapInfo`, availability from the
     /// snapshot. A renderer only — the server decides every pickup.
@@ -694,6 +698,7 @@ impl App {
             freecam_active: false,
             auto_director_active: false,
             freecam_pos: [0.0, 0.0, 0.0],
+            spectate_idx: 0,
             nades: NadePool::default(),
             // Placed from the map rather than from the welcome: the placements
             // are a property of the map, so one source serves a live room and a
@@ -930,24 +935,113 @@ impl App {
     /// the interpolated copy is a hundred milliseconds old and, more to the
     /// point, deliberately excludes us.
     fn score_rows(&self) -> Vec<ScoreRow> {
+        let my_team = self.my_team();
+        let mine = self.you.as_ref().and_then(|y| y.mode.as_ref());
+        let has_economy = self.mode.as_ref().is_some_and(|m| m.id == "defuse");
+        let bomb_carrier = self
+            .mode_state
+            .as_ref()
+            .filter(|s| s.bomb.state == "carried")
+            .map(|s| s.bomb.carrier.as_str())
+            .unwrap_or("");
         let mut rows: Vec<ScoreRow> = self
             .players
             .iter()
-            .map(|p| ScoreRow {
-                name: if p.name.is_empty() {
-                    p.id.clone()
+            .map(|p| {
+                let is_you = p.id == self.self_id;
+                let is_ally = p.team == my_team;
+                let ally_econ = if has_economy && is_ally {
+                    mine.and_then(|m| m.teammates.get(&p.id))
                 } else {
-                    p.name.clone()
-                },
-                kills: p.kills,
-                deaths: p.deaths,
-                team: p.team,
-                bot: p.bot,
-                you: p.id == self.self_id,
+                    None
+                };
+                let money = if !has_economy || !is_ally {
+                    None
+                } else if let Some(ec) = ally_econ {
+                    Some(ec.money)
+                } else if is_you {
+                    mine.map(|m| m.money)
+                } else {
+                    None
+                };
+                let mut gear_parts: Vec<&'static str> = Vec::new();
+                if has_economy && is_ally {
+                    if !bomb_carrier.is_empty() && bomb_carrier == p.id {
+                        gear_parts.push("C4");
+                    }
+                    let has_kit = ally_econ.is_some_and(|e| e.has_kit)
+                        || (is_you && mine.is_some_and(|m| m.has_kit));
+                    if has_kit {
+                        gear_parts.push("KIT");
+                    }
+                    let (armour, helmet) = if let Some(ec) = ally_econ {
+                        (ec.armour, ec.helmet)
+                    } else if is_you {
+                        (
+                            self.you.as_ref().map(|y| y.armour as i32).unwrap_or(0),
+                            self.you.as_ref().is_some_and(|y| y.helmet),
+                        )
+                    } else {
+                        (0, false)
+                    };
+                    if armour > 0 {
+                        gear_parts.push(if helmet { "H+V" } else { "V" });
+                    }
+                }
+                ScoreRow {
+                    name: if p.name.is_empty() {
+                        p.id.clone()
+                    } else {
+                        p.name.clone()
+                    },
+                    kills: p.kills,
+                    assists: p.assists,
+                    deaths: p.deaths,
+                    team: p.team,
+                    bot: p.bot,
+                    you: is_you,
+                    alive: p.alive,
+                    rtt: 0,
+                    money,
+                    gear: gear_parts.join(" "),
+                }
             })
             .collect();
-        rows.sort_by(|a, b| b.kills.cmp(&a.kills).then(a.deaths.cmp(&b.deaths)));
+        rows.sort_by(|a, b| {
+            b.kills
+                .cmp(&a.kills)
+                .then(b.assists.cmp(&a.assists))
+                .then(a.deaths.cmp(&b.deaths))
+        });
         rows
+    }
+
+    /// Living teammate currently being spectated in first person while dead online.
+    fn spectated_teammate(&self) -> Option<(&PlayerRow, usize, usize)> {
+        if self.socket.is_none()
+            || self.replay.is_some()
+            || self.freecam_active
+            || self.auto_director_active
+            || !self.you.as_ref().is_some_and(|y| !y.alive)
+        {
+            return None;
+        }
+        let my_team = self.my_team();
+        let has_teams = self
+            .mode
+            .as_ref()
+            .is_none_or(|m| m.teams && m.id != "dm" && m.id != "aim" && m.id != "awp");
+        let allies: Vec<&PlayerRow> = self
+            .drawn
+            .iter()
+            .filter(|r| r.id != self.self_id && r.alive && (!has_teams || r.team == my_team))
+            .collect();
+        if allies.is_empty() {
+            return None;
+        }
+        let total = allies.len();
+        let idx = self.spectate_idx.rem_euclid(total as isize) as usize;
+        allies.get(idx).copied().map(|r| (r, idx, total))
     }
 
     /// This process's clock in milliseconds.
@@ -1408,6 +1502,39 @@ impl App {
         // Advanced here rather than at draw time so every player's clip runs on
         // the same clock the weapon and the HUD do. The poses are uploaded later
         // in the frame — see `poses()`.
+        let spec_snapshot = self.spectated_teammate().map(|(r, idx, total)| {
+            let roster = self.players.iter().find(|p| p.id == r.id);
+            let name = roster
+                .map(|p| p.name.as_str())
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| if r.name.is_empty() { r.id.as_str() } else { r.name.as_str() })
+                .to_string();
+            let wep = self.weapons.get(r.weapon.max(0) as usize);
+            (
+                r.id.clone(),
+                r.weapon,
+                wep.map(|w| w.visual().to_string()).unwrap_or_default(),
+                wep.map(|w| w.id.clone()).unwrap_or_default(),
+                r.team,
+                r.ground,
+                SpectateInfo {
+                    name,
+                    weapon: wep.map(|w| w.name.clone()).unwrap_or_default(),
+                    hp: r.hp.max(0.0).round() as i32,
+                    kills: roster.map(|p| p.kills).unwrap_or(r.kills),
+                    deaths: roster.map(|p| p.deaths).unwrap_or(r.deaths),
+                    index: idx,
+                    total,
+                },
+            )
+        });
+        self.hud
+            .set_spectating(spec_snapshot.as_ref().map(|s| s.6.clone()));
+        let viewer_id = spec_snapshot
+            .as_ref()
+            .map(|s| s.0.clone())
+            .unwrap_or_else(|| self.self_id.clone());
+
         {
             let dummies;
             let rows: &[PlayerRow] = if self.socket.is_none() {
@@ -1422,15 +1549,19 @@ impl App {
                 .collect();
             let visual = visual_rows(&self.weapons, rows);
             if let Some(squad) = self.squad.as_mut() {
-                squad.update(dt, &visual, &self.self_id);
+                squad.update(dt, &visual, &viewer_id);
                 dress_squad(squad, &self.looks, &self.weapons, &real);
             }
         }
-        // Drawn as the base model it borrows (`WeaponSpec::visual`).
-        let weapon = self
-            .held()
-            .map(|w| w.visual().to_string())
-            .unwrap_or_default();
+        // Drawn as the base model it borrows (`WeaponSpec::visual`), or the
+        // spectated teammate's held weapon while dead online.
+        let weapon = if let Some((_, _, ref spec_vis, _, _, _, _)) = spec_snapshot {
+            spec_vis.clone()
+        } else {
+            self.held()
+                .map(|w| w.visual().to_string())
+                .unwrap_or_default()
+        };
         if weapon != self.viewmodel.weapon() {
             // A weapon swap drops the scope: the step is an index into *this*
             // weapon's levels, and carrying it across would put you at a
@@ -1446,7 +1577,7 @@ impl App {
         if self.you.as_ref().is_some_and(|y| !y.alive) {
             self.unscope();
         }
-        let holding_nade = self.utility.equipped();
+        let holding_nade = spec_snapshot.is_none() && self.utility.equipped();
         let display_weapon = if holding_nade {
             self.utility
                 .selected_spec()
@@ -1470,16 +1601,23 @@ impl App {
         // Online, the server's bundle for the side we are on now, keyed by the
         // gun's own id: it is what everyone else sees us holding. Offline, or
         // from an older server, the inventory's equips as before.
-        let own_skin = self.looks.get(&self.self_id).and_then(|look| {
-            let team = self.players.iter().find(|p| p.id == self.self_id)?.team;
-            look.skin_for(team, self.held().map(|w| w.id.as_str()).unwrap_or(""))
+        let own_skin = self.looks.get(&viewer_id).and_then(|look| {
+            let team = spec_snapshot
+                .as_ref()
+                .map(|s| s.4)
+                .or_else(|| self.players.iter().find(|p| p.id == viewer_id).map(|p| p.team))?;
+            let real_id = spec_snapshot
+                .as_ref()
+                .map(|s| s.3.as_str())
+                .unwrap_or_else(|| self.held().map(|w| w.id.as_str()).unwrap_or(""));
+            look.skin_for(team, real_id)
         });
         // The viewer's finish outranks both: it is showing a skin, not
         // wearing one.
         let viewed = self.viewer.as_ref().map(|v| v.skin(&display_weapon));
         let equipped_skin = match &viewed {
             Some(skin) => skin.as_ref(),
-            None if self.looks.contains_key(&self.self_id) => own_skin.as_ref(),
+            None if self.looks.contains_key(&viewer_id) => own_skin.as_ref(),
             None => self.skins.get(&display_weapon),
         };
         self.viewmodel.set_weapon(&display_weapon, equipped_skin);
@@ -1547,20 +1685,28 @@ impl App {
         // and no HUD in it reads as the client having half-loaded. The browser
         // client draws its weapon on `alive` alone for the same reason.
         let alive = self.you.as_ref().map(|y| y.alive).unwrap_or(true);
+        let spectating = spec_snapshot.is_some();
         let frame = viewmodel::Frame {
-            ads: if holding_nade || self.scoped <= 0 {
+            ads: if spectating || holding_nade || self.scoped <= 0 {
                 0.0
             } else {
                 1.0
             },
-            speed: self.ground_speed(),
-            sprint: self.keys.sprint,
-            on_ground: self.prediction.state.on_ground,
-            reloading: !holding_nade && self.you.as_ref().is_some_and(|y| y.reloading),
+            speed: if spectating { 0.0 } else { self.ground_speed() },
+            sprint: !spectating && self.keys.sprint,
+            on_ground: spec_snapshot
+                .as_ref()
+                .map(|s| s.5)
+                .unwrap_or(self.prediction.state.on_ground),
+            reloading: !spectating
+                && !holding_nade
+                && self.you.as_ref().is_some_and(|y| y.reloading),
             yaw: self.camera.yaw.to_radians(),
             pitch: self.camera.pitch.to_radians(),
             // Not from a replay's freecam: nobody's hands are where it flies.
-            visible: self.joined && alive && !(self.replay.is_some() && self.freecam_active),
+            visible: self.joined
+                && (alive || spectating)
+                && !(self.replay.is_some() && self.freecam_active),
             move_speed: MOVE_SPEED,
             // `camera.fov`, not `base_fov`: line 610 divides it by the scope's
             // magnification every frame, and the flash cap has to see the FOV
@@ -1870,6 +2016,16 @@ impl App {
     /// same event; playing one voice per marker turns a shotgun kill into eight
     /// overlapping chords, which is not louder so much as broken.
     fn confirm_kill(&self, hits: &[HitMarker]) {
+        if let Some(head) = hits.iter().find(|h| h.head) {
+            if head.dink || head.armour {
+                self.play_own("helmet_dink", 0.95, false);
+            } else {
+                self.play_own("flesh_headshot", 0.85, false);
+            }
+        }
+        if hits.iter().any(|h| h.wallbang) {
+            self.play_own("impact_wallbang", 0.75, false);
+        }
         if hits.iter().any(|h| h.killed) {
             self.play_own("kill", 0.7, false);
         }
@@ -2378,6 +2534,24 @@ impl App {
                 return;
             }
         }
+        let spec_pose = self.spectated_teammate().map(|(target, _, _)| {
+            let eye_off = if target.crouch > 0.5 { 3.375 } else { 4.5 };
+            (
+                target.x,
+                target.y,
+                target.z + eye_off,
+                target.yaw.to_degrees(),
+                target.pitch.to_degrees(),
+            )
+        });
+        if let Some((tx, ty, tz, tyaw, tpitch)) = spec_pose {
+            self.camera.x = tx;
+            self.camera.y = ty;
+            self.camera.z = tz;
+            self.camera.yaw = tyaw;
+            self.camera.pitch = tpitch;
+            return;
+        }
         let p = &self.prediction.state;
         let eye = [p.x, p.y, eye_height(p)];
         // After a step the eye is recorded for `place_eye` to draw between;
@@ -2406,6 +2580,24 @@ impl App {
     /// only: the angles are the mouse's and are already this frame's.
     fn place_eye(&mut self) {
         if !self.joined || self.freecam_active || self.auto_director_active {
+            return;
+        }
+        let spec_pose = self.spectated_teammate().map(|(target, _, _)| {
+            let eye_off = if target.crouch > 0.5 { 3.375 } else { 4.5 };
+            (
+                target.x,
+                target.y,
+                target.z + eye_off,
+                target.yaw.to_degrees(),
+                target.pitch.to_degrees(),
+            )
+        });
+        if let Some((tx, ty, tz, tyaw, tpitch)) = spec_pose {
+            self.camera.x = tx;
+            self.camera.y = ty;
+            self.camera.z = tz;
+            self.camera.yaw = tyaw;
+            self.camera.pitch = tpitch;
             return;
         }
         if let Some(eye) = self.eye.at(self.input_accum) {
@@ -2449,7 +2641,8 @@ impl App {
 
     /// The kick, the shake and the gunshot of one of our own shots.
     fn own_shot_feedback(&mut self) {
-        self.viewmodel.fire();
+        let suppressed = self.held().is_some_and(|w| w.suppressed);
+        self.viewmodel.fire_ex(suppressed);
         // From the served `kickback`, so the heavy weapon is whichever one the
         // server currently says is heavy.
         self.shake
@@ -2660,6 +2853,7 @@ impl App {
                     // forever otherwise.
                     let taken: f32 = s.you.hurt.iter().map(|h| h.amount).sum();
                     self.shake.add(damage_trauma(taken));
+                    self.shake.add(aim_punch_trauma(s.you.aim_punch));
                     // A fall has no attacker, so it appears in neither `hurt`
                     // nor `hits` — landing hard is the one damage in the game
                     // that would otherwise be felt by nothing at all.
@@ -2692,7 +2886,7 @@ impl App {
                             hit,
                             weapon,
                             alt,
-                            ..
+                            suppressed,
                         } = fx
                         {
                             let is_knife = *weapon == 0;
@@ -2744,12 +2938,14 @@ impl App {
                                                 r[0] * f[1] - r[1] * f[0],
                                             ];
                                             self.effects.eject_casing(*origin, f, r, u);
-                                            let muzzle = [
-                                                origin[0] + f[0] * 0.45,
-                                                origin[1] + f[1] * 0.45,
-                                                origin[2] + f[2] * 0.45,
-                                            ];
-                                            self.effects.muzzle_smoke(muzzle);
+                                            if !*suppressed {
+                                                let muzzle = [
+                                                    origin[0] + f[0] * 0.45,
+                                                    origin[1] + f[1] * 0.45,
+                                                    origin[2] + f[2] * 0.45,
+                                                ];
+                                                self.effects.muzzle_smoke(muzzle);
+                                            }
                                         }
                                     }
                                 }
@@ -3640,12 +3836,18 @@ impl App {
                     .find(|p| p.id == self.self_id)
                     .map(|p| p.team)
                     .unwrap_or(0);
-                let groups = hassault_native::buy_menu::buy_groups(
+                let attacking = self
+                    .you
+                    .as_ref()
+                    .and_then(|y| y.mode.as_ref())
+                    .is_some_and(|m| m.attacking);
+                let groups = hassault_native::buy_menu::buy_groups_for_role(
                     self.mode
                         .as_ref()
                         .map(|m| m.catalog.as_slice())
                         .unwrap_or(&[]),
                     team,
+                    attacking,
                 );
                 let (open, buy) = hassault_native::buy_menu::press(&groups, self.buy_group, digit);
                 self.buy_group = open;
@@ -3663,7 +3865,16 @@ impl App {
             Action::Back => self.keys.back = down,
             Action::Left => self.keys.left = down,
             Action::Right => self.keys.right = down,
-            Action::Jump => self.keys.jump = down,
+            Action::Jump => {
+                if down
+                    && self.socket.is_some()
+                    && self.replay.is_none()
+                    && self.you.as_ref().is_some_and(|y| !y.alive)
+                {
+                    self.spectate_idx = self.spectate_idx.wrapping_add(1);
+                }
+                self.keys.jump = down;
+            }
             Action::Walk => self.keys.walk = down,
             Action::Sprint => self.keys.sprint = down,
             Action::Crouch => self.keys.crouch = down,
@@ -4911,6 +5122,25 @@ impl ApplicationHandler for App {
                 if self.chat.open {
                     return;
                 }
+                if self.focused
+                    && state == ElementState::Pressed
+                    && self.socket.is_some()
+                    && self.replay.is_none()
+                    && !self.editing()
+                    && self.you.as_ref().is_some_and(|y| !y.alive)
+                {
+                    match button {
+                        MouseButton::Left => {
+                            self.spectate_idx = self.spectate_idx.wrapping_add(1);
+                            return;
+                        }
+                        MouseButton::Right => {
+                            self.spectate_idx = self.spectate_idx.wrapping_sub(1);
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
                 // **With a grenade in hand the mouse means throw and toss.**
                 // Left is the full overhand throw, right is the short underhand
                 // lob — the two the server has always known about, now on the
@@ -5140,11 +5370,15 @@ impl ApplicationHandler for App {
                 // puts two overlapping characters on every player. The skinned
                 // path still contributes here — the operator carries no weapon,
                 // so the prop in its hand rides the untextured stream.
+                let viewer_id = self
+                    .spectated_teammate()
+                    .map(|(r, _, _)| r.id.clone())
+                    .unwrap_or_else(|| self.self_id.clone());
                 let mut verts = match self.squad.as_ref() {
                     Some(squad) => held::build(squad.poses()),
                     None => bodies::build(
                         &visual_rows(&self.weapons, rows),
-                        &self.self_id,
+                        &viewer_id,
                         &self.hitbox,
                     ),
                 };
@@ -5154,6 +5388,11 @@ impl ApplicationHandler for App {
                 self.nades.vertices(&mut verts);
                 // Same stream and same reason: an item is a small solid object.
                 self.items.vertices(&mut verts);
+                hassault_native::items::push_mode_objects(
+                    &mut verts,
+                    self.mode_state.as_ref(),
+                    self.elapsed,
+                );
                 if self.show_hitboxes() {
                     // Appended to the same stream, so the wireframes are depth
                     // tested against the world like everything else: a hitbox
@@ -5260,7 +5499,15 @@ impl ApplicationHandler for App {
                 // `self.overlay` is taken mutably below, and a `HudView` holding
                 // a `&str` into `self.weapons` would borrow `self` twice.
                 let held = self.held();
-                let weapon_name = held.map(|w| w.name.clone()).unwrap_or_default();
+                let weapon_name = held
+                    .map(|w| {
+                        if w.suppressed {
+                            format!("{} · SILENCED", w.name)
+                        } else {
+                            w.name.clone()
+                        }
+                    })
+                    .unwrap_or_default();
                 // The cone the **next** shot actually gets, which is
                 // `residual_cone` and not `spread`/`hipfire_spread`.
                 //

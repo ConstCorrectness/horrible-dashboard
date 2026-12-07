@@ -110,6 +110,7 @@ fn wounded() -> SelfState {
             damage: 21.0,
             head: false,
             killed: false,
+            ..Default::default()
         }],
         hurt: vec![
             HurtMarker {
@@ -133,6 +134,8 @@ fn rows() -> Vec<ScoreRow> {
         you,
         bot,
         team,
+        alive: true,
+        ..Default::default()
     };
     vec![
         mk("VALKYRIE", 19, 6, false, false, 0),
@@ -360,6 +363,7 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
             damage: 40.0,
             head: true,
             killed: true,
+            ..Default::default()
         };
         3
     ]);
@@ -1020,6 +1024,7 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
         players: *players,
         seats: 10,
         mode: mode.to_string(),
+        ..Default::default()
     })
     .collect();
     // (id, name, slot, side, damage, rpm, mag, range, head, reload, kick, auto, scoped)

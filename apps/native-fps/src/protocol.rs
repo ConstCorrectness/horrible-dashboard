@@ -111,6 +111,8 @@ pub struct RosterEntry {
     #[serde(default)]
     pub kills: i32,
     #[serde(default)]
+    pub assists: i32,
+    #[serde(default)]
     pub deaths: i32,
     #[serde(default)]
     pub bot: bool,
@@ -138,6 +140,7 @@ impl RosterCache {
                 row.name.clone_from(&e.name);
                 row.team = e.team;
                 row.kills = e.kills;
+                row.assists = e.assists;
                 row.deaths = e.deaths;
                 row.bot = e.bot;
             }
@@ -314,6 +317,8 @@ pub struct PlayerRow {
     #[serde(default)]
     pub kills: i32,
     #[serde(default)]
+    pub assists: i32,
+    #[serde(default)]
     pub deaths: i32,
     #[serde(default)]
     pub weapon: i32,
@@ -366,6 +371,8 @@ pub struct SelfState {
     /// screen explained.
     #[serde(default)]
     pub armour: f32,
+    #[serde(default)]
+    pub helmet: bool,
     #[serde(default)]
     pub alive: bool,
     #[serde(default)]
@@ -444,6 +451,8 @@ pub struct SelfState {
     /// server-side like `hits`, so each arrives exactly once.
     #[serde(default)]
     pub hurt: Vec<HurtMarker>,
+    #[serde(rename = "aimPunch", default)]
+    pub aim_punch: f32,
     /// The momentum the prediction rebases on. See `MoveState`.
     ///
     /// `move` is a Rust keyword, hence the rename. `Option` because a server
@@ -547,6 +556,8 @@ pub struct MoveState {
     /// converted against our own `t` at the moment it is applied.
     #[serde(rename = "sinceLanded", default)]
     pub since_landed: f32,
+    #[serde(default)]
+    pub frozen: bool,
 }
 
 /// One sound, as ears give it: a bearing and a loudness, never an offset.
@@ -608,6 +619,12 @@ pub struct HitMarker {
     pub head: bool,
     #[serde(default)]
     pub killed: bool,
+    #[serde(default)]
+    pub armour: bool,
+    #[serde(default)]
+    pub wallbang: bool,
+    #[serde(default)]
+    pub dink: bool,
 }
 
 /// One hit **taken**, from the victim's side: which way it came from.
@@ -680,6 +697,8 @@ pub enum Fx {
         faces: Vec<i32>,
         #[serde(default)]
         alt: bool,
+        #[serde(default)]
+        suppressed: bool,
     },
     /// A grenade going off. A kind of its own rather than a flag on anything:
     /// it has a place and a radius, and until now this client had no variant
@@ -1295,10 +1314,20 @@ pub struct ModeConfig {
     pub plant_time: f32,
     #[serde(rename = "defuseTime", default)]
     pub defuse_time: f32,
+    #[serde(rename = "defuseTimeStandard", default)]
+    pub defuse_time_standard: f32,
+    #[serde(rename = "defuseTimeKit", default)]
+    pub defuse_time_kit: f32,
     #[serde(rename = "fuseTime", default)]
     pub fuse_time: f32,
     #[serde(rename = "startMoney", default)]
     pub start_money: i32,
+    #[serde(rename = "lossReward", default)]
+    pub loss_reward: i32,
+    #[serde(rename = "lossStreakBonus", default)]
+    pub loss_streak_bonus: i32,
+    #[serde(rename = "helmetUpgradePrice", default)]
+    pub helmet_upgrade_price: i32,
 }
 
 /// One thing the buy menu can sell.
@@ -1382,14 +1411,48 @@ pub struct ModeShared {
     #[serde(default)]
     pub bomb: ModeBomb,
     #[serde(default)]
+    pub drops: Vec<ModeDrop>,
+    #[serde(default)]
+    pub kits: Vec<ModeKit>,
+    #[serde(default)]
     pub flags: Vec<ModeFlag>,
     #[serde(default)]
     pub over: bool,
+    #[serde(rename = "lossStreak", default)]
+    pub loss_streak: Option<[i32; 2]>,
+    #[serde(rename = "lastWinner", default)]
+    pub last_winner: Option<i32>,
+}
+
+#[derive(Debug, Deserialize, Default, Clone)]
+pub struct ModeDrop {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub slot: i32,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub z: f32,
+}
+
+#[derive(Debug, Deserialize, Default, Clone)]
+pub struct ModeKit {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub z: f32,
 }
 
 #[derive(Debug, Deserialize, Default, Clone)]
 pub struct ModeBomb {
-    /// `"carried"`, `"planted"` or `"defused"`. Empty when the mode has no bomb.
+    /// `"carried"`, `"dropped"`, `"planted"` or `"defused"`. Empty when the mode has no bomb.
     #[serde(default)]
     pub state: String,
     #[serde(default)]
@@ -1404,6 +1467,18 @@ pub struct ModeBomb {
     pub z: f32,
     #[serde(rename = "fuseIn", default)]
     pub fuse_in: f32,
+    #[serde(default)]
+    pub ninja: bool,
+    #[serde(default)]
+    pub clutch: bool,
+    #[serde(rename = "clutchTime", default)]
+    pub clutch_time: f32,
+    #[serde(default)]
+    pub by: String,
+    #[serde(rename = "byName", default)]
+    pub by_name: String,
+    #[serde(rename = "hasKit", default)]
+    pub has_kit: bool,
 }
 
 /// The mode's answer for **us**, inside `you`.
@@ -1453,6 +1528,27 @@ pub struct ModeSelf {
     /// old to have zones, where everywhere was one.
     #[serde(rename = "inBuyZone", default = "yes")]
     pub in_buy_zone: bool,
+    #[serde(rename = "hasKit", default)]
+    pub has_kit: bool,
+    #[serde(rename = "helmetUpgrade", default)]
+    pub helmet_upgrade: bool,
+    #[serde(rename = "helmetUpgradePrice", default)]
+    pub helmet_upgrade_price: Option<i32>,
+    #[serde(default)]
+    pub teammates: std::collections::HashMap<String, TeammateEconomy>,
+}
+
+#[derive(Debug, Deserialize, Default, Clone)]
+#[allow(dead_code)]
+pub struct TeammateEconomy {
+    #[serde(default)]
+    pub money: i32,
+    #[serde(rename = "hasKit", default)]
+    pub has_kit: bool,
+    #[serde(default)]
+    pub helmet: bool,
+    #[serde(default)]
+    pub armour: i32,
 }
 
 fn yes() -> bool {

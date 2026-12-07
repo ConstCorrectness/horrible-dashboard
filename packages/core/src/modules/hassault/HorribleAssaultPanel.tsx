@@ -47,24 +47,27 @@ import { createBackdrop, type Backdrop } from './backdrop';
 import { restoreGeneratedSurfaces, upgradePhotoSurfaces } from './photo-surfaces';
 import { setSurfaceQuality } from './surface-quality';
 import { MatchCompanion } from './panels/MatchCompanion';
-import { BuyMenu, MoneyCounter } from './panels/BuyMenu';
+import { BuyMenu } from './panels/BuyMenu';
 import { MODERATE_BLOOM, PostChain } from './post-chain';
 import { BenchRun, benchPath, type BenchResult } from './bench';
 import { FrameStats, GpuTimer, type PerfProbe } from './perf-stats';
 import { channelTraffic } from '../../ws';
 import { DuelQueueBanner, RatingResult } from './panels/DuelPanels';
 import { buyGroups, pressBuyKey } from './buy-menu';
-import { ModeHud, ModeProgress } from './panels/ModeHud';
+import { ModeProgress } from './panels/ModeHud';
 import { DefuseProgressRing } from './panels/DefuseProgressRing';
 import { KitPool } from './kits';
 import { DropPool } from './drops';
 import { tradeFor } from './trade';
+import { CameraShake } from './camera-shake';
 import {
-  CrossfireKillBadges,
-  CrossfireHeaderHUD,
-  type KillBadgeData,
-  type KillBadgeType,
-} from './CrossfireKillBadges';
+  HitConfirmReticle,
+  TacticalTopBar,
+  VitalityHud,
+  WeaponDockHud,
+} from './panels/TacticalHud';
+import { Scoreboard } from './panels/Scoreboard';
+import { SpectatorHud } from './panels/SpectatorHud';
 
 /**
  * The number row while the buy menu is held: `Digit1`..`Digit9` pick a group
@@ -83,7 +86,7 @@ const BUY_KEYS = [
   'Digit0',
 ];
 import { useNativeLaunch } from './native-launch';
-import { FlashAssistToast, FlashOverlay, NadeTray, Radar } from './panels/Radar';
+import { FlashAssistToast, FlashOverlay, Radar } from './panels/Radar';
 import type { FlashAssist, RadarSound } from './panels/Radar';
 import {
   OWN_NOISE_RADII,
@@ -1332,6 +1335,17 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
   if (nadesRef.current === null) nadesRef.current = new GrenadeController();
   if (rangeRef.current === null) rangeRef.current = new TrainingRange();
   if (audioRef.current === null) audioRef.current = new GameAudio();
+  const cameraShakeRef = useRef<CameraShake | null>(null);
+  if (cameraShakeRef.current === null) {
+    cameraShakeRef.current = new CameraShake();
+    cameraShakeRef.current.setReducedMotion(prefersReducedMotion());
+  }
+  const spectateIdxRef = useRef(0);
+  const spectatedPeerKeyRef = useRef('');
+  const [spectatedPeer, setSpectatedPeer] = useState<{
+    row: PlayerRow;
+    weapon: WeaponSpec | undefined;
+  } | null>(null);
   const effectsRef = useRef<EffectsPool | null>(null);
   const lastHeldWeaponRef = useRef<string>('');
 
@@ -1686,47 +1700,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
   // trigger: a hitmarker that appears because you fired is a lie.
   const lastHpRef = useRef(100);
   const [, forceTick] = useState(0);
-  const [killBadge, setKillBadge] = useState<KillBadgeData | null>(null);
-  const killStreakRef = useRef<{ count: number; lastTime: number }>({ count: 0, lastTime: 0 });
   const headHitRef = useRef<boolean>(false);
+  const dinkHitRef = useRef<boolean>(false);
   // Which way the shots that hurt us came from (`you.hurt`), for the arrows
   // around the crosshair.
   const [damageFrom, setDamageFrom] = useState<readonly DamageArrow[]>([]);
-
-  const triggerKillBadge = useCallback((isHead: boolean, isKnife: boolean, isWallbang: boolean) => {
-    const now = Date.now();
-    const streakData = killStreakRef.current;
-    if (now - streakData.lastTime < 4500) {
-      streakData.count += 1;
-    } else {
-      streakData.count = 1;
-    }
-    streakData.lastTime = now;
-
-    let badgeType: KillBadgeType = 'kill';
-    if (isKnife) {
-      badgeType = 'knife';
-    } else if (isHead) {
-      badgeType = 'headshot';
-    } else if (isWallbang) {
-      badgeType = 'wallbang';
-    } else if (streakData.count >= 5) {
-      badgeType = 'unstoppable';
-    } else if (streakData.count === 4) {
-      badgeType = 'quad';
-    } else if (streakData.count === 3) {
-      badgeType = 'triple';
-    } else if (streakData.count === 2) {
-      badgeType = 'double';
-    }
-
-    setKillBadge({
-      id: now,
-      type: badgeType,
-      timestamp: now,
-      streak: streakData.count,
-    });
-  }, []);
 
   useEffect(() => {
     const you = net.you;
@@ -1734,9 +1712,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     const hit = you.hits.length > 0;
     const killed = you.hits.some((h) => h.killed);
     const headHit = you.hits.find((h) => h.head);
+    const isDink = Boolean(headHit && (headHit.dink || headHit.armour));
     headHitRef.current = Boolean(headHit);
+    dinkHitRef.current = isDink;
     if (headHit) {
-      if (headHit.armour) {
+      if (isDink) {
         audioRef.current?.own('helmet_dink', 0.95);
       } else {
         audioRef.current?.own('flesh_headshot', 0.85);
@@ -1748,10 +1728,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       audioRef.current?.own('impact_wallbang', 0.75);
     }
     if (killed) {
-      const isHead = Boolean(headHit);
-      const isWallbang = you.hits.some((h) => h.wallbang);
-      const isKnife = you.weapon === 0;
-      triggerKillBadge(isHead, isKnife, isWallbang);
       // The confirmation chord, once per snapshot however many markers carry
       // the kill: a shotgun kill is eight of them, and eight chords is not
       // louder so much as broken. Native's `confirm_kill` makes the same call.
@@ -1760,6 +1736,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     // `pushHurt` hands back the same array when nothing arrived or expired, so
     // a snapshot without damage does not re-render the pane.
     setDamageFrom((prev) => pushHurt(prev, you.hurt, Date.now()));
+    const hurtAmount = (you.hurt ?? []).reduce((sum, h) => sum + h.amount, 0);
+    const aimPunchRad = you.aimPunch ?? 0;
+    if (hurtAmount > 0 || aimPunchRad > 0) {
+      cameraShakeRef.current?.addDamage(hurtAmount, aimPunchRad);
+    }
     const hurt = you.hp < lastHpRef.current;
     lastHpRef.current = you.hp;
     // Only on an actual event: this effect runs on every emitted snapshot, and
@@ -1771,7 +1752,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       killed: killed ? at : f.killed,
       hurt: hurt ? at : f.hurt,
     }));
-  }, [net.you, triggerKillBadge]);
+  }, [net.you]);
 
   // The flashbang: the server's numbers seed the layer every snapshot (and a
   // flash that just landed rings and takes the afterimage); the render loop
@@ -2317,6 +2298,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       const backdrop = createBackdrop(THREE, scene);
       const avatars = new AvatarPool(THREE, scene);
       const effects = new EffectsPool(THREE, scene);
+      effects.setDynamicLights(tier.lights > 0);
       effectsRef.current = effects;
       const decals = new DecalPool(THREE, scene);
       const arcLine = new ArcLine(THREE, scene);
@@ -2328,6 +2310,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       const itemPool = new ItemPool(THREE, scene);
       const kitPool = new KitPool(THREE, scene);
       const dropPool = new DropPool(THREE, scene);
+      dropPool.setDynamicLights(tier.lights > 0);
       let lastBombBeepTime = 0;
       let lastHeartbeatTime = 0;
       let lastBombState: string | undefined;
@@ -2516,6 +2499,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         setSurfaceQuality(THREE, world3dGroup, tier.lambert, tier.breakup);
         upgradePhotos();
         lampPool.forEach((lamp, i) => (lamp.visible = i < tier.lights));
+        effects.setDynamicLights(tier.lights > 0);
+        dropPool.setDynamicLights(tier.lights > 0);
         renderer.shadowMap.needsUpdate = true;
       };
       const resize = () => {
@@ -2844,9 +2829,12 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   const killed = shot.hits.some((h) => h.killed);
                   const headHit = shot.hits.find((h) => h.head);
                   const wallbangHit = shot.hits.some((h) => h.wallbang);
+                  // Range dummies wear no helmet, so a training headshot is never a dink.
+                  const isDink = false;
                   headHitRef.current = Boolean(headHit);
+                  dinkHitRef.current = isDink;
                   if (headHit) {
-                    audioRef.current?.own('helmet_dink', 0.95);
+                    audioRef.current?.own(isDink ? 'helmet_dink' : 'flesh_headshot', 0.95);
                     if (effects && shot.ends[0]) {
                       effects.helmetDink(shot.ends[0]);
                     }
@@ -2854,9 +2842,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                     audioRef.current?.own('impact_wallbang', 0.9);
                   }
                   if (killed) {
-                    const isHead = Boolean(headHit);
-                    const isKnife = shots.isKnife || shots.slot === 0;
-                    triggerKillBadge(isHead, Boolean(isKnife), false);
+                    audioRef.current?.own('kill', 0.7);
                   }
                   setFlash((f) => ({
                     ...f,
@@ -3057,6 +3043,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             for (const fx of session.pendingShots) {
               const isKnife = fx.weapon === 0;
               const own = fx.id === session.state.playerId;
+              const suppressedShot = Boolean(fx.suppressed);
               if (!isKnife) {
                 effects.shot(
                   fx.origin,
@@ -3064,6 +3051,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   TEAM_COLORS[teamOf.get(fx.id) ?? 0] ?? 0xffffff,
                   own,
                 );
+                if (!own && !suppressedShot) {
+                  effects.muzzleLight(fx.origin);
+                }
                 // One mark per pellet that stopped on a surface. Both your own
                 // and other players' shots leave durable 3D decals on the wall.
                 for (let i = 0; i < fx.ends.length; i++) {
@@ -3076,6 +3066,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                     const dy = fx.ends[i][1] - player.y;
                     const bearing = Math.atan2(dx, dy);
                     audioRef.current?.surfaceImpact(mat, bearing, player.yaw);
+                  } else if (fx.hit) {
+                    effects.bodyImpact(fx.ends[i]);
                   }
                   // CS2 bullet smoke channel: punch a sightline through any
                   // smoke the round penetrated.
@@ -3107,7 +3099,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               }
               // Flash and kick the shooter's own avatar. Our body is not drawn
               // (we are inside it), so this only ever lands on someone else.
-              avatars.fired(fx.id);
+              avatars.fired(fx.id, suppressedShot);
             }
             session.pendingShots = [];
           }
@@ -3115,6 +3107,12 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             const audio = audioRef.current;
             for (const blast of session.pendingBlasts) {
               effects.blast(blast.at, blast.radius, blast.nade);
+              const blastDist = Math.hypot(
+                blast.at[0] - player.x,
+                blast.at[1] - player.y,
+                blast.at[2] - player.z,
+              );
+              cameraShakeRef.current?.addBlast(blastDist, blast.radius);
               // Played from here rather than through the noise envelope, because
               // a detonation is not a noise you might not hear: it is a thing
               // that visibly happened in front of you, and the envelope's job is
@@ -3232,8 +3230,55 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
 
         if (acceptsGameInput(phaseRef.current)) {
           backdrop.setOpacity(0);
+          // Resolve first-person teammate spectating when dead in an online match
+          let spectateTarget: PlayerRow | null = null;
+          if (online && !alive && !replaying && session) {
+            const myId = session.state.playerId;
+            const myTeamNow = session.state.peers.find((p) => p.id === myId)?.team ?? 0;
+            const hasTeams = session.state.mode?.teams !== false;
+            const livingAllies = remote.filter(
+              (r) => r.alive !== false && (hasTeams ? r.team === myTeamNow : true),
+            );
+            if (livingAllies.length > 0) {
+              const idx =
+                ((spectateIdxRef.current % livingAllies.length) + livingAllies.length) %
+                livingAllies.length;
+              spectateTarget = livingAllies[idx] ?? null;
+              if (spectateTarget) {
+                const wepSpec = shots?.weapons[spectateTarget.weapon ?? 1];
+                const peerEntry = session.state.peers.find((p) => p.id === spectateTarget!.id);
+                const mergedRow: PlayerRow = peerEntry
+                  ? {
+                      ...spectateTarget,
+                      name: peerEntry.name || spectateTarget.name,
+                      kills: peerEntry.kills,
+                      deaths: peerEntry.deaths,
+                    }
+                  : spectateTarget;
+                const key = `${mergedRow.id}:${mergedRow.hp}:${mergedRow.kills}:${mergedRow.deaths}:${wepSpec?.id ?? ''}`;
+                if (key !== spectatedPeerKeyRef.current) {
+                  spectatedPeerKeyRef.current = key;
+                  setSpectatedPeer({
+                    row: mergedRow,
+                    weapon: wepSpec,
+                  });
+                }
+              }
+            } else if (spectatedPeerKeyRef.current !== '') {
+              spectatedPeerKeyRef.current = '';
+              setSpectatedPeer(null);
+            }
+            avatars.setHiddenId(spectateTarget?.id ?? null);
+          } else {
+            avatars.setHiddenId(null);
+            if (spectatedPeerKeyRef.current !== '') {
+              spectatedPeerKeyRef.current = '';
+              setSpectatedPeer(null);
+            }
+          }
+
           // Smooth ADS camera zoom transition
-          const targetFov = fov / viewMagnification();
+          const targetFov = fov / (spectateTarget ? 1 : viewMagnification());
           if (Math.abs(camera.fov - targetFov) > 0.01) {
             camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 14);
             camera.updateProjectionMatrix();
@@ -3250,7 +3295,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           const camLandDip =
             landPhase < 1 ? -0.06 * Math.sin(landPhase * Math.PI) * (1.0 - landPhase) : 0;
 
-          camera.position.set(player.x + c.x, eyeHeight(player) + c.z + camLandDip, player.y + c.y);
+          if (spectateTarget) {
+            const specEye = spectateTarget.z + ((spectateTarget.crouch ?? 0) > 0.5 ? 3.375 : 4.5);
+            camera.position.set(spectateTarget.x, specEye, spectateTarget.y);
+          } else {
+            camera.position.set(
+              player.x + c.x,
+              eyeHeight(player) + c.z + camLandDip,
+              player.y + c.y,
+            );
+          }
           const camSmoke = nadePool.smokeDensityAt(
             camera.position.x,
             camera.position.y,
@@ -3261,12 +3315,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             setSmokeBlindness(camSmoke);
           }
           // YXZ so yaw is applied before pitch; the default XYZ order rolls the
-          // camera as you look around. Include camera view-punch spring angle (GoldSrc v_punchangle)
-          const punch = shots ? shots.updatePunch(dt) : { pitch: 0, yaw: 0 };
+          // camera as you look around. Include view-punch spring + pure render-copy
+          // CameraShake (never mutating `player.yaw` / `player.pitch`).
+          const punch = shots && !spectateTarget ? shots.updatePunch(dt) : { pitch: 0, yaw: 0 };
+          const shake = cameraShakeRef.current?.sample(dt) ?? { pitch: 0, yaw: 0, roll: 0 };
+          const viewPitch = spectateTarget ? (spectateTarget.pitch ?? 0) : player.pitch;
+          const viewYaw = spectateTarget ? spectateTarget.yaw : player.yaw;
           camera.rotation.set(
-            player.pitch + punch.pitch,
-            -(player.yaw + punch.yaw) - Math.PI / 2,
-            0,
+            viewPitch + punch.pitch + shake.pitch,
+            -(viewYaw + punch.yaw + shake.yaw) - Math.PI / 2,
+            shake.roll,
             'YXZ',
           );
           if (replaying && demoPlayerRef.current.freecam.active) {
@@ -3292,7 +3350,19 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 audioRef.current?.own('knife_slash', 0.85);
               }
             } else {
-              viewmodel.fire();
+              const gunSpec = shots?.weapon;
+              const isSuppressed = Boolean(gunSpec?.suppressed);
+              viewmodel.fire(isSuppressed);
+              cameraShakeRef.current?.addShot(gunSpec?.damage ?? 30, isSuppressed);
+              const eyePos: [number, number, number] = [
+                player.x + c.x,
+                player.y + c.y,
+                eyeHeight(player) + c.z,
+              ];
+              effects.ejectShell(eyePos, player.yaw, player.pitch);
+              if (!isSuppressed) {
+                effects.muzzleLight(eyePos);
+              }
             }
           }
           // **What is in your hand this frame.** The trigger is blocked and the
@@ -3356,10 +3426,20 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           }
           if (shots) (window as any).__SHOTS = shots;
           // Drawn as the base model it borrows; skinned as itself.
-          const handWeapon = replayView ? replayView.weapon : shots?.weapon;
+          const specWeapon = spectateTarget
+            ? shots?.weapons[spectateTarget.weapon ?? 1]
+            : undefined;
+          const handWeapon = replayView
+            ? replayView.weapon
+            : spectateTarget
+              ? specWeapon
+              : shots?.weapon;
           const realWeapon = handWeapon?.id ?? '';
           const baseWeapon = handWeapon ? visualId(handWeapon) : '';
-          const heldWeapon = holdingNade ? `nade_${nades?.selectedSpec?.id ?? 'he'}` : baseWeapon;
+          const heldWeapon =
+            !spectateTarget && holdingNade
+              ? `nade_${nades?.selectedSpec?.id ?? 'he'}`
+              : baseWeapon;
           if (heldWeapon && heldWeapon !== lastHeldWeaponRef.current) {
             if (lastHeldWeaponRef.current !== '') {
               // Weapon switch deploy audio cues matching CS 1.6
@@ -3376,15 +3456,15 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           // Online, the server's bundle for the side we are on now: it is what
           // everyone else sees us holding, so a CT-only skin is not shown on T.
           // Offline (or an older server), the inventory's equips as before.
-          const ownLook =
-            online && session ? session.state.cosmetics[session.state.playerId] : undefined;
+          const activeLookId = spectateTarget?.id ?? session?.state.playerId ?? '';
+          const ownLook = online && session ? session.state.cosmetics[activeLookId] : undefined;
           const ownTeam =
             online && session
-              ? session.state.peers.find((peer) => peer.id === session.state.playerId)?.team
+              ? session.state.peers.find((peer) => peer.id === activeLookId)?.team
               : undefined;
           viewmodel.setWeapon(
             heldWeapon,
-            holdingNade
+            !spectateTarget && holdingNade
               ? (skinsRef.current[heldWeapon] ?? null)
               : ownLook
                 ? skinFor(ownLook, ownTeam, realWeapon)
@@ -3439,20 +3519,22 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           }
 
           viewmodel.update(dt, {
-            speed: moving ? MOVE_SPEED : 0,
-            onGround: player.onGround,
-            reloading: !holdingNade && isReloading,
-            reloadingEmpty: !holdingNade && isReloadingEmpty,
-            reloadProgress: holdingNade ? null : reloadProgress,
-            yaw: player.yaw,
-            pitch: player.pitch,
-            strafe,
+            speed: spectateTarget ? 0 : moving ? MOVE_SPEED : 0,
+            onGround: spectateTarget ? spectateTarget.ground !== false : player.onGround,
+            reloading: !spectateTarget && !holdingNade && isReloading,
+            reloadingEmpty: !spectateTarget && !holdingNade && isReloadingEmpty,
+            reloadProgress: spectateTarget || holdingNade ? null : reloadProgress,
+            yaw: spectateTarget ? spectateTarget.yaw : player.yaw,
+            pitch: spectateTarget ? (spectateTarget.pitch ?? 0) : player.pitch,
+            strafe: spectateTarget ? 0 : strafe,
             // The drone is nobody's eyes, so nobody's gun is in front of it.
-            visible: replaying ? (replayView?.alive ?? false) : alive,
-            sinceLanded: Math.max(0, player.t - player.landedAt),
-            ads: holdingNade ? 0 : scopedRef.current > 0 ? 1 : 0,
-            pinPulled: holdingNade && (nades?.pinPulled ?? false),
-            throwLob: holdingNade && (nades?.pullLob ?? false),
+            visible: replaying
+              ? (replayView?.alive ?? false)
+              : spectateTarget !== null || alive,
+            sinceLanded: spectateTarget ? 1 : Math.max(0, player.t - player.landedAt),
+            ads: spectateTarget || holdingNade ? 0 : scopedRef.current > 0 ? 1 : 0,
+            pinPulled: !spectateTarget && holdingNade && (nades?.pinPulled ?? false),
+            throwLob: !spectateTarget && holdingNade && (nades?.pullLob ?? false),
           });
         } else {
           // Before you deploy the camera flies the map rather than standing in
@@ -4092,6 +4174,19 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         grabInputRef.current();
         return;
       }
+      const liveState = sessionRef.current?.state;
+      if (
+        liveState?.status === 'joined' &&
+        liveState.you &&
+        !liveState.you.alive &&
+        !isReplayingRef.current
+      ) {
+        if (e.button === 0 || e.button === 2) {
+          e.preventDefault();
+          spectateIdxRef.current += e.button === 2 ? -1 : 1;
+        }
+        return;
+      }
       // **With a grenade in hand the mouse means throw and toss.** Left is the
       // full overhand throw, right is the short underhand lob — the two the
       // server has always known about, now on the two buttons a hand is already
@@ -4282,7 +4377,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           const state = sessionRef.current?.state;
           const team = state?.peers.find((p) => p.id === state.playerId)?.team;
           const next = pressBuyKey(
-            buyGroups(state?.mode?.catalog ?? [], team),
+            buyGroups(state?.mode?.catalog ?? [], team, state?.you?.mode?.attacking === true),
             buyGroupRef.current,
             key === 9 ? 0 : key + 1,
           );
@@ -4291,6 +4386,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           keysRef.current.add(action);
           return;
         }
+      }
+      if (
+        action === 'jump' &&
+        sessionRef.current?.state.status === 'joined' &&
+        sessionRef.current.state.you &&
+        !sessionRef.current.state.you.alive &&
+        !isReplayingRef.current
+      ) {
+        spectateIdxRef.current += 1;
+        return;
       }
       // Two modes, one ref. In hold mode the key up clears it; in toggle mode
       // nothing does but the next press, which is exactly why crouch cannot live
@@ -5039,7 +5144,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
   // way, so everything downstream — the ammo counter, the reload line, the
   // weapon name — is written once rather than once per mode.
   const you = online ? net.you : localYou;
-  const weapon = you ? weapons[you.weapon] : undefined;
   const now = Date.now();
   // Our own team, read off the roster rather than tracked separately — the row
   // is already in `peers`, and a second copy is a copy that can be stale.
@@ -5202,18 +5306,18 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           }}
         />
 
-        {/* Crossfire Tactical Match Header */}
+        {/* Unified Kombai / CS2 Tactical Match Header */}
         {phase === 'playing' && !cleanView && (
-          <CrossfireHeaderHUD
-            scoreGR={online ? net.scores[1] : 0}
-            scoreBL={online ? net.scores[0] : 0}
-            roundTimerSeconds={
-              online && net.modeState?.remain ? Math.round(net.modeState.remain) : 120
-            }
-            bombPlantedSite={
-              net.modeState?.bombPlanted ? (net.modeState.site === 1 ? 'B' : 'A') : null
-            }
+          <TacticalTopBar
+            online={online}
+            mode={net.mode}
+            state={net.modeState}
+            mine={net.you?.mode}
+            scores={net.scores}
+            peers={net.peers}
+            selfId={net.playerId}
             myTeam={myTeam}
+            objective={net.objective}
           />
         )}
 
@@ -5305,19 +5409,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           />
         )}
 
-        {online && (
-          <ModeHud
-            mode={net.mode}
-            state={net.modeState}
-            // Out of `you`, which is the only per-recipient part of a snapshot:
-            // a progress bar is about one player's own hands, and in the shared
-            // blob it would be public.
-            mine={net.you?.mode}
-            scores={net.scores}
-            team={net.peers.find((p) => p.id === net.playerId)?.team ?? 0}
-            objective={net.objective}
-          />
-        )}
         {online &&
           (net.you?.mode?.progressKind === 'defuse' ? (
             <DefuseProgressRing
@@ -5341,7 +5432,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             }}
           />
         )}
-        {online && <MoneyCounter mine={net.you?.mode} />}
         <DuelQueueBanner queue={net.duelQueue} onCancel={() => sessionRef.current?.cancelDuel()} />
         <RatingResult
           update={net.ratingUpdate}
@@ -5364,71 +5454,28 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         )}
 
         {online && showScores && (
-          <div
-            style={{
-              position: 'absolute',
-              left: '50%',
-              top: '12%',
-              transform: 'translateX(-50%)',
-              minWidth: 340,
-              pointerEvents: 'none',
-              fontFamily: 'monospace',
-              fontSize: '0.75rem',
-              color: 'rgba(255,255,255,0.9)',
-              background: 'rgba(13,17,23,0.85)',
-              border: '1px solid var(--border, #2a2a2a)',
-              borderRadius: 6,
-              padding: '0.5rem 0.7rem',
-            }}
-          >
-            <div style={{ marginBottom: '0.35rem', opacity: 0.7 }}>
-              CLA {net.scores[0]} — {net.scores[1]} RVSF
-            </div>
-            {[...net.peers]
-              .sort((a, b) => b.kills - a.kills || a.deaths - b.deaths)
-              .map((p) => (
-                <div
-                  key={p.id}
-                  style={{
-                    display: 'flex',
-                    gap: '0.5rem',
-                    opacity: p.alive ? 1 : 0.45,
-                  }}
-                >
-                  <span style={{ color: p.team === 1 ? '#7fb2e5' : '#e0b96a' }}>●</span>
-                  <span style={{ flex: 1 }}>
-                    {p.name}
-                    {p.id === net.playerId ? ' (you)' : ''}
-                  </span>
-                  <span style={{ width: 28, textAlign: 'right' }}>{p.kills}</span>
-                  <span style={{ width: 28, textAlign: 'right', opacity: 0.6 }}>{p.deaths}</span>
-                  <span style={{ width: 52, textAlign: 'right', opacity: 0.6 }}>
-                    {p.bot ? 'bot' : `${Math.round(p.rtt)} ms`}
-                  </span>
-                </div>
-              ))}
-          </div>
+          <Scoreboard
+            mapName={mapName}
+            mode={net.mode}
+            state={net.modeState}
+            mine={net.you?.mode}
+            scores={net.scores}
+            peers={net.peers}
+            selfId={net.playerId}
+            hostId={net.hostId}
+          />
         )}
 
-        {online && you && !you.alive && (
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-              justifyContent: 'center',
-              pointerEvents: 'none',
-              background: 'rgba(60,10,10,0.35)',
-              color: '#fff',
-            }}
-          >
-            <strong style={{ fontSize: '1.4rem', letterSpacing: '0.08em' }}>DOWN</strong>
-            <span style={{ opacity: 0.8, fontSize: '0.85rem' }}>
-              respawning in {Math.max(0, Math.ceil(you.respawnIn))}s
-            </span>
-          </div>
+        {online && you && !you.alive && !cleanView && (
+          <SpectatorHud
+            target={spectatedPeer?.row ?? null}
+            targetWeapon={spectatedPeer?.weapon}
+            respawnIn={you.respawnIn}
+            mode={net.mode}
+            state={net.modeState}
+            mine={net.you?.mode}
+            buyKeyLabel={keyLabel(controls.buy[0] ?? 'B')}
+          />
         )}
 
         {/* The server's AFK warning: present only once it has warned us, and gone
@@ -5773,102 +5820,38 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             ) : (
               <Crosshair cone={crosshairCone} hit={showHit} killed={showKilled} />
             )}
-            <CrossfireKillBadges
-              badge={killBadge}
+            <HitConfirmReticle
               hit={showHit}
-              headHit={now - flash.hit < FLASH_MS && Boolean(headHitRef.current)}
+              dink={showHit && Boolean(dinkHitRef.current)}
+              killed={showKilled}
             />
-            <div
-              style={{
-                position: 'absolute',
-                left: 8,
-                bottom: 8,
-                pointerEvents: 'none',
-                fontFamily: 'monospace',
-                fontSize: '0.7rem',
-                color: 'rgba(255,255,255,0.7)',
-              }}
-            >
-              {online && you && (
-                <div
-                  style={{
-                    fontSize: '1.5rem',
-                    lineHeight: 1.1,
-                    color: you.hp > 30 ? '#fff' : '#f85149',
-                  }}
-                >
-                  {you.hp}
-                  <span style={{ fontSize: '0.7rem', opacity: 0.6 }}> hp</span>
-                  {/* Armour beside health rather than as its own bar: it is a
-                      second pool of the same resource, and reading "how much can
-                      I take" off two widgets in two places is the thing a HUD is
-                      supposed to save you. Hidden at zero — a permanent 0 next
-                      to the health is noise for the whole first minute of every
-                      round. */}
-                  {!!you.armour && (
-                    <span style={{ color: '#6f97c4' }}>
-                      {' '}
-                      {you.armour}
-                      <span style={{ fontSize: '0.7rem', opacity: 0.6 }}> ar</span>
-                    </span>
-                  )}
-                  {you.protected && (
-                    <span style={{ fontSize: '0.6rem', opacity: 0.7 }}> · spawn shield</span>
-                  )}
-                </div>
-              )}
-              {/* Speed, not just position. It is the number the movement is *about*
-                  — the chained jump is only learnable if you can see that it worked,
-                  and 27.5 against a 22 cap is the whole feedback loop. */}
-              <div style={{ fontSize: '0.78rem' }}>
-                <span
-                  style={{
-                    color: hud.speed > MOVE_SPEED + 0.5 ? '#7ee787' : 'rgba(255,255,255,0.7)',
-                  }}
-                >
-                  {hud.speed.toFixed(1)}
-                </span>
-                <span style={{ opacity: 0.5 }}> / {MOVE_SPEED} c/s</span>
-                {hud.crouch > 0.5 && <span style={{ color: '#8ab4f8' }}> · crouched</span>}
-                {hud.onGround ? '' : ' · airborne'}
-                {hud.isSliding && (
-                  <span style={{ color: 'rgba(242, 204, 96, 1)', fontWeight: 600 }}>
-                    {' '}
-                    · SLIDING
-                  </span>
-                )}
-                {hud.isSprinting && !hud.isSliding && (
-                  <span style={{ color: 'rgba(88, 166, 255, 1)', fontWeight: 600 }}> · SPRINT</span>
-                )}
-              </div>
-              {/* Stamina bar for sprint & power-slides */}
-              <div
-                style={{
-                  width: '120px',
-                  height: '4px',
-                  backgroundColor: 'rgba(255,255,255,0.15)',
-                  borderRadius: '2px',
-                  marginTop: '4px',
-                  overflow: 'hidden',
-                }}
-              >
-                <div
-                  style={{
-                    width: `${Math.min(100, Math.max(0, hud.stamina ?? 100))}%`,
-                    height: '100%',
-                    backgroundColor: hud.isSliding
-                      ? 'rgba(242, 204, 96, 1)'
-                      : hud.isSprinting
-                        ? 'rgba(88, 166, 255, 1)'
-                        : 'rgba(126, 231, 135, 1)',
-                    transition: 'width 0.05s linear',
-                  }}
+            {(!online || (you?.alive ?? true)) && (
+              <>
+                <VitalityHud
+                  you={you ?? null}
+                  speed={hud.speed}
+                  crouch={hud.crouch}
+                  onGround={hud.onGround}
+                  frozen={Boolean(you?.frozen ?? you?.move?.frozen)}
+                  buyKeyLabel={keyLabel(controls.buy[0] ?? 'B')}
                 />
-              </div>
-              x {hud.x.toFixed(1)} y {hud.y.toFixed(1)} z {hud.z.toFixed(1)}
-              {!online && noclipRef.current ? ' · noclip' : ''}
-              {online ? ` · ${Math.round(net.rtt)} ms · err ${hud.error.toFixed(2)}` : ''}
-            </div>
+                <WeaponDockHud
+                  you={you ?? null}
+                  weapon={you ? weapons[you.weapon] : undefined}
+                  weapons={weapons}
+                  skin={
+                    you && weapons[you.weapon]
+                      ? (skinsRef.current[weapons[you.weapon].id] ?? null)
+                      : null
+                  }
+                  tacticals={tacticals}
+                  nadeCounts={nadesRef.current?.carried ?? EMPTY_COUNTS}
+                  nadeEquipped={Boolean(nadesRef.current?.equipped)}
+                  selectedNade={nadesRef.current?.selected ?? 0}
+                  roundKillCount={net.roundKills.length}
+                />
+              </>
+            )}
 
             {/* Pickup lines, above the bottom-left readout they are about. */}
             {picked.length > 0 && (
@@ -5961,12 +5944,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             {/* Esports Callout Radial Wheel */}
             <CalloutWheel active={showCalloutWheel} selected={calloutSelected} />
 
-            <NadeTray
-              specs={tacticals}
-              counts={nadesRef.current?.carried ?? EMPTY_COUNTS}
-              selected={nadesRef.current?.selected ?? 0}
-            />
-
             {/* Drawn last, over everything including the crosshair — a flash you
                 could aim through would not be a flash. */}
             <FlashAssistToast assist={flashAssist} />
@@ -5986,31 +5963,6 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 }}
               >
                 −{you.fell} fall
-              </div>
-            )}
-
-            {you && weapon && (
-              <div
-                style={{
-                  position: 'absolute',
-                  right: 12,
-                  bottom: 8,
-                  pointerEvents: 'none',
-                  fontFamily: 'monospace',
-                  textAlign: 'right',
-                  color: 'rgba(255,255,255,0.85)',
-                }}
-              >
-                <div style={{ fontSize: '0.7rem', opacity: 0.6 }}>{weapon.name}</div>
-                <div style={{ fontSize: '1.5rem', lineHeight: 1.1 }}>
-                  {weapon.mag > 0 ? you.ammo : '∞'}
-                  <span style={{ fontSize: '0.8rem', opacity: 0.55 }}>
-                    {weapon.mag > 0 ? ` / ${you.reserve < 0 ? '∞' : you.reserve}` : ''}
-                  </span>
-                </div>
-                {you.reloading && (
-                  <div style={{ fontSize: '0.7rem', color: '#f0d48a' }}>reloading…</div>
-                )}
               </div>
             )}
           </>

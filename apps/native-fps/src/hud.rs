@@ -228,13 +228,33 @@ const MARGIN: f32 = 5.0;
 /// thing the snapshot does not carry — which row is *you* — and because sorting
 /// borrowed rows out of the live roster would tie the HUD to the roster's
 /// lifetime for the sake of avoiding four `String` clones a keypress.
+#[derive(Debug, Clone, Default)]
 pub struct ScoreRow {
     pub name: String,
     pub kills: i32,
+    pub assists: i32,
     pub deaths: i32,
     pub team: i32,
     pub bot: bool,
     pub you: bool,
+    pub alive: bool,
+    pub rtt: i32,
+    /// Teammate-only purse (`None` for enemies and modes without economy).
+    pub money: Option<i32>,
+    /// Teammate-only gear badge summary (`"C4"`, `"KIT"`, `"H+V"`, `"V"`).
+    pub gear: String,
+}
+
+/// First-person teammate spectator state when eliminated in an online match.
+#[derive(Debug, Clone, Default)]
+pub struct SpectateInfo {
+    pub name: String,
+    pub weapon: String,
+    pub hp: i32,
+    pub kills: i32,
+    pub deaths: i32,
+    pub index: usize,
+    pub total: usize,
 }
 
 /// One line of the kill feed, already phrased.
@@ -530,6 +550,8 @@ pub struct Hud {
     /// Seconds since the last landed hit, and whether it killed.
     hit_age: f32,
     hit_killed: bool,
+    hit_dink: bool,
+    spectating: Option<SpectateInfo>,
     objective_notice: String,
     objective_age: f32,
     /// Whether the last objective event was our side's doing, which is the only
@@ -602,6 +624,8 @@ impl Default for Hud {
             feed: VecDeque::new(),
             hit_age: f32::MAX,
             hit_killed: false,
+            hit_dink: false,
+            spectating: None,
             objective_notice: String::new(),
             objective_age: f32::MAX,
             objective_mine: false,
@@ -762,6 +786,10 @@ impl Hud {
         self.feed.truncate(MAX_FEED);
     }
 
+    pub fn set_spectating(&mut self, target: Option<SpectateInfo>) {
+        self.spectating = target;
+    }
+
     /// Hits we landed, as the server counted them.
     pub fn on_hits(&mut self, hits: &[HitMarker]) {
         if hits.is_empty() {
@@ -771,6 +799,7 @@ impl Hud {
         // A burst that kills is a kill marker even if the other pellets only
         // wounded: the louder of the two is the one worth showing.
         self.hit_killed = hits.iter().any(|h| h.killed);
+        self.hit_dink = hits.iter().any(|h| h.head && (h.dink || h.armour));
         if self.hit_killed {
             // The generic form, so a downed training dummy still confirms. In a
             // match `on_fx` runs immediately after this and replaces it with the
@@ -1097,7 +1126,7 @@ impl Hud {
             // is a thing you hold *over* the game, and one the ammo counter
             // shows through reads as a bug.
             if let Some(rows) = view.scoreboard {
-                paint_scoreboard(&mut p, rows, view.scores, self.board_age, u);
+                paint_scoreboard(&mut p, rows, view, self.board_age, u);
             }
             // **After the scoreboard**, which is otherwise the topmost panel.
             // Both are held, so in play they rarely overlap — but the buy menu
@@ -1413,6 +1442,16 @@ impl Hud {
             shield,
             ar_color,
         );
+        if worn && you.helmet {
+            // Helmet crown bar across top of shield icon
+            p.rect(
+                ar_left + shield * 0.18,
+                ar_figure_y + (7.0 * mid - shield * 1.1) * 0.5 - u * 0.5,
+                shield * 0.64,
+                (u * 0.7).max(1.5),
+                [0.48, 0.76, 1.0, 0.95],
+            );
+        }
         p.num(
             ar_left + shield + u * 2.0,
             ar_figure_y,
@@ -1420,14 +1459,18 @@ impl Hud {
             if worn { WHITE } else { FAINT },
             &armour.to_string(),
         );
-        // The cell's label, in the height the smaller figure leaves free. It
-        // doubles as the spawn shield's notice: that is the same question —
-        // "what is between me and the next bullet" — answered for three seconds
-        // by something other than a vest.
+        // The cell's label, in the height the smaller figure leaves free.
+        let frozen = you.movement.as_ref().is_some_and(|m| m.frozen);
         if you.protected {
             p.text(ar_left, number_y, tiny, AMBER, "SHIELDED");
+        } else if frozen {
+            p.text(ar_left, number_y, tiny, [0.48, 0.76, 1.0, 0.95], "FREEZE");
+        } else if worn && you.helmet {
+            p.text(ar_left, number_y, tiny, ARMOUR, "HELM+VEST");
+        } else if worn {
+            p.text(ar_left, number_y, tiny, DIM, "KEVLAR");
         } else {
-            p.text(ar_left, number_y, tiny, DIM, "ARMOR");
+            p.text(ar_left, number_y, tiny, DIM, "NO VEST");
         }
         // The trough is drawn whether or not there is armour: an empty trough
         // says "you could be wearing some and are not", which is a different
@@ -1603,9 +1646,45 @@ impl Hud {
         let Some(you) = view.you else { return };
         let scale = u * 0.9;
         if !you.alive {
+            if let Some(spec) = &self.spectating {
+                let title_s = u * 1.05;
+                let sub_s = u * 0.72;
+                let head = format!(
+                    "SPECTATING {}  [{}/{}]",
+                    spec.name.to_uppercase(),
+                    spec.index + 1,
+                    spec.total.max(1)
+                );
+                let sub = if spec.weapon.is_empty() {
+                    format!("{} HP  ·  {}K / {}D  ·  LMB / RMB CYCLE", spec.hp, spec.kills, spec.deaths)
+                } else {
+                    format!(
+                        "{} HP  ·  {}  ·  {}K / {}D  ·  LMB / RMB CYCLE",
+                        spec.hp,
+                        spec.weapon.to_uppercase(),
+                        spec.kills,
+                        spec.deaths
+                    )
+                };
+                let w = p.text_width(&head, title_s).max(p.text_width(&sub, sub_s)) + u * 12.0;
+                let h = 7.0 * title_s + 7.0 * sub_s + u * 5.2;
+                let bx = (p.width - w) * 0.5;
+                let by = p.height - h - u * 7.0;
+                p.panel(bx, by, w, h, u * 1.6, Some(theme::ACCENT));
+                p.center_text(by + u * 1.8, title_s, WHITE, &head);
+                p.center_text(by + u * 2.8 + 7.0 * title_s, sub_s, DIM, &sub);
+                return;
+            }
+            let round_based = view
+                .mode
+                .is_some_and(|m| m.id == "defuse" || m.id == "retake" || m.id == "duel");
             let big = u * 1.6;
             let y = p.height * 0.42;
-            let line = format!("RESPAWN IN {:.1}", you.respawn_in.max(0.0));
+            let line = if round_based {
+                "WAITING FOR NEXT ROUND".to_string()
+            } else {
+                format!("RESPAWN IN {:.1}", you.respawn_in.max(0.0))
+            };
             let w = p.text_width(&line, scale).max(p.text_width("DEAD", big)) + u * 12.0;
             p.banner(
                 (p.width - w) * 0.5,
@@ -3064,7 +3143,7 @@ fn paint_mode(p: &mut Painter, view: &HudView, u: f32) {
 
         // Left team (Our Side)
         let our_col = team_color(view.team);
-        let our_tag = if view.team == 0 { "CLA" } else { "RVSF" };
+        let our_tag = if view.team == 0 { "ARC" } else { "HALON" };
         let cx = hx + u * 3.5;
         p.rect(cx, chip_y, chip_w, chip_h, [our_col[0] * 0.35, our_col[1] * 0.35, our_col[2] * 0.35, 0.90]);
         p.rect(cx, chip_y, (u * 0.6).max(2.0), chip_h, our_col);
@@ -3075,7 +3154,7 @@ fn paint_mode(p: &mut Painter, view: &HudView, u: f32) {
         // Right team (Their Side)
         let enemy_team = if view.team == 0 { 1 } else { 0 };
         let their_col = team_color(enemy_team);
-        let their_tag = if enemy_team == 0 { "CLA" } else { "RVSF" };
+        let their_tag = if enemy_team == 0 { "ARC" } else { "HALON" };
         let cx = hx + hw - u * 3.5 - chip_w;
         p.rect(cx, chip_y, chip_w, chip_h, [their_col[0] * 0.35, their_col[1] * 0.35, their_col[2] * 0.35, 0.90]);
         p.rect(cx + chip_w - (u * 0.6).max(2.0), chip_y, (u * 0.6).max(2.0), chip_h, their_col);
@@ -3210,8 +3289,17 @@ fn paint_action_progress(p: &mut Painter, view: &HudView, u: f32) {
         p.line(nx0, ny0, nx1, ny1, (u * 0.3).max(1.2), [0.02, 0.03, 0.04, 0.95]);
     }
 
-    // Time remaining inside the ring
-    let total_time = if mine.progress_kind == "defuse" { 5.0 } else { 3.0 };
+    // Time remaining inside the ring (5s with Defusal Kit vs 10s barehand)
+    let cfg = view.mode.map(|m| &m.config);
+    let total_time = if mine.progress_kind == "defuse" {
+        if mine.has_kit {
+            cfg.map(|c| c.defuse_time_kit).filter(|&t| t > 0.0).unwrap_or(5.0)
+        } else {
+            cfg.map(|c| c.defuse_time_standard).filter(|&t| t > 0.0).unwrap_or(10.0)
+        }
+    } else {
+        cfg.map(|c| c.plant_time).filter(|&t| t > 0.0).unwrap_or(3.0)
+    };
     let time_left = (total_time * (1.0 - frac)).max(0.0);
     let time_str = format!("{time_left:.1}S");
     p.center_num(cy - u * 2.0, u * 0.95, [0.95, 0.97, 1.0, 0.98], &time_str);
@@ -3245,7 +3333,7 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
     }
     // CS's menu (`buy_menu.rs`): groups at the top level, a group's rows once
     // one is open, each row keeping its catalogue index for the wire.
-    let groups = crate::buy_menu::buy_groups(&info.catalog, view.team);
+    let groups = crate::buy_menu::buy_groups_for_role(&info.catalog, view.team, mine.attacking);
     let open = view.buy_group.and_then(|g| groups.get(g));
     let lines = open.map(|g| g.rows.len()).unwrap_or(groups.len());
 
@@ -3324,7 +3412,12 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         let row = y + header + line * position as f32;
         let owned = mine.bought.contains(&(index as i32));
         let refundable = mine.sellable.contains(&(index as i32));
-        let afford = mine.money >= item.price;
+        let is_upgrade = item.id == "armour" && mine.helmet_upgrade && !owned;
+        let upgrade_price = mine
+            .helmet_upgrade_price
+            .unwrap_or_else(|| if info.config.helmet_upgrade_price > 0 { info.config.helmet_upgrade_price } else { 350 });
+        let effective_price = if is_upgrade { upgrade_price } else { item.price };
+        let afford = mine.money >= effective_price;
         // Four states, and they are four because they mean four things: paid
         // for and refundable, yours already, buyable, out of reach.
         let colour = if refundable {
@@ -3339,13 +3432,20 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         // 1-based within the group, matching the key you press. The key column
         // is a fixed gutter wide: at `u * 4` the number and the name touched.
         p.num(x + pad, row, scale, theme::faded(AMBER, colour[3]), &format!("{}", position + 1));
-        p.text(x + pad + u * 7.0, row, scale, colour, &item.name);
+        let display_name = if is_upgrade {
+            format!("{} (UPGRADE)", item.name)
+        } else {
+            item.name.clone()
+        };
+        p.text(x + pad + u * 7.0, row, scale, colour, &display_name);
         let price = if refundable {
             format!("SELL +${}", item.price)
         } else if owned {
             "OWNED".to_string()
+        } else if is_upgrade {
+            format!("+${effective_price}")
         } else {
-            format!("${}", item.price)
+            format!("${effective_price}")
         };
         p.num_right(x + width - pad, row, scale, colour, &price);
     }
@@ -3465,25 +3565,21 @@ fn objective_notice(fx: &Fx, self_id: &str) -> Option<(String, bool)> {
     })
 }
 
-fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32, u: f32) {
+fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], view: &HudView, age: f32, u: f32) {
+    let scores = view.scores;
+    let has_economy = view.mode.is_some_and(|m| m.id == "defuse");
     let scale = u * 0.85;
     // Tall enough that a name set in the body face — taller than the cap box
     // the figures sit in — does not touch the row above it.
     let line = 7.0 * scale + u * 3.6;
-    let width = (p.width * 0.52).max(u * 90.0);
+    let width = (p.width * 0.58).max(u * 96.0).min(p.width - u * 4.0);
     let header = line * 2.0;
     let height = header + line * (rows.len().max(1) as f32) + u * 3.0;
     let x = (p.width - width) * 0.5;
-    let y = (p.height - height) * 0.35;
+    let y = ((p.height - height) * 0.35).max(u * 2.0);
 
-    // Opaque enough to read against a bright map. The scrim is the panel, not a
-    // full-screen dim: the game keeps happening while this is held open, and
-    // hiding all of it would make the key a liability.
-    p.rect(x, y, width, height, theme::panel(0.86));
-    // The faint technical grid, under everything else on the board.
+    p.rect(x, y, width, height, theme::panel(0.88));
     p.grid(x, y, width, height, u * theme::GRID_CELL_UNITS, theme::GRID);
-    // A rule under the header, and a 2px accent along the top edge — the same
-    // structural motif the rest of this HUD uses instead of a border all round.
     p.rect(x, y, width, u * 0.4, theme::ACCENT);
     p.rect(
         x,
@@ -3497,19 +3593,38 @@ fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32
     let right = x + width - pad;
     let head_y = y + u * 2.0;
     let title = if scores.len() >= 2 {
-        format!("SCORE {} - {}", scores[0], scores[1])
+        let bonus = view
+            .mode_state
+            .and_then(|s| s.loss_streak)
+            .filter(|_| has_economy)
+            .map(|ls| {
+                let s = ls.get(view.team as usize).copied().unwrap_or(0).min(4);
+                format!("  ·  LOSS +${}", 1400 + s * 500)
+            })
+            .unwrap_or_default();
+        format!("ARC {} - {} HALON{}", scores[0], scores[1], bonus)
     } else {
         "SCOREBOARD".to_string()
     };
     p.text(x + pad, head_y, scale, WHITE, &title);
-    // Column heads over the columns they head, measured in the figures' face.
-    let deaths_w = p.num_width("00", scale);
-    let kills_right = right - deaths_w - p.num_width("   ", scale);
-    p.text_right(right, head_y, scale * 0.8, DIM, "D");
-    p.text_right(kills_right, head_y, scale * 0.8, DIM, "K");
 
-    // Compressed so the whole cascade fits in `BOARD_CASCADE` however many
-    // players there are.
+    // Right-aligned columns: GEAR (optional) | CASH (optional) | K | A | D
+    let col_gap = p.num_width("  ", scale);
+    let num_w = p.num_width("00", scale);
+    let deaths_right = right;
+    let assists_right = deaths_right - num_w - col_gap;
+    let kills_right = assists_right - num_w - col_gap;
+    let cash_right = kills_right - num_w - col_gap * 1.5;
+    let gear_right = cash_right - p.num_width("$16000", scale) - col_gap;
+
+    p.text_right(deaths_right, head_y, scale * 0.8, DIM, "D");
+    p.text_right(assists_right, head_y, scale * 0.8, DIM, "A");
+    p.text_right(kills_right, head_y, scale * 0.8, DIM, "K");
+    if has_economy {
+        p.text_right(cash_right, head_y, scale * 0.8, DIM, "CASH");
+        p.text_right(gear_right, head_y, scale * 0.8, DIM, "GEAR");
+    }
+
     let step = if rows.len() > 1 {
         BOARD_STEP.min(BOARD_CASCADE / (rows.len() - 1) as f32)
     } else {
@@ -3517,25 +3632,18 @@ fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32
     };
 
     for (i, row) in rows.iter().enumerate() {
-        // Seeded at its final value and clamped, not driven by a frame counter:
-        // a board opened in a backgrounded window must not be a stack of rows
-        // stuck at zero opacity, which is worse than no animation at all.
         let t = ((age - step * i as f32) / BOARD_ROW_RISE).clamp(0.0, 1.0);
         if t <= 0.0 {
             continue;
         }
-        // Ease out, and slide the last few pixels in from the right so the
-        // cascade reads as rows arriving rather than as rows blinking on.
         let ease = 1.0 - (1.0 - t) * (1.0 - t);
-        let slide = (1.0 - ease) * u * 4.0;
+        let slide = ((1.0 - ease) * u * 4.0).min(pad * 0.8);
         let ry = y + header + line * i as f32 + u * 1.0;
+        let dead_fade = if row.alive { 1.0 } else { 0.55 };
         let color = |mut c: [f32; 4]| {
-            c[3] *= ease;
+            c[3] *= ease * dead_fade;
             c
         };
-        // Alternating fills, and a brighter one under your own row. Zebra
-        // striping is what lets a name on the left be tracked across to a number
-        // on the right without a rule between every column.
         if row.you {
             p.rect(
                 x,
@@ -3544,8 +3652,6 @@ fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32
                 line,
                 [0.42, 0.72, 0.98, 0.10 * ease],
             );
-            // And an accent down the leading edge, so your row is findable at a
-            // glance rather than by reading for the amber text.
             p.rect(x, ry - u * 1.4, (u * 0.5).max(2.0), line, color(AMBER));
         } else if i % 2 == 1 {
             p.rect(x, ry - u * 1.4, width, line, [1.0, 1.0, 1.0, 0.030 * ease]);
@@ -3558,26 +3664,45 @@ fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32
         } else {
             WHITE
         });
-        // As the player wrote it, in the body face, which has every script —
-        // the bitmap font had capitals only and dropped the rest.
         let mut name = row.name.clone();
         if row.bot {
             name.push_str(" (BOT)");
         }
-        // The team stripe: the one piece of colour in the row, and the only
-        // thing that says which side a name is on without spending a column.
         p.rect(
             x + pad * 0.4 + slide,
             ry,
             u * 0.6,
             7.0 * scale,
             color(if row.team == 0 {
-                [0.85, 0.35, 0.25, 0.9]
+                [0.85, 0.62, 0.22, 0.9]
             } else {
-                [0.30, 0.55, 0.90, 0.9]
+                [0.34, 0.65, 0.98, 0.9]
             }),
         );
         p.name(x + pad + slide, ry, scale, text_color, &name);
+
+        if has_economy {
+            if !row.gear.is_empty() {
+                p.text_right(
+                    gear_right - slide,
+                    ry,
+                    scale * 0.78,
+                    color([0.48, 0.76, 1.0, 0.92]),
+                    &row.gear,
+                );
+            }
+            let cash_str = match row.money {
+                Some(m) => format!("${m}"),
+                None => "-".to_string(),
+            };
+            let cash_col = if row.money.is_some() {
+                color([0.50, 0.90, 0.55, 0.95])
+            } else {
+                color(FAINT)
+            };
+            p.num_right(cash_right - slide, ry, scale, cash_col, &cash_str);
+        }
+
         p.num_right(
             kills_right - slide,
             ry,
@@ -3586,7 +3711,14 @@ fn paint_scoreboard(p: &mut Painter, rows: &[ScoreRow], scores: &[i32], age: f32
             &row.kills.to_string(),
         );
         p.num_right(
-            right - slide,
+            assists_right - slide,
+            ry,
+            scale,
+            color(DIM),
+            &row.assists.to_string(),
+        );
+        p.num_right(
+            deaths_right - slide,
             ry,
             scale,
             color(DIM),
@@ -5911,6 +6043,7 @@ mod tests {
                 ends: Vec::new(),
                 faces: Vec::new(),
                 alt: false,
+                suppressed: false,
             },
             "me",
         );
@@ -7000,6 +7133,8 @@ mod tests {
                 team: i % 2,
                 bot: i % 3 == 0,
                 you: i == 4,
+                alive: true,
+                ..Default::default()
             })
             .collect();
         let mut v = view(None);

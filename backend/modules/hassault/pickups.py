@@ -257,6 +257,14 @@ def apply(item: Item, player: Any) -> Taken | None:
         if gain > 0:
             player.armour += gain
             taken.armour = gain
+        if spec.kind == "helmet" and (
+            gain > 0 or not getattr(player, "has_helmet", False)
+        ):
+            if not getattr(player, "has_helmet", False):
+                player.has_helmet = True
+                if taken.armour == 0:
+                    # Report minimal top-up only when helmet actually changed state
+                    taken.armour = max(taken.armour, 1.0)
 
     if spec.mags:
         for index, weapon in enumerate(weapons.WEAPONS):

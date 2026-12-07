@@ -87,6 +87,7 @@ PICKUP_LOUDNESS = 26.0
 # makes water worth using once you are already in it.
 SPLASH_LOUDNESS = 62.0
 HURT_LOUDNESS = 40.0
+DINK_LOUDNESS = 48.0
 DIE_LOUDNESS = 60.0
 # A shot's radius comes from the weapon: a knife is silent, a sniper rifle is not.
 #: An explosion, which is the loudest thing in the game and should be — an HE

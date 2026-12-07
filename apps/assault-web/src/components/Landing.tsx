@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl, formatBytes } from '@horrible/core';
 import { useGameRooms, type GameRoom } from '../hooks/useGameRooms';
-import { useNativeDownload } from '../hooks/useNativeDownload';
+import { useNativeDownloads } from '../hooks/useNativeDownload';
 import { useRollingNumber } from '../hooks/useRollingNumber';
 import { accountName, signOut, useAuth } from '../auth';
 import { MAPS, TRAIN_MODE, defaultMode, mapArt, mapEntry, modeLabel } from '../maps';
@@ -21,11 +21,23 @@ const SECTIONS = ['play', 'servers', 'armory', 'maps'] as const;
 export interface LandingProps {
   callsign: string;
   onCallsignChange: (name: string) => void;
-  onJoin: (room: string, map: string) => void;
+  onJoin: (room: string, map: string, mode?: string) => void;
   onHost: (map: string, mode?: string) => void;
   onCreate: () => void;
   onSignIn: () => void;
   onChooseHandle: () => void;
+}
+
+function roomHumans(room: GameRoom): number {
+  return typeof room.humans === 'number' ? room.humans : room.playerCount;
+}
+
+function roomIsFull(room: GameRoom): boolean {
+  const bots = typeof room.bots === 'number' ? room.bots : 0;
+  if (bots > 0 && (room.mode === 'defuse' || room.mode === 'retake')) {
+    return roomHumans(room) >= room.maxPlayers;
+  }
+  return room.playerCount >= room.maxPlayers;
 }
 
 /**
@@ -48,10 +60,18 @@ export function Landing(props: LandingProps) {
     maps: useRef<HTMLElement>(null),
   };
 
-  const players = rooms.reduce((n, r) => n + r.playerCount, 0);
-  const open = rooms.filter((r) => r.playerCount < r.maxPlayers);
+  const players = rooms.reduce((n, r) => n + roomHumans(r), 0);
+  const open = rooms.filter((r) => !roomIsFull(r));
   // The fullest room with space — joining a populated match beats opening one.
-  const best = [...open].sort((a, b) => b.playerCount - a.playerCount)[0] ?? null;
+  const best = [...open].sort((a, b) => roomHumans(b) - roomHumans(a))[0] ?? null;
+  const bestDm =
+    [...open]
+      .filter((r) => r.mode === 'dm')
+      .sort((a, b) => roomHumans(b) - roomHumans(a))[0] ?? null;
+  const bestDefuse =
+    [...open]
+      .filter((r) => r.mode === 'defuse')
+      .sort((a, b) => roomHumans(b) - roomHumans(a))[0] ?? null;
   const featured = best?.map ?? QUICK_MAP;
 
   // The server chooses (`matchmake.ts`), so this page and the native client
@@ -61,11 +81,22 @@ export function Landing(props: LandingProps) {
   const quickPlay = () => {
     if (searching.current) return;
     searching.current = true;
-    void findMatch(apiUrl('/api/hassault/matchmake')).then((found) => {
+    void findMatch(apiUrl('/api/hassault/matchmake'), { mode: 'dm' }).then((found) => {
       searching.current = false;
-      if (found) props.onJoin(found.id, found.map);
-      else if (best) props.onJoin(best.id, best.map);
-      else props.onHost(QUICK_MAP);
+      if (found) props.onJoin(found.id, found.map, found.mode);
+      else if (bestDm) props.onJoin(bestDm.id, bestDm.map, bestDm.mode);
+      else props.onHost(QUICK_MAP, 'dm');
+    });
+  };
+
+  const playDefuse = () => {
+    if (searching.current) return;
+    searching.current = true;
+    void findMatch(apiUrl('/api/hassault/matchmake'), { mode: 'defuse' }).then((found) => {
+      searching.current = false;
+      if (found) props.onJoin(found.id, found.map, found.mode);
+      else if (bestDefuse) props.onJoin(bestDefuse.id, bestDefuse.map, bestDefuse.mode);
+      else props.onHost(QUICK_MAP, 'defuse');
     });
   };
 
@@ -149,7 +180,15 @@ export function Landing(props: LandingProps) {
                 <button type="button" className="btn btn-primary btn-lg" onClick={quickPlay}>
                   Quick play
                 </button>
-                <button type="button" className="btn btn-lg" onClick={props.onCreate}>
+                <button
+                  type="button"
+                  className="btn btn-lg"
+                  onClick={playDefuse}
+                  title="Join or open a 5v5 Bomb Defuse match with automatic tactical bot backfill"
+                >
+                  Play 5v5 Defuse
+                </button>
+                <button type="button" className="btn btn-lg btn-ghost" onClick={props.onCreate}>
                   Create match
                 </button>
               </div>
@@ -271,35 +310,62 @@ function Stat({ value, label }: { value: number; label: string }) {
  * link. Absent entirely when the deploy carries no build.
  */
 function NativeDownload() {
-  const build = useNativeDownload();
-  if (!build) return null;
+  const builds = useNativeDownloads();
+  if (builds.length === 0) return null;
+  const primary = builds[0];
+  const secondary = builds[1];
+  const isWin = primary.platform === 'windows';
   return (
-    <a
-      className="native-dl rise"
-      style={{ ['--i' as string]: 4 }}
-      href={apiUrl(build.url)}
-      title="Not code-signed yet. If Windows SmartScreen stops it, choose More info, then Run anyway."
-    >
-      <svg
-        width="16"
-        height="16"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="square"
-        aria-hidden="true"
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+      <a
+        className="native-dl rise"
+        style={{ ['--i' as string]: 4 }}
+        href={apiUrl(primary.build.url)}
+        title={
+          isWin
+            ? 'Not code-signed yet. If Windows SmartScreen stops it, choose More info, then Run anyway.'
+            : 'Single Linux x86_64 executable. Mark executable (`chmod +x hAssault-linux-x64`) and run.'
+        }
       >
-        <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
-      </svg>
-      <span className="native-dl-title">Native client</span>
-      <span className="tag">Windows</span>
-      <span className="native-dl-meta">
-        {build.version && `v${build.version} · `}
-        {formatBytes(build.sizeBytes, null)} · one .exe, no installer
-      </span>
-      <span className="native-dl-cta">Download</span>
-    </a>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="square"
+          aria-hidden="true"
+        >
+          <path d="M12 4v11M7 11l5 5 5-5M5 20h14" />
+        </svg>
+        <span className="native-dl-title">Native client</span>
+        <span className="tag">{isWin ? 'Windows' : 'Linux x64'}</span>
+        <span className="native-dl-meta">
+          {primary.build.version && `v${primary.build.version} · `}
+          {formatBytes(primary.build.sizeBytes, null)} ·{' '}
+          {isWin ? 'one .exe, no installer' : 'standalone binary'}
+        </span>
+        <span className="native-dl-cta">Download</span>
+      </a>
+      {secondary && (
+        <a
+          className="native-dl rise"
+          style={{ ['--i' as string]: 4 }}
+          href={apiUrl(secondary.build.url)}
+          title={
+            secondary.platform === 'windows'
+              ? 'Download Windows x64 client (hAssault.exe)'
+              : 'Download Linux x86_64 client (hAssault-linux-x64)'
+          }
+        >
+          <span className="tag">
+            {secondary.platform === 'windows' ? 'Windows .exe' : 'Linux x64'}
+          </span>
+          <span className="native-dl-cta">Download</span>
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -428,7 +494,7 @@ function ServerList({
 }: {
   rooms: GameRoom[];
   loading: boolean;
-  onJoin: (room: string, map: string) => void;
+  onJoin: (room: string, map: string, mode?: string) => void;
   onRefresh: () => void;
   onQuickPlay: () => void;
 }) {
@@ -505,11 +571,13 @@ function ServerRow({
 }: {
   room: GameRoom;
   index: number;
-  onJoin: (room: string, map: string) => void;
+  onJoin: (room: string, map: string, mode?: string) => void;
 }) {
   const entry = mapEntry(room.map);
   const art = mapArt(room.map);
-  const full = room.playerCount >= room.maxPlayers;
+  const humans = roomHumans(room);
+  const botCount = typeof room.bots === 'number' ? room.bots : Math.max(0, room.playerCount - humans);
+  const full = roomIsFull(room);
   const ratio = room.maxPlayers > 0 ? room.playerCount / room.maxPlayers : 0;
   return (
     <div className="srow rise" style={{ ['--i' as string]: index }}>
@@ -527,7 +595,8 @@ function ServerRow({
       </div>
       <div className="fill">
         <span className="fill-count">
-          <b>{room.playerCount}</b> / {room.maxPlayers}
+          <b>{humans}</b> / {room.maxPlayers}
+          {botCount > 0 ? ` · +${botCount} bots` : ''}
         </span>
         <div className={`fill-bar${ratio >= 0.75 ? ' is-hot' : ''}`}>
           <i style={{ ['--fill' as string]: ratio.toFixed(3) }} />
@@ -539,7 +608,7 @@ function ServerRow({
           className="btn btn-sm"
           disabled={full}
           title={full ? 'This room is full' : undefined}
-          onClick={() => onJoin(room.id, room.map)}
+          onClick={() => onJoin(room.id, room.map, room.mode)}
         >
           {full ? 'Full' : 'Join'}
         </button>

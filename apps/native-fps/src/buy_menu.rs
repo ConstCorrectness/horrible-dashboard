@@ -40,6 +40,12 @@ pub fn category_of(item: &BuyItem) -> &'static str {
 
 /// The groups `team` sees, in menu order, empty ones left out.
 pub fn buy_groups(catalog: &[BuyItem], team: i32) -> Vec<BuyGroup> {
+    buy_groups_for_role(catalog, team, false)
+}
+
+/// Role-filtered buy groups: hides `defuser` when `attacking` is true (across
+/// half-time swaps, where `team 0` and `team 1` trade attacking/defending roles).
+pub fn buy_groups_for_role(catalog: &[BuyItem], team: i32, attacking: bool) -> Vec<BuyGroup> {
     let side = side_of(team);
     GROUPS
         .iter()
@@ -50,6 +56,7 @@ pub fn buy_groups(catalog: &[BuyItem], team: i32) -> Vec<BuyGroup> {
                 .iter()
                 .enumerate()
                 .filter(|(_, item)| matches!(item.side.as_str(), "" | "any") || item.side == side)
+                .filter(|(_, item)| !(attacking && item.id == "defuser"))
                 .filter(|(_, item)| category_of(item) == *category)
                 .map(|(index, _)| index)
                 .collect(),

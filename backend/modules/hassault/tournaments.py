@@ -131,9 +131,13 @@ class TournamentEngine:
     def get_or_create_major(self, tournament_id: str = "major_2026") -> dict[str, Any]:
         """Fetch existing major tournament or seed new 16-team championship."""
         conn = _get_db()
-        row = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tournament_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM tournaments WHERE id = ?", (tournament_id,)
+        ).fetchone()
         if not row:
-            return self.create_major(tournament_id, "Titan League CS:GO Major Championship 2026")
+            return self.create_major(
+                tournament_id, "Titan League CS:GO Major Championship 2026"
+            )
         return self.get_tournament_state(tournament_id)
 
     def create_major(self, tournament_id: str, name: str) -> dict[str, Any]:
@@ -163,7 +167,9 @@ class TournamentEngine:
 
     def get_tournament_state(self, tournament_id: str) -> dict[str, Any]:
         conn = _get_db()
-        tourn = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tournament_id,)).fetchone()
+        tourn = conn.execute(
+            "SELECT * FROM tournaments WHERE id = ?", (tournament_id,)
+        ).fetchone()
         if not tourn:
             raise ValueError(f"Tournament {tournament_id} not found")
 
@@ -229,7 +235,14 @@ class TournamentEngine:
                         (id, tournament_id, stage, round, team_a_id, team_b_id, format, status, winner_id, score_a, score_b, active_map, completed_maps)
                         VALUES (?, ?, 'swiss', ?, ?, ?, ?, 'scheduled', NULL, 0, 0, NULL, '[]')
                         """,
-                        (match_id, tournament_id, round_num, team_a["id"], team_b["id"], fmt),
+                        (
+                            match_id,
+                            tournament_id,
+                            round_num,
+                            team_a["id"],
+                            team_b["id"],
+                            fmt,
+                        ),
                     )
 
     def get_veto_state(self, match_id: str) -> dict[str, Any]:
@@ -261,7 +274,11 @@ class TournamentEngine:
                 }
             )
 
-        remaining_maps = [m_name for m_name in ACTIVE_DUTY_MAPS if m_name not in banned_maps and m_name not in picked_maps]
+        remaining_maps = [
+            m_name
+            for m_name in ACTIVE_DUTY_MAPS
+            if m_name not in banned_maps and m_name not in picked_maps
+        ]
         fmt = m["format"]
         team_a = m["team_a_id"]
         team_b = m["team_b_id"]
@@ -338,17 +355,23 @@ class TournamentEngine:
     ) -> dict[str, Any]:
         """Process a map pick or ban action for a match."""
         if map_name not in ACTIVE_DUTY_MAPS:
-            raise ValueError(f"Map '{map_name}' is not in Active Duty pool: {ACTIVE_DUTY_MAPS}")
+            raise ValueError(
+                f"Map '{map_name}' is not in Active Duty pool: {ACTIVE_DUTY_MAPS}"
+            )
 
         state = self.get_veto_state(match_id)
         if state.get("isComplete"):
             raise ValueError("Veto phase is already complete for this match")
 
         if state["currentTurn"] != team_id:
-            raise ValueError(f"It is not {team_id}'s turn. Current turn: {state['currentTurn']}")
+            raise ValueError(
+                f"It is not {team_id}'s turn. Current turn: {state['currentTurn']}"
+            )
 
         if state["currentAction"] != action:
-            raise ValueError(f"Expected action '{state['currentAction']}', got '{action}'")
+            raise ValueError(
+                f"Expected action '{state['currentAction']}', got '{action}'"
+            )
 
         if map_name not in state["remainingMaps"]:
             raise ValueError(f"Map '{map_name}' has already been banned or picked")
@@ -369,7 +392,11 @@ class TournamentEngine:
             active_map = (
                 new_state["deciderMap"]
                 if new_state["format"] == "BO1"
-                else (new_state["pickedMaps"][0] if new_state["pickedMaps"] else new_state["deciderMap"])
+                else (
+                    new_state["pickedMaps"][0]
+                    if new_state["pickedMaps"]
+                    else new_state["deciderMap"]
+                )
             )
             with conn:
                 conn.execute(
@@ -443,12 +470,19 @@ class TournamentEngine:
             opponents.setdefault(a, []).append(b)
             opponents.setdefault(b, []).append(a)
 
-        teams = conn.execute("SELECT id, wins, losses FROM teams WHERE tournament_id = ?", (tournament_id,)).fetchall()
+        teams = conn.execute(
+            "SELECT id, wins, losses FROM teams WHERE tournament_id = ?",
+            (tournament_id,),
+        ).fetchall()
         records = {t["id"]: (t["wins"], t["losses"]) for t in teams}
 
         with conn:
             for t_id, opp_list in opponents.items():
-                buchholz = sum(records[opp][0] - records[opp][1] for opp in opp_list if opp in records)
+                buchholz = sum(
+                    records[opp][0] - records[opp][1]
+                    for opp in opp_list
+                    if opp in records
+                )
                 conn.execute(
                     "UPDATE teams SET buchholz = ? WHERE id = ? AND tournament_id = ?",
                     (buchholz, t_id, tournament_id),
@@ -456,7 +490,9 @@ class TournamentEngine:
 
     def _evaluate_tournament_progression(self, tournament_id: str) -> None:
         conn = _get_db()
-        tourn = conn.execute("SELECT * FROM tournaments WHERE id = ?", (tournament_id,)).fetchone()
+        tourn = conn.execute(
+            "SELECT * FROM tournaments WHERE id = ?", (tournament_id,)
+        ).fetchone()
         if not tourn:
             return
 
@@ -506,7 +542,10 @@ class TournamentEngine:
                 winners = [r["winner_id"] for r in qf_matches]
                 if len(winners) == 4:
                     with conn:
-                        conn.execute("UPDATE tournaments SET round = 2 WHERE id = ?", (tournament_id,))
+                        conn.execute(
+                            "UPDATE tournaments SET round = 2 WHERE id = ?",
+                            (tournament_id,),
+                        )
                         conn.execute(
                             """
                             INSERT OR IGNORE INTO matches
@@ -516,8 +555,14 @@ class TournamentEngine:
                             (?, ?, 'playoffs', 2, ?, ?, 'BO3', 'scheduled', NULL, 0, 0, NULL, '[]')
                             """,
                             (
-                                f"playoffs_sf_1_{winners[0]}_vs_{winners[1]}", tournament_id, winners[0], winners[1],
-                                f"playoffs_sf_2_{winners[2]}_vs_{winners[3]}", tournament_id, winners[2], winners[3],
+                                f"playoffs_sf_1_{winners[0]}_vs_{winners[1]}",
+                                tournament_id,
+                                winners[0],
+                                winners[1],
+                                f"playoffs_sf_2_{winners[2]}_vs_{winners[3]}",
+                                tournament_id,
+                                winners[2],
+                                winners[3],
                             ),
                         )
             elif current_round == 2:
@@ -529,7 +574,10 @@ class TournamentEngine:
                 winners = [r["winner_id"] for r in sf_matches]
                 if len(winners) == 2:
                     with conn:
-                        conn.execute("UPDATE tournaments SET round = 3 WHERE id = ?", (tournament_id,))
+                        conn.execute(
+                            "UPDATE tournaments SET round = 3 WHERE id = ?",
+                            (tournament_id,),
+                        )
                         conn.execute(
                             """
                             INSERT OR IGNORE INTO matches
@@ -537,7 +585,10 @@ class TournamentEngine:
                             VALUES (?, ?, 'playoffs', 3, ?, ?, 'BO5', 'scheduled', NULL, 0, 0, NULL, '[]')
                             """,
                             (
-                                f"playoffs_gf_{winners[0]}_vs_{winners[1]}", tournament_id, winners[0], winners[1]
+                                f"playoffs_gf_{winners[0]}_vs_{winners[1]}",
+                                tournament_id,
+                                winners[0],
+                                winners[1],
                             ),
                         )
             elif current_round == 3:

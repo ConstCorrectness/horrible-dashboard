@@ -240,6 +240,7 @@ def test_a_room_can_be_looked_into_without_joining_it(server):
             "name",
             "team",
             "kills",
+            "assists",
             "deaths",
             "bot",
         }

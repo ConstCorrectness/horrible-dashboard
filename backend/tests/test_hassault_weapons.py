@@ -662,7 +662,6 @@ def test_a_hip_fired_sniper_actually_scatters_and_a_scoped_one_does_not():
 def test_the_wire_floors_a_zoom_claim_but_leaves_the_ceiling_to_the_weapon():
     """Mirrors the `view_t` split: the parser clamps what it can judge without
     knowing the simulation, and no more."""
-    from backend.modules.hassault.match import parse_command as _parse_command
 
     base = {"seq": 1, "forward": 0, "strafe": 0, "yaw": 0, "pitch": 0, "dt": 0.016}
     assert match.parse_command({**base, "scoped": 2}).scoped == 2
@@ -769,9 +768,7 @@ def test_rewind_matches_the_shared_curve_the_clients_replay():
     vectors = json.loads(INTERP_VECTORS.read_text(encoding="utf-8"))
     history = PositionHistory()
     for frame in vectors["rewinds"]["frames"]:
-        history.record(
-            frame["t"], {k: tuple(v) for k, v in frame["positions"].items()}
-        )
+        history.record(frame["t"], {k: tuple(v) for k, v in frame["positions"].items()})
     for query in vectors["rewinds"]["queries"]:
         got = history.rewind(query["t"])
         assert got is not None
@@ -820,8 +817,6 @@ def test_weapon_attachments_modify_stats():
     assert modded.spray[1][1] == pytest.approx(base_rifle.spray[1][1] * 0.75, rel=0.01)
 
 
-
-
 # ---- the roster ---------------------------------------------------------------------
 
 
@@ -845,7 +840,9 @@ def test_every_automatic_with_one_pellet_has_a_pattern():
 
 
 def test_a_loadout_falls_back_slot_by_slot():
-    chosen = weapons.loadout_for({"primary": "raider", "secondary": "sniper", "melee": "x"})
+    chosen = weapons.loadout_for(
+        {"primary": "raider", "secondary": "sniper", "melee": "x"}
+    )
     assert weapons.WEAPONS[chosen["primary"]].id == "raider"
     assert weapons.WEAPONS[chosen["secondary"]].id == "pistol"
     assert weapons.WEAPONS[chosen["melee"]].id == "knife"
@@ -853,5 +850,146 @@ def test_a_loadout_falls_back_slot_by_slot():
 
 def test_the_sniper_kills_an_armoured_body_in_one():
     sniper = weapons.WEAPON_BY_ID["sniper"]
-    absorbed = min(100.0, sniper.damage * weapons.ARMOUR_ABSORB * (1 - sniper.armor_pen))
+    absorbed = min(
+        100.0, sniper.damage * weapons.ARMOUR_ABSORB * (1 - sniper.armor_pen)
+    )
     assert sniper.damage - absorbed >= weapons.MAX_HEALTH
+
+
+def test_cs_headshot_lethality_helmet_dinks_and_leg_survival():
+    room = make_room()
+    attacker = room.add("attacker", None)
+    victim = room.add("victim", None)
+    victim.protected_until = 0.0
+
+    # 1. Pistol 1-taps an unhelmeted head, even when wearing a Kevlar vest.
+    pistol = weapons.WEAPON_BY_ID["pistol"]
+    victim.health = 100.0
+    victim.armour = 100.0
+    victim.has_helmet = False
+    room._apply_damage(
+        victim,
+        attacker,
+        pistol.damage * pistol.head_multiplier,
+        True,
+        pistol,
+        10.0,
+        hit_zone="head",
+    )
+    assert not victim.alive
+    assert victim.armour == pytest.approx(100.0), (
+        "vest without helmet must not absorb headshots"
+    )
+
+    # 2. Raider, Hand Cannon, and Scout 1-tap through Kevlar + Helmet.
+    for wid in ("raider", "hand_cannon", "scout"):
+        spec = weapons.WEAPON_BY_ID[wid]
+        room.respawn(victim)
+        victim.protected_until = 0.0
+        victim.armour = 100.0
+        victim.has_helmet = True
+        room._apply_damage(
+            victim,
+            attacker,
+            spec.damage * spec.head_multiplier,
+            True,
+            spec,
+            11.0,
+            hit_zone="head",
+        )
+        assert not victim.alive, f"{wid} should 1-tap through a helmet"
+
+    # 3. Lancer, Lancer-S, and Assault "dink" a helmeted target (~91 dmg) without killing.
+    for wid in ("lancer", "lancer_s", "assault"):
+        spec = weapons.WEAPON_BY_ID[wid]
+        room.respawn(victim)
+        victim.protected_until = 0.0
+        victim.armour = 100.0
+        victim.has_helmet = True
+        attacker.pending_hits.clear()
+        room.noises.clear()
+        room._apply_damage(
+            victim,
+            attacker,
+            spec.damage * spec.head_multiplier,
+            True,
+            spec,
+            12.0,
+            hit_zone="head",
+        )
+        assert victim.alive, (
+            f"{wid} should leave a helmeted target alive on a single dink"
+        )
+        assert 5.0 <= victim.health <= 15.0
+        (hit,) = attacker.pending_hits
+        assert hit.get("dink") is True
+        assert any(n.kind == "dink" for n in room.noises)
+
+    # 4. AWP (sniper) leg shot leaves target alive (~14 HP) and ignores armour.
+    sniper = weapons.WEAPON_BY_ID["sniper"]
+    room.respawn(victim)
+    victim.protected_until = 0.0
+    victim.armour = 100.0
+    room._apply_damage(
+        victim,
+        attacker,
+        sniper.damage * 0.75,
+        False,
+        sniper,
+        13.0,
+        hit_zone="legs",
+    )
+    assert victim.alive
+    assert 10.0 <= victim.health <= 18.0
+    assert victim.armour == pytest.approx(100.0)
+
+
+def test_unarmored_aim_punch_and_hit_tagging():
+    room = make_room()
+    attacker = room.add("attacker", None)
+    victim = room.add("victim", None)
+    victim.protected_until = 0.0
+    rifle = weapons.WEAPON_BY_ID["lancer"]
+
+    # Unarmored hit applies strong aim-punch and damps horizontal velocity.
+    victim.state.vel_x = 18.0
+    victim.state.vel_y = 0.0
+    room._apply_damage(victim, attacker, 32.0, False, rifle, 10.0, hit_zone="chest")
+    assert victim.pending_aim_punch >= 0.04
+    assert victim.state.vel_x == pytest.approx(18.0 * (1.0 - rifle.tagging))
+
+    # Armored hit damps aim-punch by >85%.
+    victim.pending_aim_punch = 0.0
+    victim.armour = 100.0
+    room._apply_damage(victim, attacker, 32.0, False, rifle, 11.0, hit_zone="chest")
+    assert 0.0 < victim.pending_aim_punch <= 0.008
+
+
+def test_lancer_s_fires_suppressed_off_enemy_radar():
+    room = make_room()
+    ct = room.add("ct", None, team=1)
+    t = room.add("t", None, team=0)
+    ct.protected_until = 0.0
+    t.protected_until = 0.0
+    lancer_s_idx = next(i for i, w in enumerate(weapons.WEAPONS) if w.id == "lancer_s")
+    ct.held.add(lancer_s_idx)
+    ct.weapon = lancer_s_idx
+    ct.ammo[lancer_s_idx] = 20
+
+    room.enqueue(
+        ct,
+        Command(
+            seq=1,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.0,
+            pitch=0.0,
+            dt=0.016,
+            fire=True,
+        ),
+    )
+    room.simulate(0.05)
+    shot_fx = [fx for fx in room.fx if fx.get("kind") == "shot"]
+    assert shot_fx and shot_fx[0].get("suppressed") is True
+    assert room.heard_by_side().get(t.team, []) == []

@@ -390,6 +390,31 @@ pub fn timbre(kind: &str) -> Timbre {
             body: 3850.0,
             thump: 0.0,
         },
+        // Armored helmet headshot metallic ping ("dink") vs unhelmeted flesh crunch
+        "helmet_dink" => Timbre {
+            frequency: 3200.0,
+            q: 7.5,
+            decay: 0.16,
+            gain: 0.95,
+            body: 1400.0,
+            thump: 0.0,
+        },
+        "flesh_headshot" => Timbre {
+            frequency: 1900.0,
+            q: 2.2,
+            decay: 0.22,
+            gain: 0.85,
+            body: 95.0,
+            thump: 45.0,
+        },
+        "impact_wallbang" => Timbre {
+            frequency: 280.0,
+            q: 2.0,
+            decay: 0.18,
+            gain: 0.85,
+            body: 80.0,
+            thump: 65.0,
+        },
         // `step`, and the fallback for a kind this build does not know: a noise
         // the server invented later must still be *audible*, because the whole
         // mechanic is hearing that something happened.
@@ -605,6 +630,16 @@ pub fn weapon_voice(weapon: Option<&WeaponSpec>) -> Timbre {
             gain: 0.45,
             body: 0.0,
             thump: 0.0,
+        };
+    }
+    if weapon.suppressed {
+        return Timbre {
+            frequency: 2150.0,
+            q: 3.6,
+            decay: 0.09,
+            gain: 0.58,
+            body: 125.0,
+            thump: 38.0,
         };
     }
     let fast = (weapon.rpm / 700.0).min(1.0);

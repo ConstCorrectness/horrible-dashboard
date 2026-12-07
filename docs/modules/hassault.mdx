@@ -10608,6 +10608,27 @@ The web build ships only the game's files from `apps/web/public` (`hassault-*.gl
 and fails if it finds no models, since a build without them renders procedural
 fallbacks and no weapons without any error.
 
+### Counter-Strike Tactical Combat, Economy, 5v5 Bot Backfill & Dual-Client Parity
+
+Both the browser client (`packages/core/src/modules/hassault`) and the native Rust executable (`apps/native-fps`) implement Counter-Strike tactical gunplay, economy, HUD, and 3D objective clarity while strictly preserving the game's chained-jump (`JUMP_CHAIN_BOOST = 1.25`), counter-strafe, crouch-jump, and shoot-jump movement skill curves:
+
+- **5v5 Tactical Bot Backfill & `Play 5v5 Defuse` Flow**:
+  - `apps/assault-web` preserves **Quick play** as Deathmatch (`dm`) and adds a secondary **`Play 5v5 Defuse`** hero CTA on `https://horrible-games.fly.dev`.
+  - On `HassaultReferee` (`backend/games_server/hassault_rooms.py`), tactical round modes (`defuse`, `retake`) automatically backfill up to 10 total operators (5v5) with tactical bots whenever at least one human is connected, retiring bots 1-for-1 as additional humans join and clearing all bots when the last human leaves. `active_rooms()` exposes `humans` and `bots` counts so both the web landing page and the native server browser (`front.rs`) treat bot-backfilled seats as open for humans and display `+N bots`.
+- **Counter-Strike Armor, Headshot Dinks, Tagging & Unarmored Aim-Punch**:
+  - **Split Kevlar Vest ($650) vs. Kevlar + Helmet ($1000)**: Kevlar protects the chest and stomach (`armour_ratio`); `has_helmet` protects the head band. Players with full intact Kevlar (`armour >= 100`) and no helmet can purchase a **$350 Helmet Upgrade** (`helmetUpgrade: true` on `ModeSelf`).
+  - **Authentic Headshot & Leg Breakpoints**: `ARC Raider` (AK), `Hand Cannon` (Deagle), `Scout`, and `Sniper` 1-tap through a helmet; `HALON Lancer` (M4A4), `HALON Lancer-S` (M4A1-S), and `Assault Rifle` deal ~90–92 HP armored headshot **"dinks"** (`HitMarker.dink`) with distinct metallic chime + gold reticle confirmation; pistols 1-tap unhelmeted heads on pistol rounds; and leg hits (`leg_hit_scale = 0.75`, bypassing Kevlar) allow operators to survive a sniper leg shot at ~14 HP.
+  - **Built-In Suppressor on `HALON Lancer-S`**: `WeaponSpec.suppressed = True` cuts shot loudness (`0.35x` in `noise.py`), suppresses enemy `heard` gunfire radar pings, hides first- and third-person muzzle flashes, and switches WebAudio / native `cpal` synthesis to a tight high-Q silenced pneumatic voice.
+  - **Hit Tagging & Unarmored Aim-Punch**: Landing a hit scales horizontal velocity by `weapon.tagging` (rewarding crossfires and punishing dry wide-swings without touching airborne bhop velocity when untagged), while unarmored torso/head hits apply `you.aimPunch` flinch rendered strictly on a draw-time camera copy (`camera-shake.ts` / `camera::aim_punch_trauma`) so wire `yaw`/`pitch` never drift.
+  - **Freeze-Time Spawn Hold**: During Defuse `FREEZE`, horizontal movement and jumping are held at spawn (`MoveState.frozen = True`, predicted identically in `net.ts` `Predictor` and `prediction.rs` `Prediction`) while players remain free to aim, crouch, switch weapons, buy, and drop rifles for teammates.
+- **Role-Filtered Defusal Kit ($400) & Teammate Economy Privacy**:
+  - Defenders can purchase a **$400 Defusal Kit** (`defuser` in `defuse.CATALOG`, cutting defuse time from `10.0s` to `5.0s`), filtered out of the buy menu whenever `mine.attacking` is `true` across half-time side swaps (`buyGroups` / `buy_groups_for_role`).
+  - `ModeSelf.teammates` delivers allied `$money`, `armour`, `helmet`, and `hasKit` strictly inside each player's private `you.mode` envelope — never in `ModeShared` — so the split `HALON` vs `ARC` scoreboard (`Scoreboard.tsx` / `hud.rs`) shows allied cash, gear, assists, and team loss-bonus streaks (`$1400 → $3400`) while keeping opponent economy hidden.
+- **CS2 Tactical HUD, First-Person Teammate Spectating & 3D Objective Graphics**:
+  - Kombai dark-slate (`#16181D`, `1px #262934` border) `TacticalTopBar`, `VitalityHud` (damage-lag HP bar, Kevlar/Helmet badge, `$Cash` + buy timer, emerald bhop speed pill), `WeaponDockHud` (weapon silhouette, `SILENCED` pill, per-round magazine strip, reload dial, CS slot stack), and `HitConfirmReticle`.
+  - When eliminated in an online match, both clients switch to **First-Person Teammate Spectating** (`SpectatorHud.tsx` / `Hud::set_spectating`), placing the camera behind living teammates' eyes, hiding the spectated teammate's 3P mesh, showing their held weapon, and cycling teammates via `LMB` / `RMB` / `Space`.
+  - `DropPool` (`drops.ts`) and `items::push_mode_objects` (`items.rs`) render **3D planted & defused C4** grounded on the bombsite floor with accelerating countdown LED cadence (`plantedBlinkHz` / `planted_blink_hz`), expanding red floor pulse rings, dynamic site illumination, 3D GLB floor weapons, transient combat `PointLight`s, spinning brass shell casings, body-hit spatter, and grounded operator contact shadows.
+
 ### Replays are bounded
 
 A `ReplayRecorder` keeps at most the last **ten minutes** of ticks (`MAX_FRAMES`,

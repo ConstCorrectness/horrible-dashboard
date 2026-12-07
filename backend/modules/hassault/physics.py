@@ -721,9 +721,7 @@ def step(world: World, player: PlayerState, move: MoveInput, dt: float) -> None:
     if under:
         response = WATER_RESPONSE
     else:
-        response = (
-            GROUND_RESPONSE if player.on_ground or stepping_off else AIR_RESPONSE
-        )
+        response = GROUND_RESPONSE if player.on_ground or stepping_off else AIR_RESPONSE
         # Counter-strafe braking: when grounded without a ladder, if wish direction opposes current velocity,
         # apply active braking boost (3.2x) to rapidly halt momentum for tactical peek-shooting.
         if (
@@ -737,7 +735,9 @@ def step(world: World, player: PlayerState, move: MoveInput, dt: float) -> None:
     gap_x = player.vel_x - wx * speed_cap
     gap_y = player.vel_y - wy * speed_cap
     gap = math.hypot(gap_x, gap_y)
-    stop = GROUND_STOP_SPEED if player.on_ground and not under and ladder is None else 0.0
+    stop = (
+        GROUND_STOP_SPEED if player.on_ground and not under and ladder is None else 0.0
+    )
     left = max(0.0, (gap + stop) * math.exp(-response * dt) - stop)
     keep = left / gap if gap > 1e-9 else 0.0
     player.vel_x = wx * speed_cap + gap_x * keep

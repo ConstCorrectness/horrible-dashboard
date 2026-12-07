@@ -1,24 +1,30 @@
 import { useEffect, useState } from 'react';
 import { apiUrl } from '@horrible/core';
-import { parseDownloadInfo, type NativeBuild } from '../download';
+import {
+  orderedNativeBuilds,
+  parseDownloadCatalog,
+  type NativeBuild,
+  type NativePlatform,
+} from '../download';
+
+export interface StagedNativeEntry {
+  platform: NativePlatform;
+  build: NativeBuild;
+}
 
 /**
- * The native client this server has for download, or null — while asking, when
- * there is none, and when the server could not be reached. All three show the
- * same thing (no button), so they are one value: the page has nothing useful to
- * say about a download it cannot offer.
- *
- * Asked once. The answer only changes with a deploy, and a deploy reloads the page.
+ * The native client builds this server has for download (ordered with the
+ * visitor's OS first), or an empty list while asking / when none are staged.
  */
-export function useNativeDownload(): NativeBuild | null {
-  const [build, setBuild] = useState<NativeBuild | null>(null);
+export function useNativeDownloads(): StagedNativeEntry[] {
+  const [builds, setBuilds] = useState<StagedNativeEntry[]>([]);
 
   useEffect(() => {
     let live = true;
     fetch(apiUrl('/download/info'), { credentials: 'omit' })
       .then((res) => (res.ok ? res.json() : null))
       .then((info) => {
-        if (live) setBuild(parseDownloadInfo(info));
+        if (live) setBuilds(orderedNativeBuilds(parseDownloadCatalog(info)));
       })
       .catch(() => {
         /* no button */
@@ -28,5 +34,10 @@ export function useNativeDownload(): NativeBuild | null {
     };
   }, []);
 
-  return build;
+  return builds;
+}
+
+export function useNativeDownload(): NativeBuild | null {
+  const builds = useNativeDownloads();
+  return builds[0]?.build ?? null;
 }

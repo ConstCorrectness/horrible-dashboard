@@ -178,3 +178,35 @@ def test_a_file_that_changed_under_its_manifest_is_not_vouched_for(staged, serve
     res = server.get("/download/hAssault.exe")
     assert res.status_code == 200
     assert "x-checksum-sha256" not in res.headers
+
+
+def test_a_staged_linux_client_is_described_and_served(tmp_path, monkeypatch, server):
+    root = tmp_path / "dist"
+    root.mkdir()
+    elf = b"\x7fELF" + bytes(range(256)) * 4
+    (root / "hAssault-linux-x64").write_bytes(elf)
+    (root / "manifest.json").write_text(
+        json.dumps(
+            {
+                "windows": None,
+                "linux": {
+                    "file": "hAssault-linux-x64",
+                    "version": "0.3.0",
+                    "commit": "def5678",
+                    "sizeBytes": len(elf),
+                    "sha256": hashlib.sha256(elf).hexdigest(),
+                    "builtAt": "2026-12-07T11:00:00.000Z",
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("GAMES_DOWNLOAD_DIR", str(root))
+
+    payload = server.get("/download/info").json()
+    assert payload["windows"] is None
+    assert payload["linux"]["url"] == "/download/hAssault-linux-x64"
+    res = server.get("/download/hAssault-linux-x64")
+    assert res.status_code == 200
+    assert res.content == elf
+    assert 'filename="hAssault-linux-x64"' in res.headers["content-disposition"]
