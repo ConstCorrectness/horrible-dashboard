@@ -316,7 +316,7 @@ function NativeDownload() {
   const secondary = builds[1];
   const isWin = primary.platform === 'windows';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+    <div className={`native-dl-group${secondary ? ' native-dl-group--dual' : ''}`}>
       <a
         className="native-dl rise"
         style={{ ['--i' as string]: 4 }}

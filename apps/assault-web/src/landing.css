@@ -302,12 +302,20 @@
  * bottom padding. An accent rule on top and a cut corner rather than a glowing
  * outline, and a faint grid behind it so it reads as a panel, not a banner.   */
 
-.native-dl {
+.native-dl-group {
   position: absolute;
   /* The wrap's own side padding, so the row starts on the content's left edge
    * rather than in the gutter. */
   left: 24px;
   bottom: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.native-dl {
+  position: relative;
   height: 40px;
   display: flex;
   align-items: center;
@@ -1158,6 +1166,12 @@
 
 /* ---- responsive ---------------------------------------------------------------- */
 
+@media (max-width: 1120px) {
+  .native-dl-group--dual .native-dl-meta {
+    display: none;
+  }
+}
+
 @media (max-width: 980px) {
   .gate-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1177,7 +1191,7 @@
   }
   /* The hero is one column here and its bottom padding is spoken for, so the
    * row rejoins the flow under the operator panel. */
-  .native-dl {
+  .native-dl-group {
     position: static;
     width: fit-content;
     max-width: 100%;
