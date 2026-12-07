@@ -1,0 +1,397 @@
+---
+title: Clubhouse wire protocols
+sidebar_label: Clubhouse wire protocols
+description: Reverse-engineered three-plane protocol specification for Clubhouse — HTTPS control plane, Clubdeck attestation bypass, PubNub PAMv3 real-time signaling, and Agora RTC / WebRTC Opus BUNDLE audio.
+---
+
+# Clubhouse wire protocols
+
+Clubhouse has no public API. Interoperating with live rooms requires speaking **three distinct wire protocols simultaneously** — an HTTPS REST control plane, a PubNub PAMv3 real-time signaling bus, and an Agora RTC / WebRTC Opus audio plane — each with its own credentials, token tiers, version gates, and undocumented edge behaviors.
+
+This page specifies the wire protocols, headers, payloads, state invariants, and failure modes discovered across reverse-engineering (Clubdeck `2.6.5` `app.asar`, Android APKs `26.08.30`–`26.11.19`) and live room captures. For the dashboard's UI, voice agent, DJ mixer, and FastAPI wrapper routes, see [Module: clubhouse](../modules/clubhouse.mdx); for the full Clubdeck `main.prod.js` unpacking write-up, see [Clubhouse SMS auth bypass](../security/clubhouse-sms-auth-bypass.md).
+
+---
+
+## Three-plane architecture
+
+```mermaid
+flowchart TB
+    subgraph Browser["Frontend (packages/core/src/modules/clubhouse)"]
+        UI["RoomsPanel & ClubhouseWidget"]
+        API["api.ts (REST client)"]
+        PN["PubNub SDK (useClubhouseVoice.ts)"]
+        AG["Agora RTC SDK + webrtcBundleFix.ts"]
+        WA["WebAudio Graph<br/>(humanGain + agentAudioDest + CLUBHOUSE_DJ -> out)<br/>(remote tracks + mic -> sttBus 16 kHz / clone 24 kHz)"]
+        UI --> API
+        UI --> PN
+        UI --> AG
+        AG <--> WA
+    end
+
+    subgraph Backend["FastAPI Backend (backend/modules/clubhouse/routes.py)"]
+        Store[(".data/clubhouse-auth.json<br/>.data/clubhouse-device-id")]
+        AuthFlow["_auth_flow_headers + httpx / ch-auth-helper<br/>(UA: clubhouse/android/clubdeck/2578)"]
+        Authed["_headers + _auth_headers<br/>(UA: clubhouse/android/1039414)"]
+        Store --- AuthFlow
+        Store --- Authed
+    end
+
+    subgraph Upstream["External Services"]
+        CF["Cloudflare Edge"]
+        CH["https://www.clubhouseapi.com/api/*<br/>(Django REST Control Plane)"]
+        PubNub["https://clubhouse.pubnubapi.com<br/>(PAMv3 CBOR Real-Time Signaling)"]
+        AgoraSFU["Agora SD-RTN / WebRTC SFU<br/>(App ID 938d7e95aeaa4f4ca1f416ab40a498d9)"]
+        CF --> CH
+    end
+
+    API -->|"HTTP /api/clubhouse/* (no auth_token in browser)"| Backend
+    AuthFlow -->|"POST /start_phone_number_auth, /call_phone_number_auth, /complete_phone_number_auth"| CF
+    Authed -->|"HTTPS JSON (Authorization: Token ...)"| CF
+    PN <-->|"Subscribe-only (4 channels) + PAMv3 token"| PubNub
+    AG <-->|"Opus RTP + BUNDLE SDP (uid = Clubhouse user_id)"| AgoraSFU
+    CH -. "Fanned-out room events" .-> PubNub
+```
+
+### Trust & authority split across planes
+
+- **Control Plane (HTTPS REST, server-proxied):** All mutations and reads (`join_channel`, `send_channel_message`, `emoji_reaction`, `become_speaker`, `social_club`, etc.) are sent from the Python backend with `Authorization: Token <auth_token>`. Tokens live in `$HORRIBLE_DATA_DIR/clubhouse-auth.json` and never cross into the browser.
+- **Signaling Plane (PubNub PAMv3, browser-direct):** Clients are **subscribe-only**. Publishing invented messages directly onto PubNub is ignored by Clubhouse and unseen by other clients — every room mutation must hit HTTPS REST first, after which Clubhouse fans the resulting event out over PubNub.
+- **Media Plane (Agora RTC / WebRTC, browser-direct):** Carries Opus audio streams and 200 ms `volume-indicator` telemetry. Stage self-mute/unmute is signaled natively over Agora (`agora_native_mute: true`), whereas moderator remote-mutes arrive over PubNub.
+
+---
+
+## Plane 1 — HTTPS control plane & gates
+
+Base URL: `https://www.clubhouseapi.com/api` (overridable via `HORRIBLE_CLUBHOUSE_API`).
+
+### Dual header profiles & `CH-DeviceId` continuity
+
+Clubhouse enforces **two incompatible header profiles** on the same API host. Sending Android mobile headers on SMS login hits the hardware attestation gate; sending Clubdeck's older auth headers inside a room hits the per-feature version gate.
+
+| Header | Auth-flow profile (`_auth_flow_headers` & `Program.cs`) | Room / authenticated profile (`_headers` + `_auth_headers`) |
+| --- | --- | --- |
+| **Routes** | `/start_phone_number_auth`, `/call_phone_number_auth`, `/complete_phone_number_auth` | Every other endpoint (`/get_profile`, `/get_feed_v3`, `/join_channel`, `/audience_reply`, `/mute_speaker`, `/become_speaker`, …) |
+| `User-Agent` | `clubhouse/android/clubdeck/2578` | `clubhouse/android/1039414` |
+| `CH-AppVersion` | `24.01.02` | `26.11.19` |
+| `CH-AppBuild` | `3375` | `1039414` |
+| `CH-UserID` | `(null)` | `<user_id>` (integer string) |
+| `Authorization` | *(omitted)* | `Token <auth_token>` |
+| `CH-DeviceId` | Connected session's `device_id`, else install UUID | Same `CH-DeviceId` |
+| `CH-Languages` | `en-US` | `en-US` |
+| `CH-Locale` | `en_US` | `en_US` |
+| `Accept` | `application/json` | `application/json` |
+| `Accept-Language` | `en-US;q=1` | `en-US` |
+
+**`CH-DeviceId` rules:**
+- `CH-DeviceId` is an uppercase UUID v4 (`str(uuid.uuid4()).upper()`).
+- Sessions are bound to the device that minted them. `_device_id()` in [routes.py](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py) presents the connected session's `device_id` on **every** call (including unauthenticated and auth-flow calls), falling back to `$HORRIBLE_DATA_DIR/clubhouse-device-id` only when disconnected.
+- Importing an external session (e.g. Clubdeck's `profile.json` holding `token`, `userId`, and `deviceId`) calls `_adopt_device_id(device_id)` so future logins from the node present that same known device.
+
+### Android `AttestationRequest` gate & Clubdeck's exemption
+
+Android clients `26.08.30+` attach a `tokens` → `AttestationRequest` object (`rc_token` reCAPTCHA Enterprise, `integrity_response` Google Play Integrity, and legacy `safety_net_*`) to `POST /start_phone_number_auth`. Standard Android headers (`clubhouse/android/<build>`) without those tokens are rejected with:
+
+```json
+HTTP 400
+{"success": false, "is_blocked": false, "error_message": "login did not pass token validation!"}
+```
+
+Clubhouse maintains a server-side exemption for `User-Agent: clubhouse/android/clubdeck/2578` paired with `CH-AppVersion: 24.01.02`, `CH-AppBuild: 3375`, and `CH-UserID: (null)`. **There is no TLS/JA3 fingerprint requirement** for this exemption: live verification confirms plain Python `httpx.AsyncClient` on Linux succeeds identically to `.NET` `WinHttpHandler` on Windows.
+
+Clubdeck `2.6.5` (`main.prod.js`) conceals this auth profile behind four obfuscation layers (see [clubhouse-sms-auth-bypass.md](../security/clubhouse-sms-auth-bypass.md) for full details):
+1. **Encrypted remote config:** `https://www.clubdeck.app/release/version.json?v=<rand>` carries `ncrypt-js@2.0.0` ciphertext (AES-256-CBC via `scryptSync("please provide a KEY in your .env file or config", "salt", 32)` + 1-byte XOR) containing `profile.v2.userAgentAuth = "clubhouse/android/clubdeck/2578"`.
+2. **Anti-MITM certificate trap:** `get-ssl-certificate("clubhouseapi.com")` checks `cert.issuer.O.includes("Google Trust Services")`; under any proxy CA (Charles, mitmproxy, Fiddler) it silently swaps in the dead decoy `"clubhouse/android/2576"`, and Node `cross-fetch` ignores Chromium `--proxy-server`.
+3. **Split in-memory profiles:** `this.clubdeckProfile` is bound only to `requestMobileAuth` and `completeMobileAuth`; every other method uses `this.profile`.
+4. **Disk scrubbing:** `completeMobileAuth` overwrites `userAgent = "clubhouse/android"` before persisting `profile.json`.
+
+**Telemetry/log hygiene:** `_ch_auth_flow_post()` intentionally uses a plain `httpx.AsyncClient` rather than `instrumented_client` so minted `auth_token` / `refresh_token` / `access_token` payloads never enter the observability ring buffer, and scrubs those keys via `_SECRET_FIELDS` before logging.
+
+### SMS & voice-call handshake semantics
+
+`POST /start_phone_number_auth` (`{"phone_number": "<E.164>"}`) returns `HTTP 200` with `"success": true`, `"is_blocked": false`, and **`"send_rc_token": true` even when working normally**. Whether Clubhouse actually matched an account and dispatched an SMS is indicated by `num_digits` and `previous_sequence`:
+
+| Outcome | Observed `200 OK` JSON | Wire behavior |
+| --- | --- | --- |
+| **Registered E.164 account (SMS sent)** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true,"num_digits":6,"previous_sequence":152}` | Account matched; 6-digit SMS dispatched. |
+| **Valid-format but unregistered / mistyped E.164** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true,"num_digits":6}` | Silent no-op (no `previous_sequence`); follow-up `/complete_phone_number_auth` immediately returns `is_verified: false`, `number_of_attempts_remaining: 0`, `"that code expired. request a new one."`. |
+| **Invalid / unassigned area code (e.g. `+15550100123`)** | `{"success":true,"is_blocked":false,"error_message":null,"send_rc_token":true}` | Silent no-op (neither `num_digits` nor `previous_sequence`). |
+
+Additional handshake facts:
+- **Voice-call verification:** `POST /call_phone_number_auth` (`{"phone_number": "<E.164>"}`) succeeds with `200 {"success": true, "error_message": null}` under `_auth_flow_headers`.
+- **Stateless `complete`:** `POST /complete_phone_number_auth` (`{"phone_number", "verification_code"}`) requires no prior client state from `start`, though the code must match the `CH-DeviceId` / session that requested it (codes requested on a phone app are rejected with `success: true, is_verified: false` and a non-decrementing `number_of_attempts_remaining`). On success it returns `is_verified: true`, `auth_token`, `refresh_token`, and `user_profile`.
+- **Multi-SIM / e-SIM device coupling:** The official mobile app can associate an e-SIM verification attempt with the primary SIM's account by reusing the phone's `CH-DeviceId` / carrier silent auth; issuing `/start_phone_number_auth` with a fresh, isolated `CH-DeviceId` avoids cross-SIM session coupling.
+
+### Per-feature in-room build gate & APK extraction
+
+Clubhouse enforces `CH-AppVersion` / `CH-AppBuild` **per feature inside live rooms**, not at sign-in or room join:
+
+- **Silent passes on stale builds:** `POST /get_feed_v3`, `POST /join_channel` (as audience), `POST /send_channel_message`, and `POST /check_for_update` all succeed on stale builds. In particular, `/check_for_update` answers `{"success": true, "has_update": false}` for stale `26.11.12` / `1039311` as readily as current builds, and out-of-room probes to `/audience_reply` fail the channel check (`400 Invalid channel ID`) before reaching the version check.
+- **Gated in-room routes on stale builds:**
+  - `POST /audience_reply` → `400 {"success": false, "error_message": "We're rolling out new room changes! Please upgrade your app on the App Store or Google Play."}`
+  - `POST /mute_speaker` → `400 {"success": false, "error_message": "Sorry, they need to update their app before this feature will work on them!"}` (the server checks the target `user_id`'s last-seen `CH-AppBuild`; on a self-call, `"they"` is the caller).
+  - `POST /become_speaker` is similarly gated when a build ages out.
+
+**APK extraction & cross-check procedure:**
+1. Run `aapt dump badging <apk>`: `versionName` maps to `CH-AppVersion` and numeric `versionCode` maps to `CH-AppBuild` and `User-Agent: clubhouse/android/<versionCode>`.
+2. Cross-check inside the APK's `classes*.dex`: the new build literal occurs **3 times** (once in the dex containing `CH-AppBuild`; R8 repacks classes across dex files between releases), and the superseded build occurs **0 times**.
+3. Observed Android release progression: `26.08.30` / `1038152` → `26.09.16` / `1038456` → `26.11.12` / `1039311` → `26.11.19` / `1039414` (live as of 2026-11-25).
+
+### Cloudflare edge behavior & 3-way endpoint probing
+
+Live wire traces show `server: cloudflare`, `cf-cache-status: DYNAMIC`, `set-cookie: __cf_bm=...`, `allow: OPTIONS, POST` (or `GET`), and intermittent passive Cloudflare Page Shield `content-security-policy-report-only` headers.
+
+An unauthenticated probe against any `clubhouseapi.com/api/*` path separates into three distinct outcomes:
+
+| Upstream response | Meaning | Actionable takeaway |
+| --- | --- | --- |
+| `401` + JSON `{"detail": "Authentication credentials were not provided."}` + `Allow:` header | Route is live; `Allow:` reveals accepted HTTP verb (`GET` vs `POST`) | Safe to integrate against |
+| `404` + HTML | Route removed upstream | Do not call; feature is retired |
+| `503` + Cloudflare HTML (`"Application temporarily unavailable"`) | Edge rate/abuse gate before Django | Do **not** treat as invalid token; back off polling |
+
+**The `/me` + `/get_feed_v3` Cloudflare `503` throttle:** Cloudflare intermittently serves `503 "Application temporarily unavailable"` specifically on `/me` and `/get_feed_v3` while `/get_profile`, `/get_settings`, `/get_cofollows`, and `/join_channel` succeed normally on the exact same IP, token, `__cf_bm` cookie, and TLS stack. Polling `/me` in a reconnect loop or hammering `/get_feed_v3` triggers it; backing off lets it decay. Consequently, token validation (`POST /auth/token` and `POST /auth/import-clubdeck`) calls **`POST /get_profile` (`{"user_id": <id>}`)**, never `/me`.
+
+---
+
+## REST wire catalog & protocol rules
+
+### Active upstream endpoints
+
+| Group | Method & Path | Request Payload / Query | Notes & Wire Quirks |
+| --- | --- | --- | --- |
+| **Auth** | `POST /start_phone_number_auth` | `{"phone_number": "+1..."}` | `_auth_flow_headers`; check `previous_sequence` for real SMS dispatch |
+| **Auth** | `POST /call_phone_number_auth` | `{"phone_number": "+1..."}` | `_auth_flow_headers`; triggers voice-call code |
+| **Auth** | `POST /complete_phone_number_auth` | `{"phone_number": "+1...", "verification_code": "123456"}` | `_auth_flow_headers`; returns `is_verified`, `auth_token`, `refresh_token`, `user_profile` |
+| **Auth / Update** | `POST /check_for_update` | `{}` | Unauthenticated; keys on `CH-AppBuild` but returns `has_update: false` even on stale gated builds |
+| **Profile** | `POST /get_profile` | `{"user_id": int}` or `{"username": str}` | Validates tokens safely; `notification_type > 0` indicates follow status |
+| **Profile** | `POST /update_bio` | `{"bio": str}` | Updates account bio |
+| **Profile** | `POST /update_name` | `{"name": str}` | Rate-limited upstream; supports Regional Indicator badge letters |
+| **Profile** | `POST /update_username` | `{"username": str}` | Updates handle |
+| **Feed** | `POST /get_feed_v3` | `{"next_cursor"?: str, "topic_key"?: str}` | ~12 rooms/page + `next_cursor` + `available_topics`; `cursor` is silently ignored |
+| **Room Lifecycle** | `POST /create_channel` | `{"is_private", "privacy_level", "source": 5, "is_chat_enabled": true, "chat_permission": 1, "handraise_queue_setting": 2}` | `privacy_level` ∈ `public \| friend \| friend_of_friend \| house`; no `topic` param |
+| **Room Lifecycle** | `POST /set_channel_title` | `{"channel": str, "title": str}` | Called after `create_channel`; may fail transiently (`400 "Invalid operation"`) at `t=0` |
+| **Room Lifecycle** | `POST /join_channel` | `{"channel": str}` | Returns Agora + PubNub tokens, roster, capabilities, `handraise_queue_setting`; leaves prior room |
+| **Room Lifecycle** | `POST /get_channel` | `{"channel": str}` | Requires membership; returns live roster, capabilities, `chat_post_block`, `should_leave` |
+| **Room Lifecycle** | `POST /active_ping` | `{"channel": str}` | Call every `30s`; `should_leave: true` means room ended or kicked |
+| **Room Lifecycle** | `POST /leave_channel` | `{"channel": str}` | Must run *before* deleting local token on sign-out |
+| **Room Lifecycle** | `POST /end_channel` | `{"channel": str}` | Moderator: ends room for all participants |
+| **Stage** | `POST /audience_reply` | `{"channel": str, "raise_hands": bool, "unraise_hands": bool}` | Hand raise/lower in queue modes `2`/`3`; returns `200` no-op even after leaving room |
+| **Stage** | `POST /become_speaker` | `{"channel": str}` | Accepts invite, or requests/joins Open Stage (`handraise_queue_setting: 0`) |
+| **Stage** | `POST /reject_speaker_invite` | `{"channel": str, "user_id": int}` | Declines speaker invite (pass caller `user_id`) |
+| **Stage** | `POST /invite_speaker` | `{"channel": str, "user_id": int}` | Moderator: invites listener to stage |
+| **Stage** | `POST /uninvite_speaker` | `{"channel": str, "user_id": int}` | Moderator: demotes speaker back to audience |
+| **Stage** | `POST /make_moderator` | `{"channel": str, "user_id": int}` | Moderator: promotes speaker to moderator |
+| **Stage** | `POST /mute_speaker` | `{"channel": str, "is_muted": bool, "user_id": int}` | **One-way moderator remote-mute** (`user_id` required; ignores `is_muted: false`) |
+| **Stage** | `POST /mute_other_speakers` | `{"channel": str}` | Moderator: mutes all other speakers |
+| **Moderation** | `POST /block_from_channel` | `{"channel": str, "user_id": int}` | Moderator: removes & blocks user from room |
+| **Moderation** | `POST /update_handraise_queue_setting` | `{"channel": str, "handraise_queue_setting": int}` | `0` open stage, `1` locked/invite-only, `2` everyone, `3` followed by speakers |
+| **Moderation** | `GET /get_handraise_queue` | `?channel=<id>` | **GET-only, moderator-only** (`400 "Invalid request."` for listeners) |
+| **Moderation** | `POST /invite_to_existing_channel` | `{"channel": str, "user_id": int}` | Pings another user to join the room |
+| **Chat & Reactions** | `GET /get_channel_messages` | `?channel=<id>` | Requires membership; default newest-first (add `is_chronological_order=true` for oldest-first) |
+| **Chat & Reactions** | `POST /send_channel_message` | `{"channel": str, "message": str}` | ~280 char cap; `429` burst throttle; `400` on exact duplicate or missing membership |
+| **Chat & Reactions** | `POST /enable_channel_messages` / `/disable_channel_messages` | `{"channel": str}` | Moderator: toggles room chat |
+| **Chat & Reactions** | `POST /set_chat_permission` | `{"channel": str, "chat_permission": int}` | `1` everyone, `2` host/speaker followers, `3` house members / trusted followers |
+| **Chat & Reactions** | `POST /emoji_reaction` | `{"channel": str, "emoji": str}` | Server accepts arbitrary strings without emoji validation; echoed via PubNub |
+| **Chat & Reactions** | `POST /gif_reaction` | `{"channel": str, "giphy_id": str, "target_user_id"?: int}` | Validated Giphy ID; optional `target_user_id` targets one tile |
+| **Room Users** | `POST /get_channel_audience` | `{"channel": str}` | Requires membership; lists listeners |
+| **Room Users** | `GET /search_channel_users` | `?channel=<id>&query=<q>` | Requires membership; searches participants in room |
+| **Social Graph** | `POST /search_users` | `{"query", "followers_only", "following_only", "cofollows_only", "page"?, "page_size"?}` | Returns `user_id` as **string** and omits `is_following` |
+| **Social Graph** | `GET /get_cofollows` | `?user_id=<id>&page=<n>&page_size=<n>` | Replaces removed `/get_following` (`404`) |
+| **Social Graph** | `GET /get_followers` | `?user_id=<id>&page=<n>&page_size=<n>` | Paginated follower list |
+| **Social Graph** | `GET /get_mutual_cofollows` | `?user_id=<id>&page=<n>&page_size=<n>` | Mutual followed users |
+| **Social Graph** | `GET /get_activities` | `?next_cursor=<cursor>` | Opaque cursor pagination; replaces `/get_notifications` (`404`) |
+| **Social Graph** | `POST /follow` / `POST /unfollow` | `{"user_id": int, "source": int}` | `source` must be an integer `SourceLocation` code (`PROFILE=4`, `CHANNEL=5`, `SEARCH=9`, `HALLWAY=14`) |
+| **Houses** | `POST /get_user_social_clubs` | `{"user_id": int, "next_cursor"?: str}` | Lists joined Houses (`social_club_id` is a 64-bit int) |
+| **Houses** | `POST /get_social_club` | `{"social_club_id": int}` \| `{"social_club_slug": str}` \| `{"invite_code": str}` | Returns House metadata, `permissions`, `capabilities`, and live rooms in `items` |
+| **Houses** | `POST /join_social_club` | `{"social_club_id": int}` | Joins an open House |
+| **Houses** | `POST /join_social_club_waitlist` | `{"social_club_id": int, "answer"?: str}` | Joins House waitlist with optional answer |
+| **Houses** | `POST /leave_social_club` | `{"social_club_id": int}` | Leaves House |
+| **Houses** | `POST /leave_social_club_waitlist` | `{"social_club_id": int}` | Withdraws pending waitlist request |
+
+### Removed or gated endpoints (verified `404` / unavailable)
+
+| Retired path | Status / Replacement |
+| --- | --- |
+| `/get_channels`, `/search_channels` | `404` — replaced by `POST /get_feed_v3` (and `/search` rejects `CHANNEL`, `SOCIAL_CLUB`, `HOUSE`, `CLUB` in `limit_to_object_types`) |
+| `/get_following`, `/get_notifications` | `404` — replaced by `GET /get_cofollows` and `GET /get_activities` |
+| `/accept_speaker_invite` | `404` — replaced by `POST /become_speaker` |
+| `/update_is_muted`, `/unmute_speaker` | `404` — self-mute uses Agora `localAudioTrack.setMuted()`; mod remote-mute uses `/mute_speaker` |
+| `/update_is_ask_to_join_allowed` | `404` — replaced by `POST /update_handraise_queue_setting` |
+| `/get_club`, `/get_club_members`, `/follow_club`, `/unfollow_club`, `/get_house*` | `404` — legacy Clubs removed; Houses use `social_club` routes above |
+| `/get_events`, `/edit_event`, `/delete_event`, `/get_online_friends` | `404` |
+| `/make_channel_public`, `/make_channel_social`, `/update_skintone` | `404` |
+| `/get_room_recap`, `/get_channel_shares`, `/get_karma_details`, `/get_replays` | `404` / `"Not available"` / requires `social_club_id` |
+
+### Room lifecycle, membership invariants & stage modes
+
+1. **Single-room upstream invariant:** `POST /join_channel` for Room B immediately moves the account out of Room A server-side. Clients must tear down Room A **before** calling `join_channel`, and update `activeChannel` **immediately** when `join_channel` resolves (before Agora, `getUserMedia`, or PubNub setup).
+2. **Membership precondition on reads:** `get_channel` (`400` + `should_leave: true`), `get_channel_audience` (`400`), `get_channel_messages` (`400`), and `search_channel_users` (`400`) all fail unless the account is currently in the channel. `audience_reply` is the sole outlier: it answers `200 OK` as a silent no-op for a room already left.
+3. **Raw `join_channel` quirks:** Top-level `user_id`, `num_speakers`, and `num_all` in Clubhouse's raw JSON may be `null` (`user_profile_id` carries the caller's ID; counts must be derived from `users[]`), `rtm_token` is `""` (`0` chars), `agora_native_mute` is `true`, and `feature_flags` advertises `["AGORA_AUDIO_PROFILE_MUSIC_STANDARD_STEREO", "MUSIC_STANDARD_STEREO"]`.
+4. **Stage queue modes (`handraise_queue_setting`):**
+   - `0` (**Open Stage**, `is_handraise_enabled: false`): Listeners join stage via `POST /become_speaker` (`{"channel"}`), not `/audience_reply`. If `user_capabilities.auto_mod.must_request_stage` is `true`, `/become_speaker` queues the request to the host and answers **HTTP `400`** `{"success": false, "error_message": "Your request was sent to the host", "error_code": "channel_routed_to_queue"}` — this is a successful queued state, not an error.
+   - `1` (**Invite Only / Locked**, `is_handraise_enabled: false`): Only moderators can invite (`POST /invite_speaker`).
+   - `2` (**Request to Join — Everyone**, `is_handraise_enabled: true`): Listeners raise/lower hand via `POST /audience_reply`.
+   - `3` (**Followed by Speakers**, `is_handraise_enabled: true`): Same `/audience_reply` flow, restricted to followers.
+   - **Moderator queue-accept race:** Accepting a raised hand from `get_handraise_queue` promotes the user on Clubhouse's server immediately (`add_speaker` on PubNub). A subsequent `POST /become_speaker` returns `400 {"success": false, "error_message": ""}` because the caller is already on stage; clients probe `POST /join_channel` to fetch speaker tokens.
+
+### Houses (`social_club`) & 64-bit integer IDs
+
+- **64-bit ID safety:** `social_club_id` values are 19-digit signed integers (e.g. `7453960827273782416`), which exceed JavaScript's `Number.MAX_SAFE_INTEGER` (`9007199254740991`). Upstream expects an integer `social_club_id` in POST JSON; the FastAPI ↔ TypeScript boundary must serialize `social_club_id` as a decimal `str` so browser JSON parsing never rounds the low digits.
+- **In-room chat unlocking:** Rooms linked to a House with `chat_permission: 3` set `user_capabilities.can_post_to_chat: false` (and often `chat_post_block`) for non-members. Calling `POST /join_social_club` and re-polling `POST /get_channel` unlocks `can_post_to_chat: true` in place without rejoining Agora or PubNub.
+
+### Chat, rate limits, reactions, GIFs & Unicode encodings
+
+- **Chat ordering & errors:** `GET /get_channel_messages` returns the latest page **newest-first** by default (pass `is_chronological_order=true` to page from `t=0`). `POST /send_channel_message` (max ~280 chars) returns `400 "Invalid channel ID"` for nonexistent rooms, `400 "cannot send message"` when not in the room or `can_post_to_chat: false`, `429 "Less is more! Please wait a bit and try again."` when burst-throttled (observed 3–7 s apart; clients space sends ≥3 s and back off 5 s / 10 s on `429`), and `400 "Looks like that's been said already!"` on exact repeats.
+- **Unvalidated reaction strings (`POST /emoji_reaction`):** Clubhouse does not validate `emoji` against `emoji_reaction_options` or emoji code points, broadcasting arbitrary text verbatim via `new_channel_reaction` ([clubhouse-reaction-text-injection.md](../security/clubhouse-reaction-text-injection.md)). Our client caps outbound text reactions at 64 Unicode code points (single line, no control/bidi/line-separator chars) and fills Letterlike Symbols holes (`ℎ`, `ℬ`, `ℭ`, etc.) in Mathematical Alphanumeric styling so no unassigned `\p{Cn}` code points are emitted.
+- **GIF reactions (`POST /gif_reaction`):** Uses a validated `giphy_id` (not an arbitrary URL) plus optional `target_user_id`. Incoming GIF URLs are restricted to HTTPS allow-listed hosts (`giphy.com`, `tenor.com`, `tenor.co`, `clubhouse.com`, `clubhouseapi.com`, `clubhouse-prod.s3.amazonaws.com`).
+- **Badge-letter names (`POST /update_name`):** Spelled using Regional Indicator Symbols (`U+1F1E6`–`U+1F1FF`) fenced with Zero-Width Space (`U+200B`) so adjacent letters do not pair into country flags (`P+R` → `🇵🇷`) while keeping unfenced two-letter flags intact.
+
+---
+
+## Plane 2 — PubNub PAMv3 real-time signaling
+
+### Connection parameters & PAMv3 CBOR tokens
+
+| Parameter | Value |
+| --- | --- |
+| `subscribeKey` | `sub-c-a4abea84-9ca3-11ea-8e71-f2b83ac9263d` |
+| `publishKey` | `pub-c-6878d382-5ae6-4494-9099-f930f938868b` |
+| `origin` | `clubhouse.pubnubapi.com` (returned in `join_channel.pubnub_origin`) |
+| `userId` | `String(myUserId)` |
+| Token mechanism | Base64url CBOR **PAMv3** token — must be applied with `pubnub.setToken(token)`, **never** `authKey` |
+
+**Token length & heartbeat tiers observed on the wire:**
+- Listener join without chat permissions: `pubnub_token` = **368 chars**, `pubnub_heartbeat_value: 30`, `pubnub_heartbeat_interval: 14`.
+- Stage promotion (`/become_speaker`) or listener join with `can_post_to_chat: true`: `pubnub_token` = **444 chars**, `pubnub_heartbeat_value: 20`, `pubnub_heartbeat_interval: 9`.
+- **Critical rule:** Never infer speaker role from `pubnub_token.length > 400`, because audience listeners in chat-enabled rooms also receive a 444-char PAMv3 token. Authoritative speaker status comes strictly from `users[].is_speaker`.
+
+### Channel subscription topology
+
+| Channel pattern | Scope | When subscribed |
+| --- | --- | --- |
+| `channel_all.<channel>` | Room-wide broadcasts (joins, leaves, stage moves, chat, reactions) | Every join |
+| `channel_user.<channel>.<myUserId>` | Room-scoped private inbox (`invite_speaker`, `uninvite_speaker`, targeted `mute_speaker`) | Every join |
+| `users.<myUserId>` | Account-wide inbox | Every join |
+| `channel_speakers.<channel>` | Stage-only events | On join if `is_speaker`, or added during `upgradeToSpeaker` |
+
+### Event actions & payload asymmetries
+
+Clubhouse PubNub payloads are asymmetric across `action` types — notably `invite_speaker` omits `user_id`, `new_channel_reaction` puts the sender under `action_user_profile`, and `mute_speaker` to `channel_user.*` omits both `user_id` and `is_muted`:
+
+| `action` | Channel | Identity fields | Semantics & gotchas |
+| --- | --- | --- | --- |
+| `join_channel` | `channel_all.*` | `user_profile` / `user` / `user_id` | Adds user with `is_speaker`, `is_moderator`; keep caller's local `isMuted` if self |
+| `leave_channel` | `channel_all.*` | `user_profile` / `user_id` | Removes user from room roster |
+| `add_speaker` / `make_speaker` / `accept_speaker_invite` | `channel_all.*` | `user_profile`, **`user_profile_id`**, or `user_id` | Promotes to stage; if target is self, triggers `upgradeToSpeaker()` |
+| `remove_speaker` | `channel_all.*` | `user_id` / `user_profile` | **Demotes speaker to audience** (`is_speaker: false`), does **not** remove from room; if self, triggers `demoteFromSpeaker()` |
+| `make_moderator` / `lose_moderator` | `channel_all.*` | `user_id` / `user_profile_id` | Grants/revokes moderator (`make_moderator` also implies `is_speaker: true`) |
+| `invite_speaker` | `channel_user.<ch>.<uid>` | **`from_user_id`**, `from_name`, `from_photo_url` (**no `user_id`**) | Recipient is implied by the private `channel_user.*` channel |
+| `uninvite_speaker` | `channel_user.<ch>.<uid>` | Optional `user_id` / `to_user_id` | Clears pending speaker invite banner |
+| `reject_speaker_invite` | `channel_all.*` | `user_id` / `user_profile` | Marks `is_speaker: false`, clears `handRaised` |
+| `raise_hands` / `hand_raised` | `channel_all.*` | `user_id` / `user_profile` | Sets `handRaised: true` |
+| `lower_hands` / `unraise_hands` | `channel_all.*` | `user_id` / `user_profile` | Sets `handRaised: false` |
+| `mute_speaker` / `update_muted` | `channel_user.<ch>.<uid>` or `channel_all.*` | Often **no `user_id` and no `is_muted`** on `channel_user.*` | Defaults `is_muted` to `true`; if `channel_user.*` / `users.*` with no target ID, applies to caller |
+| `mute` / `unmute` | `channel_all.*` | `user_id` / `user_profile` | Sets remote speaker's `isMuted` |
+| `new_channel_message` / `chat_message` / `chat` / `post_to_chat` | `channel_all.*` | `user_profile` / `user` / `from_*` | Chat message in `text` / `body` / `message`; timestamp = `Math.floor(Number(event.timetoken) / 10000)` |
+| `new_channel_reaction` | `channel_all.*` | **`action_user_profile`** (not `user_profile`), optional `target_user_id` | Contains `emoji`, `reaction`, `giphy_id`, or `gif_url`. **Never scan `action_user_profile.photo_url`** as a GIF (it is on Clubhouse's CDN allowlist) |
+| `end_channel` / `remove_from_channel` | `channel_all.*` / `channel_user.*` | `user_id` (optional on `end_channel`) | Tears down local Agora/PubNub session and leaves room |
+
+---
+
+## Plane 3 — Agora RTC & WebRTC media plane
+
+### Session configuration & token privilege tiers
+
+- **Agora App ID:** `938d7e95aeaa4f4ca1f416ab40a498d9` (`CLUBCARD_AGORA_APP_ID`).
+- **Client mode:** `AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' })`, joined via `client.join(APP_ID, channel, token, myUserId)` where `uid` is the numeric Clubhouse `user_id`.
+- **RTM retired:** `rtm_token` in `/join_channel` is `""` (`0` chars) and `null` in `/become_speaker`; all signaling runs over PubNub.
+- **Two Agora token lengths:**
+  - **Audience (subscriber-only):** `159` chars. Calling `client.publish()` under a listener token is rejected by the Agora SFU (or poisons `localTrackMap` so later audio is dropped), so `localAudioTrack` must remain unpublished until stage promotion.
+  - **Speaker (publisher + subscriber):** `175` chars (+16 bytes carrying publish privilege expiry timestamps).
+
+### In-place stage promotion (`upgradeToSpeaker`) & token expiry
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant UI as useClubhouseVoice.ts
+    participant API as FastAPI / clubhouseapi.com
+    participant PN as PubNub (clubhouse.pubnubapi.com)
+    participant AG as Agora RTC SFU
+
+    Note over UI,AG: Joined as audience (159-char Agora subscriber token, localAudioTrack NOT published)
+    alt Listener clicks Join Stage / Accept Stage
+        UI->>API: POST /become_speaker {"channel"}
+        alt handraise_queue_setting=0 and auto_mod.must_request_stage=true
+            API-->>UI: 400 channel_routed_to_queue (normalized queued=true)
+        else Promoted immediately
+            API-->>UI: 200 {token (175 chars), pubnub_token (444 chars), should_join_muted}
+        end
+    else Moderator promoted via PubNub or queue
+        PN-->>UI: add_speaker / make_moderator (channel_all.*)
+        UI->>API: POST /join_channel {"channel"} (fetch fresh 175-char + 444-char tokens)
+        API-->>UI: 200 {token, pubnub_token, users[]}
+    end
+
+    UI->>PN: pubnub.setToken(pubnub_token)
+    UI->>PN: pubnub.subscribe(["channel_speakers.{channel}"])
+    UI->>AG: client.renewToken(agoraToken)
+    UI->>UI: installWebRtcBundleFix()
+    UI->>AG: client.publish(localAudioTrack)
+    UI->>AG: localAudioTrack.setMuted(shouldMute)
+```
+
+- Agora emits `token-privilege-will-expire` and `token-privilege-did-expire`; both call `POST /join_channel` to fetch fresh Agora + PubNub tokens and apply `pubnub.setToken()` + `client.renewToken()` in place.
+
+### Stage self-mute vs. moderator remote-mute (`agora_native_mute: true`)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as Client (Stage Speaker)
+    participant API as clubhouseapi.com
+    participant PN as PubNub (channel_user.ch.uid)
+    participant AG as Agora RTC SFU (Peers)
+
+    Note over Caller,AG: Self-Mute / Self-Unmute (Correct Path)
+    Caller->>Caller: humanGain.gain.value = muted ? 0 : 1
+    Caller->>AG: localAudioTrack.setMuted(muted)
+    AG-->>Caller: Other clients receive user-info-updated ("mute-audio" / "unmute-audio")
+
+    Note over Caller,PN: Why calling POST /mute_speaker on self-unmute fails
+    Caller-xAPI: POST /mute_speaker {channel, is_muted: false, user_id: self}
+    API-->>Caller: 200 {"success": true} (ignores is_muted: false)
+    API-->>PN: ~120ms later: {"action": "mute_speaker"} (no is_muted field)
+    PN-->>Caller: Listener defaults is_muted ?? true — snaps mic back to muted!
+```
+
+- Upstream has **no** `/unmute_speaker` endpoint (`404`), and `POST /mute_speaker` (`{"channel", "user_id"}`) is a **one-way moderator remote-mute**. Stage self-mute/unmute is handled purely through `localAudioTrack.setMuted(boolean)` (`agora_native_mute: true`), while incoming PubNub `mute_speaker` events still honor genuine moderator mutes.
+
+### Remote track sweep, speaker attribution & WebAudio invariants
+
+- **Post-join `remoteUsers` sweep:** `remoteUser.audioTrack` is `undefined` until `client.subscribe(remoteUser, 'audio')` resolves. After `client.join()`, the client must iterate `client.remoteUsers` and subscribe per user (`Promise.all` with per-user `try/catch`) and deduplicate by `MediaStreamTrack.id` before connecting into `sttBus` so `user-published` does not double-sum tracks.
+- **Speaker attribution:** `client.enableAudioVolumeIndicator()` emits `volume-indicator` every 200 ms with `[{ uid, level }]`. Storing raw levels off-state (`session.rawVolumes`) lets the 50 ms VAD loop attribute each utterance to the loudest speaker without triggering 5 Hz React re-renders.
+- **WebAudio & teardown safety:**
+  - Never call `audioCtx.close()` on leave — `mixer.getContext()` is shared across the entire dashboard. Disconnect per-room nodes (`humanGain`, `MediaStreamDestination`, `micSource`) and stop only the physical `MediaStream` tracks.
+  - Retain `session.micSource` (`MediaStreamAudioSourceNode`) on the session object until teardown so Chromium's Oilpan GC cannot collect it and silently silence mic capture.
+  - Bound network steps (`20s` Agora join, `10s` publish, `2s` non-fatal `audioCtx.resume()`), and call `session.teardown()` directly inside `joinRoom`'s `catch` rather than `leaveRoom()` (which queues onto `session.serialize` behind the still-running `joinRoom` and deadlocks).
+
+### RFC 8843 WebRTC BUNDLE Opus SDP collision (`webrtcBundleFix.ts`)
+
+`agora-rtc-sdk-ng@4.24.4` groups multiple `m=audio` sections (`mid:1`, `mid:2`, …) into a single `a=group:BUNDLE 0 1 2 …` SDP on one `RTCPeerConnection`, but generates inconsistent Opus (`payload_type: 111`) attributes across sections:
+
+- On `mid:1`, `updateRemoteRTPCapabilities` keeps `a=fmtp:111 minptime=10;useinbandfec=1` (when `_isUseLocalCodecs` is true) or runs `Lee()`, injecting `sprop-stereo=1;stereo=1`.
+- When adding a second `m=audio` section (`mid:2`):
+  - `createOrRecycleSendMedia` (subscribing to a remote speaker) calls `Lee()` and injects `sprop-stereo=1;stereo=1`.
+  - `createOrRecycleRecvMedia` (publishing a local track) calls `vee()` (omitting `sprop-stereo=1;stereo=1`) and `Iee()` (stripping `a=rtcp-fb:111 transport-cc` when `twcc === false`).
+
+Chromium 130+ / Electron 44 (`ValidateBundleSettings` in `third_party/webrtc/pc/sdp_offer_answer.cc:578`) rejects that SDP with:
+
+```text
+INVALID_PARAMETER: A BUNDLE group contains a codec collision between
+{payload_type: 111, codec: {mime_type: audio/opus, ...}}
+Warning: Inconsistent congestion control feedback types, ignoring all.
+```
+
+[`webrtcBundleFix.ts`](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/webrtcBundleFix.ts) (`installWebRtcBundleFix` / `harmonizeBundledSdp`) wraps `RTCPeerConnection.prototype.setRemoteDescription` and `setLocalDescription` to:
+1. Intersect `a=fmtp:<pt>` key/value parameters across all bundled `m=` sections (stripping asymmetric `sprop-stereo=1;stereo=1`, backfilling canonical `a=fmtp:<pt>` into sections that omitted it, or dropping `a=fmtp:<pt>` across all sections if the intersection is empty).
+2. Union `a=rtcp-fb:<pt>` tokens across every bundled `m=` section declaring `a=rtpmap:<pt>`, preserving `transport-cc`.

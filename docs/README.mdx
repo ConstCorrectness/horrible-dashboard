@@ -123,6 +123,10 @@ flowchart TB
   sequence diagrams of the websocket protocols across situations (one user/two tabs,
   two users direct, via a relay intermediary, collaborative panes, agent-to-agent,
   peer chat) and the proposed **lobby** (P2P + intermediary + discovery) design.
+- [Clubhouse wire protocols](architecture/clubhouse-protocols.mdx) — reverse-engineered
+  three-plane specification for Clubhouse: HTTPS control plane & Clubdeck attestation
+  exemption, PubNub PAMv3 real-time signaling & channel asymmetries, and Agora RTC /
+  WebRTC Opus BUNDLE audio.
 - [Share relay](architecture/share-relay.mdx) — the public half of screen sharing:
   WHIP ingest, SFU fan-out, WHEP playback, link tokens, and why the ingest URL
   never reaches a guest.
@@ -193,7 +197,10 @@ layout shell and how it behaves in the browser vs the desktop app:
   accounts the node holds credentials for, surfaced as tiles on the home page; each
   connector owns its connect flow, its encrypted server-side credential, and the agent
   tools it unlocks. Includes the Google Drive → library sync.
-- [Clubhouse](modules/clubhouse.mdx)
+- [Clubhouse](modules/clubhouse.mdx) — Clubdeck-style onboarding, live rooms, Houses
+  (`social_club`), `Clubhouse_DJ`, and the real-time voice agent (see
+  [Clubhouse wire protocols](architecture/clubhouse-protocols.mdx) for the full
+  upstream wire specification).
 - [Scratch](modules/scratch.mdx)
 - [Editor](modules/editor.mdx)
 - [Terminal](modules/terminal.mdx)

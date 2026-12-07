@@ -32,6 +32,11 @@ import {
   updateClubhouseChatSettings,
   searchClubhouseUsers,
   getClubhouseFollowing,
+  getClubhouseHouses,
+  getClubhouseHouse,
+  joinClubhouseHouse,
+  leaveClubhouseHouse,
+  leaveClubhouseHouseWaitlist,
   type Channel,
   type ChannelUser,
   type FeedTopic,
@@ -39,6 +44,8 @@ import {
   type SearchUserResult,
   type UserSearchScope,
   type FollowUser,
+  type SocialClubSummary,
+  type SocialClubDetail,
   type TtsVoiceOption,
   searchClubhouseGiphy,
   type GiphyResult,
@@ -348,7 +355,16 @@ export function RoomsPanel() {
 
   const [followingLoading, setFollowingLoading] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<'rooms' | 'people'>('rooms');
+  const [activeTab, setActiveTab] = useState<'rooms' | 'houses' | 'people'>('rooms');
+  const [myHouses, setMyHouses] = useState<SocialClubSummary[]>([]);
+  const [loadingHouses, setLoadingHouses] = useState(false);
+  const [housesError, setHousesError] = useState<string | null>(null);
+  const [houseLookupInput, setHouseLookupInput] = useState('');
+  const [selectedHouse, setSelectedHouse] = useState<SocialClubDetail | null>(null);
+  const [loadingHouse, setLoadingHouse] = useState(false);
+  const [houseActionBusy, setHouseActionBusy] = useState(false);
+  const [houseActionError, setHouseActionError] = useState<string | null>(null);
+  const [waitlistAnswer, setWaitlistAnswer] = useState('');
   const [peopleSearchQuery, setPeopleSearchQuery] = useState('');
   const [peopleSearchScope, setPeopleSearchScope] = useState<UserSearchScope>('all');
   const [peopleSearchResults, setPeopleSearchResults] = useState<SearchUserResult[]>([]);
@@ -1044,6 +1060,7 @@ export function RoomsPanel() {
     speakerInvite,
     speakingVolumes,
     chatDisabledReason,
+    isClubMember,
     liveCaption,
     reactionOptions,
     handraiseQueueSetting,
@@ -1071,6 +1088,7 @@ export function RoomsPanel() {
     sendReaction,
     sendGif,
     syncChannelDetails,
+    refreshRoomCapabilities,
     getNetworkInsights,
     getEarsHealth,
   } = useClubhouseVoice({
@@ -2437,6 +2455,197 @@ export function RoomsPanel() {
     return null;
   })();
 
+  const parseHouseRef = (raw: string): { ref: string; inviteCode?: string } | null => {
+    const q = raw.trim();
+    if (!q) return null;
+    const inviteMatch = /clubhouse\.com\/invite\/([A-Za-z0-9:_-]+)/.exec(q);
+    if (inviteMatch) {
+      return { ref: inviteMatch[1], inviteCode: inviteMatch[1] };
+    }
+    const houseUrlMatch = /clubhouse\.com\/house\/([A-Za-z0-9_-]+)(?:[/?:#]|$)/.exec(q);
+    if (houseUrlMatch) {
+      return { ref: houseUrlMatch[1] };
+    }
+    const deepLinkMatch = /clubhouse:\/\/house\/(\d+)/.exec(q);
+    if (deepLinkMatch) {
+      return { ref: deepLinkMatch[1] };
+    }
+    if (/^\d{6,}$/.test(q)) {
+      return { ref: q };
+    }
+    if (/^[a-z0-9][a-z0-9-]{1,120}$/.test(q)) {
+      return { ref: q };
+    }
+    return null;
+  };
+
+  const directHouseRef = (() => {
+    const q = searchQuery.trim();
+    if (!q) return null;
+    if (
+      /clubhouse\.com\/house\//.test(q) ||
+      /clubhouse:\/\/house\//.test(q) ||
+      /^\d{10,}$/.test(q)
+    ) {
+      return parseHouseRef(q);
+    }
+    return null;
+  })();
+
+  const loadMyHouses = async () => {
+    setLoadingHouses(true);
+    setHousesError(null);
+    try {
+      const res = await getClubhouseHouses();
+      setMyHouses(res.houses ?? []);
+    } catch (err) {
+      setHousesError(err instanceof Error ? err.message : 'Failed to load houses');
+    } finally {
+      setLoadingHouses(false);
+    }
+  };
+
+  useEffect(() => {
+    if (state === 'ready' && activeTab === 'houses' && myHouses.length === 0 && !loadingHouses) {
+      void loadMyHouses();
+    }
+  }, [state, activeTab]);
+
+  const openHouseModal = async (houseRef: string, inviteCode?: string) => {
+    setLoadingHouse(true);
+    setHouseActionError(null);
+    setWaitlistAnswer('');
+    try {
+      const detail = await getClubhouseHouse(houseRef, inviteCode);
+      setSelectedHouse(detail);
+    } catch (err) {
+      toastsStore.add(
+        'error',
+        'House Lookup Failed',
+        err instanceof Error ? err.message : 'Could not load House details',
+      );
+    } finally {
+      setLoadingHouse(false);
+    }
+  };
+
+  const handleJoinHouse = async (
+    houseOrId:
+      | string
+      | {
+          social_club_id: string;
+          is_membership_open?: boolean | null;
+          waitlist_enabled?: boolean | null;
+          is_waitlist_answer_required?: boolean | null;
+        },
+    opts?: { waitlist?: boolean; answer?: string },
+  ) => {
+    const socialClubId =
+      typeof houseOrId === 'string' ? houseOrId : houseOrId.social_club_id;
+    setHouseActionBusy(true);
+    setHouseActionError(null);
+    try {
+      let target: SocialClubDetail | null =
+        selectedHouse?.social_club_id === socialClubId ? selectedHouse : null;
+      let useWaitlist = opts?.waitlist;
+
+      if (typeof houseOrId === 'string' && useWaitlist === undefined) {
+        target = await getClubhouseHouse(socialClubId);
+        if (!target.is_membership_open && !target.is_member) {
+          setSelectedHouse(target);
+          return;
+        }
+        useWaitlist = false;
+      } else if (typeof houseOrId !== 'string' && useWaitlist === undefined) {
+        if (houseOrId.is_membership_open === false) {
+          if (houseOrId.is_waitlist_answer_required && !opts?.answer?.trim()) {
+            setHouseActionError('Please enter an answer to join the waitlist.');
+            return;
+          }
+          useWaitlist = Boolean(houseOrId.waitlist_enabled);
+        } else {
+          useWaitlist = false;
+        }
+      }
+
+      const res = await joinClubhouseHouse(socialClubId, {
+        waitlist: Boolean(useWaitlist),
+        answer: opts?.answer,
+      });
+      if (!res.success && res.message) {
+        setHouseActionError(res.message);
+        return;
+      }
+
+      toastsStore.add(
+        'success',
+        useWaitlist ? 'Joined House Waitlist' : 'Joined House',
+        useWaitlist
+          ? 'Your request to join this House has been submitted.'
+          : 'You are now a member of this House.',
+      );
+
+      try {
+        const refreshed = await getClubhouseHouse(socialClubId);
+        setSelectedHouse((prev) =>
+          prev?.social_club_id === socialClubId || target?.social_club_id === socialClubId
+            ? refreshed
+            : prev,
+        );
+      } catch {
+        /* best effort */
+      }
+      void loadMyHouses();
+      if (joined && activeChannel) {
+        await refreshRoomCapabilities().catch(() => {});
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to join House';
+      setHouseActionError(msg);
+      toastsStore.add('error', 'House Join Failed', msg);
+    } finally {
+      setHouseActionBusy(false);
+    }
+  };
+
+  const handleLeaveHouse = async (socialClubId: string) => {
+    setHouseActionBusy(true);
+    setHouseActionError(null);
+    try {
+      await leaveClubhouseHouse(socialClubId);
+      toastsStore.add('info', 'Left House', 'You left the House.');
+      const refreshed = await getClubhouseHouse(socialClubId).catch(() => null);
+      if (refreshed) setSelectedHouse(refreshed);
+      void loadMyHouses();
+      if (joined && activeChannel) {
+        await refreshRoomCapabilities().catch(() => {});
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to leave House';
+      setHouseActionError(msg);
+      toastsStore.add('error', 'Leave House Failed', msg);
+    } finally {
+      setHouseActionBusy(false);
+    }
+  };
+
+  const handleLeaveHouseWaitlist = async (socialClubId: string) => {
+    setHouseActionBusy(true);
+    setHouseActionError(null);
+    try {
+      await leaveClubhouseHouseWaitlist(socialClubId);
+      toastsStore.add('info', 'Waitlist Canceled', 'Left the House waitlist.');
+      const refreshed = await getClubhouseHouse(socialClubId).catch(() => null);
+      if (refreshed) setSelectedHouse(refreshed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to leave waitlist';
+      setHouseActionError(msg);
+      toastsStore.add('error', 'Waitlist Error', msg);
+    } finally {
+      setHouseActionBusy(false);
+    }
+  };
+
   // Filter and sort channels based on multi-term search query and sort mode
   const filteredChannels = (() => {
     const rawQuery = searchQuery.toLowerCase().trim();
@@ -2583,6 +2792,313 @@ export function RoomsPanel() {
       getInsights={getNetworkInsights}
       channelName={activeChannel}
     />
+  );
+
+  const houseModal = (selectedHouse || loadingHouse) && (
+    <div
+      className="ch-modal-overlay"
+      onClick={() => {
+        if (!loadingHouse && !houseActionBusy) setSelectedHouse(null);
+      }}
+    >
+      <div
+        className="ch-modal-card"
+        style={{ maxWidth: '460px', maxHeight: '85vh', overflowY: 'auto' }}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ch-modal-header">
+          <h3 className="ch-modal-title">
+            {selectedHouse?.name || 'Loading House…'}
+          </h3>
+          <button
+            type="button"
+            className="ch-modal-close"
+            onClick={() => setSelectedHouse(null)}
+            disabled={houseActionBusy}
+          >
+            ✕
+          </button>
+        </div>
+
+        {loadingHouse && !selectedHouse ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', padding: '1rem 0' }}>
+            <div className="ch-spinner" />
+            <span style={{ color: 'var(--text-dim)', fontSize: '0.85rem' }}>
+              Fetching House details…
+            </span>
+          </div>
+        ) : (
+          selectedHouse && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                {selectedHouse.photo_url ? (
+                  <img
+                    src={selectedHouse.photo_url}
+                    alt=""
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '12px',
+                      objectFit: 'cover',
+                      flexShrink: 0,
+                      border: '1px solid rgba(255,255,255,0.1)',
+                    }}
+                  />
+                ) : (
+                    <div
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '12px',
+                      background: 'rgba(99, 102, 241, 0.2)',
+                      color: 'var(--accent)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontWeight: 700,
+                      fontSize: '1.15rem',
+                      flexShrink: 0,
+                    }}
+                  >
+                    {(selectedHouse.name || 'H').slice(0, 1).toUpperCase()}
+                  </div>
+                )}
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '0.45rem',
+                      flexWrap: 'wrap',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        padding: '0 0.5rem',
+                        height: '20px',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        borderRadius: '999px',
+                        fontWeight: 600,
+                        background: selectedHouse.is_member
+                          ? 'rgba(16, 185, 129, 0.16)'
+                          : selectedHouse.viewer_is_waitlisted
+                            ? 'rgba(245, 158, 11, 0.16)'
+                            : selectedHouse.is_membership_open
+                              ? 'rgba(59, 130, 246, 0.16)'
+                              : 'rgba(148, 163, 184, 0.14)',
+                        color: selectedHouse.is_member
+                          ? 'var(--success)'
+                          : selectedHouse.viewer_is_waitlisted
+                            ? 'var(--warn)'
+                            : selectedHouse.is_membership_open
+                              ? 'var(--accent)'
+                              : 'var(--text)',
+                      }}
+                    >
+                      {selectedHouse.is_member
+                        ? 'Member'
+                        : selectedHouse.viewer_is_waitlisted
+                          ? 'Waitlisted'
+                          : selectedHouse.is_membership_open
+                            ? 'Open House'
+                            : selectedHouse.waitlist_enabled
+                              ? 'Waitlist'
+                              : 'Invite Only'}
+                    </span>
+                    {typeof selectedHouse.num_members === 'number' && (
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                        {selectedHouse.num_members.toLocaleString()} members
+                      </span>
+                    )}
+                    {selectedHouse.recent_activity_summary && (
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-dim)' }}>
+                        · {selectedHouse.recent_activity_summary}
+                      </span>
+                    )}
+                  </div>
+                  {selectedHouse.founder_name && (
+                    <p
+                      style={{
+                        margin: '0.25rem 0 0 0',
+                        fontSize: '0.76rem',
+                        color: 'var(--text-dim)',
+                      }}
+                    >
+                      Founded by {selectedHouse.founder_name}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {selectedHouse.description && (
+                <p
+                  style={{
+                    margin: 0,
+                    fontSize: '0.82rem',
+                    lineHeight: 1.45,
+                    color: 'var(--text)',
+                    whiteSpace: 'pre-wrap',
+                  }}
+                >
+                  {selectedHouse.description}
+                </p>
+              )}
+
+              {houseActionError && (
+                <p className="widget-error" style={{ margin: 0, fontSize: '0.78rem' }}>
+                  {houseActionError}
+                </p>
+              )}
+
+              {selectedHouse.is_member ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="ch-btn-leave-quietly"
+                    disabled={houseActionBusy}
+                    onClick={() => void handleLeaveHouse(selectedHouse.social_club_id)}
+                  >
+                    {houseActionBusy ? 'Leaving…' : 'Leave House'}
+                  </button>
+                </div>
+              ) : selectedHouse.viewer_is_waitlisted ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="ch-btn-action"
+                    disabled={houseActionBusy}
+                    onClick={() => void handleLeaveHouseWaitlist(selectedHouse.social_club_id)}
+                  >
+                    {houseActionBusy ? 'Updating…' : 'Cancel Waitlist Request'}
+                  </button>
+                </div>
+              ) : selectedHouse.is_membership_open ? (
+                <button
+                  type="button"
+                  className="ch-btn-submit"
+                  disabled={houseActionBusy}
+                  onClick={() =>
+                    void handleJoinHouse(selectedHouse, { waitlist: false })
+                  }
+                >
+                  {houseActionBusy ? 'Joining House…' : '+ Join House'}
+                </button>
+              ) : selectedHouse.waitlist_enabled ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                  {selectedHouse.waitlist_question_enabled && (
+                    <div className="ch-form-group" style={{ margin: 0 }}>
+                      <label className="ch-label" style={{ fontSize: '0.76rem' }}>
+                        {selectedHouse.waitlist_question || 'Why do you want to join this house?'}
+                        {selectedHouse.is_waitlist_answer_required ? ' *' : ''}
+                      </label>
+                      <input
+                        className="ch-text-input"
+                        type="text"
+                        placeholder="Your answer..."
+                        value={waitlistAnswer}
+                        onChange={(e) => setWaitlistAnswer(e.target.value)}
+                        style={{ padding: '0 0.65rem' }}
+                      />
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="ch-btn-submit"
+                    disabled={
+                      houseActionBusy ||
+                      (Boolean(selectedHouse.is_waitlist_answer_required) && !waitlistAnswer.trim())
+                    }
+                    onClick={() =>
+                      void handleJoinHouse(selectedHouse, {
+                        waitlist: true,
+                        answer: waitlistAnswer,
+                      })
+                    }
+                  >
+                    {houseActionBusy ? 'Submitting…' : 'Join Waitlist'}
+                  </button>
+                </div>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                  This House is invite-only and does not accept open joins or waitlist requests.
+                </p>
+              )}
+
+              <div
+                style={{
+                  borderTop: '1px solid rgba(255,255,255,0.08)',
+                  paddingTop: '0.75rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.5rem',
+                }}
+              >
+                <strong style={{ fontSize: '0.76rem', color: 'var(--text-dim)' }}>
+                  Live Rooms in this House ({selectedHouse.live_channels.length})
+                </strong>
+                {selectedHouse.live_channels.length === 0 ? (
+                  <p style={{ margin: 0, fontSize: '0.78rem', color: 'var(--text-dim)' }}>
+                    No live rooms in this House right now.
+                  </p>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {selectedHouse.live_channels.map((ch) => (
+                      <div
+                        key={ch.channel}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '0.6rem',
+                          padding: '0.55rem 0.7rem',
+                          borderRadius: '10px',
+                          background: 'rgba(255,255,255,0.04)',
+                          border: '1px solid rgba(255,255,255,0.07)',
+                        }}
+                      >
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                          <div
+                            style={{
+                              fontSize: '0.82rem',
+                              fontWeight: 600,
+                              color: 'var(--text-strong)',
+                              whiteSpace: 'nowrap',
+                              overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                            }}
+                          >
+                            {ch.topic || '(Untitled Room)'}
+                          </div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--text-dim)' }}>
+                            {ch.num_speakers ?? 0} speakers · {ch.num_all ?? 0} listening
+                          </div>
+                        </div>
+                        {ch.channel && (
+                          <button
+                            type="button"
+                            className="ch-btn-join"
+                            disabled={voiceLoading}
+                            onClick={() => {
+                              setSelectedHouse(null);
+                              setActiveRoomInfo(ch);
+                              void joinRoom(ch.channel!, ch.users);
+                            }}
+                          >
+                            {joined && activeChannel === ch.channel ? 'In Room' : 'Join Room'}
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        )}
+      </div>
+    </div>
   );
 
   // Render the Dedicated Room View when joined
@@ -2856,6 +3372,105 @@ export function RoomsPanel() {
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+          }
+
+          .ch-room-club-row {
+            display: flex;
+            align-items: center;
+            gap: 0.45rem;
+            min-width: 0;
+          }
+
+          .ch-room-club-btn {
+            background: transparent;
+            border: none;
+            padding: 0;
+            margin: 0;
+            height: auto;
+            font-size: 0.7rem;
+            color: var(--accent);
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            cursor: pointer;
+          }
+
+          .ch-room-club-btn:hover {
+            text-decoration: underline;
+          }
+
+          .ch-house-join-pill,
+          .ch-house-view-pill,
+          .ch-house-member-pill {
+            height: 20px;
+            padding: 0 0.5rem;
+            border-radius: 999px;
+            font-size: 0.68rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            flex-shrink: 0;
+            white-space: nowrap;
+          }
+
+          .ch-house-join-pill {
+            background: rgba(59, 130, 246, 0.18);
+            border: 1px solid rgba(59, 130, 246, 0.45);
+            color: var(--accent);
+            cursor: pointer;
+          }
+
+          .ch-house-join-pill:hover:not(:disabled) {
+            background: rgba(59, 130, 246, 0.28);
+          }
+
+          .ch-house-view-pill {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: var(--text);
+            cursor: pointer;
+          }
+
+          .ch-house-member-pill {
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: var(--success);
+          }
+
+          .ch-chat-blocked-banner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.4rem 0.65rem;
+            margin: 0 0 0.4rem 0;
+            border-radius: 8px;
+            background: rgba(245, 158, 11, 0.1);
+            border: 1px solid rgba(245, 158, 11, 0.32);
+            font-size: 0.74rem;
+            color: var(--warn);
+          }
+
+          .ch-house-card-btn {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            width: 100%;
+            text-align: left;
+            padding: 0.7rem 0.85rem;
+            border-radius: 12px;
+            background: rgba(29, 32, 38, 0.75);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            color: inherit;
+            cursor: pointer;
+            height: auto;
+          }
+
+          .ch-house-card-btn:hover {
+            border-color: rgba(99, 102, 241, 0.45);
           }
 
           .ch-btn-leave-quietly {
@@ -4266,7 +4881,34 @@ export function RoomsPanel() {
 
           <div className="ch-room-title-section">
             {currentRoom?.club?.name && (
-              <p className="ch-room-club-text">{currentRoom.club.name}</p>
+              <div className="ch-room-club-row">
+                {currentRoom.club.social_club_id ? (
+                  <button
+                    type="button"
+                    className="ch-room-club-btn"
+                    title={`Inspect House: ${currentRoom.club.name}`}
+                    onClick={() => void openHouseModal(currentRoom.club!.social_club_id!)}
+                  >
+                    🏠 {currentRoom.club.name}
+                  </button>
+                ) : (
+                  <p className="ch-room-club-text">{currentRoom.club.name}</p>
+                )}
+                {currentRoom.club.social_club_id &&
+                  (isClubMember === true ? (
+                    <span className="ch-house-member-pill">✓ Member</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="ch-house-join-pill"
+                      disabled={houseActionBusy}
+                      title="Join this House so you can participate as a member"
+                      onClick={() => void handleJoinHouse(currentRoom.club!.social_club_id!)}
+                    >
+                      {houseActionBusy ? 'Joining…' : '+ Join House'}
+                    </button>
+                  ))}
+              </div>
             )}
             <h3 className="ch-room-title-text" title={currentRoom?.topic || '(Untitled Room)'}>
               {currentRoom?.topic || '(Untitled Room)'}
@@ -5203,6 +5845,33 @@ export function RoomsPanel() {
             </div>
           )}
 
+          {chatDisabledReason !== null && (
+            <div className="ch-chat-blocked-banner">
+              <span style={{ minWidth: 0, flex: 1 }}>{chatDisabledReason}</span>
+              {currentRoom?.club?.social_club_id && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}>
+                  {isClubMember !== true && (
+                    <button
+                      type="button"
+                      className="ch-house-join-pill"
+                      disabled={houseActionBusy}
+                      onClick={() => void handleJoinHouse(currentRoom.club!.social_club_id!)}
+                    >
+                      {houseActionBusy ? 'Joining…' : 'Join House'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ch-house-view-pill"
+                    onClick={() => void openHouseModal(currentRoom.club!.social_club_id!)}
+                  >
+                    View House
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Chat Input */}
           <form className="ch-input-row" onSubmit={handleSendComment}>
             <input
@@ -5517,6 +6186,7 @@ export function RoomsPanel() {
           </div>
         )}
         {networkModal}
+        {houseModal}
       </div>
     );
   }
@@ -5610,7 +6280,7 @@ export function RoomsPanel() {
               <input
                 className="ch-search-input"
                 type="text"
-                placeholder="Search rooms, speakers, @handles, or paste room link..."
+                placeholder="Search rooms, houses, speakers, or paste room/house link..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 style={{ minWidth: '250px', paddingRight: searchQuery ? '1.8rem' : undefined }}
@@ -5682,6 +6352,12 @@ export function RoomsPanel() {
             >
               Live Rooms ({channels.length}
               {nextCursor ? '+' : ''})
+            </button>
+            <button
+              className={`ch-tab-btn ${activeTab === 'houses' ? 'active' : ''}`}
+              onClick={() => setActiveTab('houses')}
+            >
+              Houses{myHouses.length > 0 ? ` (${myHouses.length})` : ''}
             </button>
             <button
               className={`ch-tab-btn ${activeTab === 'people' ? 'active' : ''}`}
@@ -5808,6 +6484,39 @@ export function RoomsPanel() {
             </div>
           )}
 
+          {directHouseRef && (
+            <div
+              style={{
+                margin: '0 1.25rem 0.65rem 1.25rem',
+                padding: '0.6rem 0.85rem',
+                borderRadius: '10px',
+                border: '1px solid rgba(99, 102, 241, 0.35)',
+                background: 'rgba(99, 102, 241, 0.08)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+              }}
+            >
+              <div style={{ fontSize: '0.8rem', color: 'var(--text)' }}>
+                House detected:{' '}
+                <code style={{ fontFamily: 'var(--font-mono, monospace)', color: 'var(--accent)' }}>
+                  {directHouseRef.ref}
+                </code>
+              </div>
+              <button
+                type="button"
+                className="ch-btn-join"
+                onClick={() =>
+                  void openHouseModal(directHouseRef.ref, directHouseRef.inviteCode)
+                }
+                disabled={loadingHouse}
+              >
+                {loadingHouse ? 'Opening…' : 'Open House'}
+              </button>
+            </div>
+          )}
+
           {directRoomCode && !filteredChannels.some((c) => c.channel === directRoomCode) && (
             <div
               style={{
@@ -5880,11 +6589,25 @@ export function RoomsPanel() {
                 <li key={c.channel} className="ch-room">
                   <div className="ch-room-header">
                     <h3 className="ch-room-topic">{c.topic || '(Untitled Room)'}</h3>
-                    {c.club?.name && (
-                      <span className="ch-room-club-badge" title={c.club.name}>
-                        {c.club.name}
-                      </span>
-                    )}
+                    {c.club?.name &&
+                      (c.club.social_club_id ? (
+                        <button
+                          type="button"
+                          className="ch-room-club-badge"
+                          title={`Open House: ${c.club.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openHouseModal(c.club!.social_club_id!);
+                          }}
+                          style={{ cursor: 'pointer', height: 'auto' }}
+                        >
+                          {c.club.name}
+                        </button>
+                      ) : (
+                        <span className="ch-room-club-badge" title={c.club.name}>
+                          {c.club.name}
+                        </span>
+                      ))}
                   </div>
 
                   <div className="ch-room-body">
@@ -6047,6 +6770,158 @@ export function RoomsPanel() {
             </div>
           )}
         </>
+      )}
+
+      {state === 'ready' && activeTab === 'houses' && (
+        <div
+          style={{
+            padding: '0 1.25rem 1.5rem 1.25rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '0.85rem',
+            flex: 1,
+            overflowY: 'auto',
+          }}
+        >
+          <form
+            className="ch-input-row"
+            style={{ width: '100%' }}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const parsed = parseHouseRef(houseLookupInput);
+              if (!parsed) {
+                toastsStore.add(
+                  'error',
+                  'Invalid House Link',
+                  'Paste a clubhouse.com/house/... URL, house slug, or numeric house ID.',
+                );
+                return;
+              }
+              void openHouseModal(parsed.ref, parsed.inviteCode);
+            }}
+          >
+            <input
+              className="ch-comment-input"
+              style={{ borderRadius: '8px', padding: '0 0.65rem' }}
+              type="text"
+              placeholder="Paste Clubhouse house link, slug (e.g. big-bitcoin-and-stuff), or ID..."
+              value={houseLookupInput}
+              onChange={(e) => setHouseLookupInput(e.target.value)}
+            />
+            <button
+              type="submit"
+              className="ch-btn-join"
+              disabled={loadingHouse || !houseLookupInput.trim()}
+            >
+              {loadingHouse ? 'Opening…' : 'Open House'}
+            </button>
+            <button
+              type="button"
+              className="ch-btn-action"
+              onClick={() => void loadMyHouses()}
+              disabled={loadingHouses}
+            >
+              {loadingHouses ? 'Loading…' : 'Refresh'}
+            </button>
+          </form>
+
+          {housesError && <p className="widget-error">{housesError}</p>}
+
+          {loadingHouses && myHouses.length === 0 ? (
+            <p className="dashboard-hint">Loading your Houses…</p>
+          ) : myHouses.length === 0 ? (
+            <p className="dashboard-hint">
+              You have not joined any Houses yet. Paste a House link above or click a House badge
+              on any live room to inspect and join it.
+            </p>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+                gap: '0.65rem',
+              }}
+            >
+              {myHouses.map((h) => (
+                <button
+                  key={h.social_club_id}
+                  type="button"
+                  className="ch-house-card-btn"
+                  onClick={() => void openHouseModal(h.social_club_id)}
+                >
+                  {h.photo_url ? (
+                    <img
+                      src={h.photo_url}
+                      alt=""
+                      style={{
+                        width: '42px',
+                        height: '42px',
+                        borderRadius: '10px',
+                        objectFit: 'cover',
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: '42px',
+                        height: '42px',
+                        borderRadius: '10px',
+                        background: 'rgba(99, 102, 241, 0.2)',
+                        color: 'var(--accent)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontWeight: 700,
+                        flexShrink: 0,
+                      }}
+                    >
+                      {(h.name || 'H').slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <div
+                      style={{
+                        fontSize: '0.86rem',
+                        fontWeight: 600,
+                        color: 'var(--text-strong)',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}
+                    >
+                      {h.name || h.slug || h.social_club_id}
+                    </div>
+                    <div
+                      style={{
+                        fontSize: '0.73rem',
+                        color: 'var(--text-dim)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        marginTop: '0.15rem',
+                      }}
+                    >
+                      {typeof h.num_members === 'number' && (
+                        <span>{h.num_members.toLocaleString()} members</span>
+                      )}
+                      {typeof h.num_live_channels === 'number' && h.num_live_channels > 0 && (
+                        <span
+                          style={{
+                            color: 'var(--success)',
+                            fontWeight: 600,
+                          }}
+                        >
+                          · {h.num_live_channels} live
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {state === 'ready' && activeTab === 'people' && (
@@ -6287,6 +7162,7 @@ export function RoomsPanel() {
       )}
 
       {networkModal}
+      {houseModal}
 
       {showStartRoomModal && (
         <div className="ch-modal-overlay" onClick={() => setShowStartRoomModal(false)}>

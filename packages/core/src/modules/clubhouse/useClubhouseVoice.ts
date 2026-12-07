@@ -20,6 +20,7 @@ import { Downsampler, UtteranceBuffer, encodeWav, startPcmCapture } from './live
 import { splitForSpeech } from './speechChunks';
 import { displayVolumes, sameVolumes } from './volumes';
 import { installWebRtcBundleFix } from './webrtcBundleFix';
+import { formatChatDisabledReason } from './chatReason';
 import {
   clubhouseSession,
   leaveClubhouseRoom,
@@ -29,6 +30,7 @@ import {
   type SpeakerInvite,
 } from './roomSession';
 
+export { formatChatDisabledReason };
 export type { ChatComment, FloatingReaction, LiveUserState, SpeakerInvite };
 import {
   joinClubhouseChannel,
@@ -37,6 +39,7 @@ import {
   sendClubhouseReaction,
   sendClubhouseGif,
   acceptClubhouseSpeaker,
+  getClubhouseChannelDetails,
   getClubhouseStatus,
   getClubhouseChannelChat,
   type BecomeSpeakerResult,
@@ -215,6 +218,10 @@ export function useClubhouseVoice(props?: UseClubhouseVoiceProps) {
     speakingVolumes,
     voiceError,
     chatDisabledReason,
+    isClubMember,
+    isClubPendingAccept,
+    chatPostBlock,
+    chatPermission,
     liveCaption,
     reactionOptions,
     handraiseQueueSetting,
@@ -495,15 +502,13 @@ export function useClubhouseVoice(props?: UseClubhouseVoiceProps) {
       // Chat is per-room *and* per-account, and Clubhouse's refusal is a bare
       // "cannot send message", so record its verdict now. Only an explicit
       // `false` counts: an absent field is an older room, not a closed one.
-      const roomChatOff =
-        chDetails.is_chat_enabled === false || chDetails.is_room_chat_available === false;
-      const cannotPost = chDetails.user_capabilities?.can_post_to_chat === false;
       session.patch({
-        chatDisabledReason: roomChatOff
-          ? 'Chat is turned off in this room'
-          : cannotPost
-            ? 'You cannot post to chat in this room'
-            : null,
+        chatDisabledReason: formatChatDisabledReason(chDetails),
+        isClubMember: chDetails.is_club_member ?? null,
+        isClubPendingAccept: chDetails.is_club_pending_accept ?? null,
+        chatPostBlock: chDetails.chat_post_block ?? null,
+        chatPermission:
+          typeof chDetails.chat_permission === 'number' ? chDetails.chat_permission : null,
       });
 
       // Initialize Audio Mixer & Routing Destinations FIRST so remote tracks and recorder can bind immediately
@@ -1783,22 +1788,50 @@ export function useClubhouseVoice(props?: UseClubhouseVoiceProps) {
           }
         }
       }
+      const patch: Partial<ReturnType<typeof session.getState>> = {};
+      if (details.handraise_queue_setting !== undefined) {
+        patch.handraiseQueueSetting = details.handraise_queue_setting;
+      }
+      if (details.is_handraise_enabled !== undefined) {
+        patch.isHandraiseEnabled = details.is_handraise_enabled;
+      }
+      if (details.is_club_member !== undefined) {
+        patch.isClubMember = details.is_club_member;
+      }
+      if (details.is_club_pending_accept !== undefined) {
+        patch.isClubPendingAccept = details.is_club_pending_accept;
+      }
+      if (details.chat_post_block !== undefined) {
+        patch.chatPostBlock = details.chat_post_block;
+      }
+      if (typeof details.chat_permission === 'number') {
+        patch.chatPermission = details.chat_permission;
+      }
       if (
-        details.handraise_queue_setting !== undefined ||
-        details.is_handraise_enabled !== undefined
+        details.user_capabilities !== undefined ||
+        details.is_chat_enabled !== undefined ||
+        details.is_room_chat_available !== undefined
       ) {
-        session.patch({
-          ...(details.handraise_queue_setting !== undefined
-            ? { handraiseQueueSetting: details.handraise_queue_setting }
-            : {}),
-          ...(details.is_handraise_enabled !== undefined
-            ? { isHandraiseEnabled: details.is_handraise_enabled }
-            : {}),
-        });
+        patch.chatDisabledReason = formatChatDisabledReason(details);
+      }
+      if (Object.keys(patch).length > 0) {
+        session.patch(patch);
       }
     },
     [demoteFromSpeaker, seedLiveUsers, session, upgradeToSpeaker],
   );
+
+  /**
+   * Re-fetch `/get_channel` for the currently joined room so chat permissions
+   * and house membership update immediately (e.g. after joining a House).
+   */
+  const refreshRoomCapabilities = useCallback(async () => {
+    const ch = session.getState().activeChannel;
+    if (!ch) return null;
+    const details = await getClubhouseChannelDetails(ch);
+    syncChannelDetails(details);
+    return details;
+  }, [session, syncChannelDetails]);
 
   // 2. Leave voice room & cleanup
   /**
@@ -2703,6 +2736,10 @@ export function useClubhouseVoice(props?: UseClubhouseVoiceProps) {
     speakerInvite,
     speakingVolumes,
     chatDisabledReason,
+    isClubMember,
+    isClubPendingAccept,
+    chatPostBlock,
+    chatPermission,
     liveCaption,
     reactionOptions,
     handraiseQueueSetting,
@@ -2732,6 +2769,7 @@ export function useClubhouseVoice(props?: UseClubhouseVoiceProps) {
     sendGif,
     seedLiveUsers,
     syncChannelDetails,
+    refreshRoomCapabilities,
     getNetworkInsights,
     getEarsHealth,
   };

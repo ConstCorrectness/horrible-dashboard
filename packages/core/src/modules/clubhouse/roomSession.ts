@@ -189,6 +189,10 @@ export interface RoomState {
    * accepting text it will fail to deliver.
    */
   chatDisabledReason: string | null;
+  isClubMember: boolean | null;
+  isClubPendingAccept: boolean | null;
+  chatPostBlock: unknown | null;
+  chatPermission: number | null;
   /** Music or live DJ source playing into the room, or `null`. */
   music: {
     title: string;
@@ -224,6 +228,10 @@ export const EMPTY_ROOM_STATE: RoomState = {
   speakerInvite: null,
   speakingVolumes: {},
   chatDisabledReason: null,
+  isClubMember: null,
+  isClubPendingAccept: null,
+  chatPostBlock: null,
+  chatPermission: null,
   music: null,
   reactionOptions: [],
   handraiseQueueSetting: null,

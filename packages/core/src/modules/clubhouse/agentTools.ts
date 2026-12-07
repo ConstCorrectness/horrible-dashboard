@@ -11,8 +11,12 @@ import {
   getClubhouseChannelDetails,
   getClubhouseChannels,
   getClubhouseFollowing,
+  getClubhouseHouse,
+  getClubhouseHouses,
   getClubhouseStatus,
   getClubhouseUserProfile,
+  joinClubhouseHouse,
+  leaveClubhouseHouse,
   searchClubhouseChannels,
   searchClubhouseUsers,
   sendChannelMessage,
@@ -162,6 +166,87 @@ export const clubhouseAgentTools: AgentToolDecl[] = [
       if (!channel || !message.trim()) return { error: 'channel and message are required' };
       const res = await sendChannelMessage(channel, message);
       return res;
+    },
+  },
+  {
+    name: 'clubhouse.listHouses',
+    description: 'List the Clubhouse Houses (social clubs) the connected account belongs to.',
+    sideEffect: false,
+    handler: async () => {
+      const res = await getClubhouseHouses();
+      return { count: res.houses.length, houses: res.houses, next_cursor: res.next_cursor ?? null };
+    },
+  },
+  {
+    name: 'clubhouse.getHouse',
+    description:
+      'Fetch details, membership status, waitlist rules, and live rooms for a Clubhouse House by social_club_id or slug.',
+    params: {
+      type: 'object',
+      properties: {
+        houseRef: {
+          type: 'string',
+          description: 'The numeric social_club_id string or house URL slug (e.g. big-bitcoin-and-stuff)',
+        },
+        inviteCode: {
+          type: 'string',
+          description: 'Optional invite code if looking up via invite link',
+        },
+      },
+      required: ['houseRef'],
+    },
+    sideEffect: false,
+    handler: async (args: Record<string, unknown>) => {
+      const houseRef = String(args.houseRef || '').trim();
+      if (!houseRef) return { error: 'houseRef argument is required' };
+      const inviteCode = args.inviteCode ? String(args.inviteCode).trim() : null;
+      return getClubhouseHouse(houseRef, inviteCode);
+    },
+  },
+  {
+    name: 'clubhouse.joinHouse',
+    description:
+      'Join a Clubhouse House (social club) or its waitlist so the account has house membership in its rooms.',
+    params: {
+      type: 'object',
+      properties: {
+        socialClubId: { type: 'string', description: 'The 64-bit social_club_id string' },
+        waitlist: {
+          type: 'boolean',
+          description: 'Set true to join the waitlist when the house is not open membership',
+        },
+        answer: {
+          type: 'string',
+          description: 'Optional answer to the house waitlist question',
+        },
+      },
+      required: ['socialClubId'],
+    },
+    sideEffect: true,
+    handler: async (args: Record<string, unknown>) => {
+      const socialClubId = String(args.socialClubId || '').trim();
+      if (!socialClubId) return { error: 'socialClubId argument is required' };
+      return joinClubhouseHouse(socialClubId, {
+        waitlist: Boolean(args.waitlist),
+        answer: typeof args.answer === 'string' ? args.answer : null,
+      });
+    },
+  },
+  {
+    name: 'clubhouse.leaveHouse',
+    description: 'Leave a Clubhouse House (social club) by social_club_id.',
+    params: {
+      type: 'object',
+      properties: {
+        socialClubId: { type: 'string', description: 'The 64-bit social_club_id string' },
+      },
+      required: ['socialClubId'],
+    },
+    sideEffect: true,
+    handler: async (args: Record<string, unknown>) => {
+      const socialClubId = String(args.socialClubId || '').trim();
+      if (!socialClubId) return { error: 'socialClubId argument is required' };
+      return leaveClubhouseHouse(socialClubId);
     },
   },
   {

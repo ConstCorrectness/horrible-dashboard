@@ -68,7 +68,9 @@ class ChannelUser(BaseModel):
 
 
 class Club(BaseModel):
+    social_club_id: str | None = None
     name: str | None = None
+    photo_url: str | None = None
 
 
 class FeedTopic(BaseModel):
@@ -87,6 +89,15 @@ class Channel(BaseModel):
     is_handraise_enabled: bool | None = None
     url: str | None = None
     is_trending: bool | None = None
+    is_chat_enabled: bool | None = None
+    is_room_chat_available: bool | None = None
+    chat_permission: Any = None
+    chat_post_block: Any = None
+    user_capabilities: dict[str, Any] | None = None
+    is_club_member: bool | None = None
+    is_club_follower: bool | None = None
+    is_club_admin: bool | None = None
+    is_club_pending_accept: bool | None = None
 
 
 class ChannelList(BaseModel):
@@ -127,6 +138,11 @@ class JoinChannelResult(BaseModel):
     is_room_chat_available: bool | None = None
     chat_permission: Any = None
     chat_permission_options: Any = None
+    chat_post_block: Any = None
+    is_club_member: bool | None = None
+    is_club_follower: bool | None = None
+    is_club_admin: bool | None = None
+    is_club_pending_accept: bool | None = None
     # Per-*user* verdicts for this room, computed by Clubhouse.  Its
     # ``can_post_to_chat`` is the field that answers "may I write here", which
     # the room-level flags above do not: a room can have chat on and still
@@ -315,3 +331,46 @@ class UpdateNameRequest(BaseModel):
 
 class UpdateUsernameRequest(BaseModel):
     username: str
+
+
+class SocialClubSummary(BaseModel):
+    social_club_id: str
+    name: str | None = None
+    description: str | None = None
+    slug: str | None = None
+    photo_url: str | None = None
+    num_members: int | None = None
+    num_live_channels: int | None = None
+    founder_name: str | None = None
+    recent_activity_summary: str | None = None
+    url: str | None = None
+    is_membership_open: bool | None = None
+    waitlist_enabled: bool | None = None
+    viewer_is_waitlisted: bool | None = None
+
+
+class SocialClubList(BaseModel):
+    houses: list[SocialClubSummary] = []
+    next_cursor: str | None = None
+
+
+class SocialClubDetail(SocialClubSummary):
+    waitlist_question_enabled: bool | None = None
+    is_waitlist_answer_required: bool | None = None
+    waitlist_question: str | None = None
+    is_member: bool = False
+    is_admin: bool = False
+    is_leader: bool = False
+    can_join_waitlist: bool = False
+    live_channels: list[Channel] = []
+
+
+class JoinHouseRequest(BaseModel):
+    waitlist: bool = False
+    answer: str | None = None
+
+
+class JoinHouseResult(BaseModel):
+    success: bool
+    waitlisted: bool = False
+    message: str | None = None

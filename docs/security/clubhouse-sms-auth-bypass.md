@@ -1,5 +1,7 @@
 # Clubhouse SMS Authentication & Clubdeck Reverse-Engineering
 
+> **Full protocol reference:** For the complete three-plane Clubhouse wire specification (HTTPS control plane, PubNub PAMv3 signaling, and Agora RTC / WebRTC Opus BUNDLE audio), see [Clubhouse wire protocols](../architecture/clubhouse-protocols.mdx).
+
 **Date:** 2026-11-17  
 **Module:** `backend/modules/clubhouse/` ([`routes.py`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py), [`Program.cs`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/auth_helper/Program.cs)) & [`ClubhouseWidget.tsx`](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/ClubhouseWidget.tsx)  
 **Status:** Verified live end-to-end (`POST /start_phone_number_auth` → SMS received → `POST /complete_phone_number_auth` → session persisted)
@@ -13,7 +15,7 @@ Clubhouse's mobile API (`https://www.clubhouseapi.com/api`) enforces two distinc
 1. **The Android Attestation Gate (`login did not pass token validation!`):**  
    Modern Clubhouse Android clients (`26.08.30+` / `26.11.12`) attach a `tokens` (`AttestationRequest`) object containing a Google Play Integrity token (`integrity_response`) and a reCAPTCHA Enterprise token (`rc_token`) to `POST /start_phone_number_auth`. When a client sends standard Android headers (`User-Agent: clubhouse/android/1039311`) without those hardware-backed tokens, Clubhouse rejects the request with `HTTP 400 {"success": false, "is_blocked": false, "error_message": "login did not pass token validation!"}`.
 2. **The In-Room Feature Version Gate (`Please upgrade your app`):**  
-   Once authenticated, Clubhouse gates in-room actions (`/mute_speaker`, `/become_speaker`, `/audience_reply`) on a current mobile build (`CH-AppVersion: 26.11.12`, `CH-AppBuild: 1039311`). Sending an old build number on room routes causes those buttons to fail even though the session token itself is valid.
+   Once authenticated, Clubhouse gates in-room actions (`/mute_speaker`, `/become_speaker`, `/audience_reply`) on a current mobile build (`CH-AppVersion: 26.11.12`, `CH-AppBuild: 1039311` at the time of this write-up; subsequently bumped to `26.11.19` / `1039414` on 2026-11-25). Sending an old build number on room routes causes those buttons to fail even though the session token itself is valid.
 
 Meanwhile, **Clubdeck** (`2.6.5`, an Electron 12 desktop client) continued to dispatch SMS verification codes from desktop machines without Play Integrity, reCAPTCHA, or `WinHttpHandler`. By unpacking Clubdeck's `app.asar` (`main.prod.js`) and decrypting its live remote configuration (`https://www.clubdeck.app/release/version.json`), we uncovered how Clubdeck bypasses the attestation gate—and why its secret never appeared in `profile.json` or MITM proxy captures.
 
@@ -145,7 +147,7 @@ To satisfy **both** the SMS attestation exemption and the in-room feature versio
 | Function | Endpoints | `User-Agent` | `CH-AppVersion` | `CH-AppBuild` | `CH-UserID` |
 | --- | --- | --- | --- | --- | --- |
 | [`_auth_flow_headers()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L340-L366) & [`Program.cs`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/auth_helper/Program.cs#L14-L69) | `/start_phone_number_auth`, `/complete_phone_number_auth` | `clubhouse/android/clubdeck/2578` | `24.01.02` | `3375` | `(null)` |
-| [`_headers()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L369-L413) / [`_auth_headers()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L416-L423) | All room & authenticated endpoints (`/get_feed_v3`, `/join_channel`, `/mute_speaker`, `/become_speaker`, `/audience_reply`, `/get_profile`, …) | `clubhouse/android/1039311` | `26.11.12` | `1039311` | `<user_id>` |
+| [`_headers()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L369-L413) / [`_auth_headers()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L416-L423) | All room & authenticated endpoints (`/get_feed_v3`, `/join_channel`, `/mute_speaker`, `/become_speaker`, `/audience_reply`, `/get_profile`, …) | `clubhouse/android/1039311` (subsequently `1039414`) | `26.11.12` (`26.11.19`) | `1039311` (`1039414`) | `<user_id>` |
 
 Both header sets share the same `CH-DeviceId` ([`_device_id()`](file:///home/horrible/horrible-dashboard/backend/modules/clubhouse/routes.py#L112-L129)), so the session token minted during `complete_auth` remains bound to the exact device ID presented on subsequent room calls.
 

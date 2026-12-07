@@ -20,6 +20,10 @@ against the live API; phone-auth depends on Clubhouse's gate (see below).
 
 ## Unofficial API & The Verification Gate
 
+:::tip Full wire protocol specification
+For the complete three-plane wire specification (HTTPS control plane & headers, PubNub PAMv3 signaling & channel asymmetries, and Agora RTC / WebRTC Opus BUNDLE audio), see [Clubhouse wire protocols](../architecture/clubhouse-protocols.mdx).
+:::
+
 Clubhouse has no public API. Like Clubdeck, the backend speaks the
 reverse-engineered mobile client protocol (`www.clubhouseapi.com/api`,
 overridable via `HORRIBLE_CLUBHOUSE_API`), sending mobile-client headers and a
@@ -146,6 +150,12 @@ To communicate with Clubhouse, the backend passes two distinct header sets — `
 - **GET `/get_activities`:** Recent activity, replacing the removed `/get_notifications`. It paginates by **opaque cursor** (`next_cursor`), so the page/page_size the old route took has no meaning and was dropped rather than ignored.
 - **GET `/get_handraise_queue`** / **POST `/update_handraise_queue_setting`:** the hand-raise queue, replacing the removed `/update_is_ask_to_join_allowed`. The queue read is **moderator-only**: a listener in the same room gets a bare `400 Invalid request.`, relayed as a 403. In standard *"request to join"* rooms (`handraise_queue_setting: 2` / `3`), raising a hand uses **`/audience_reply`** (`channel`, `raise_hands`, `unraise_hands`). In **Open Stage** rooms (`handraise_queue_setting: 0`, where `is_handraise_enabled` is `false`), listeners step onto the stage via **`POST /become_speaker`** instead — and when `user_capabilities.auto_mod.must_request_stage` is `true`, Clubhouse queues the request to the host and answers HTTP `400` with `{"success": false, "error_message": "Your request was sent to the host", "error_code": "channel_routed_to_queue"}`, which `_ch_authed_post` normalizes to `{"success": true, "queued": true, "message": ...}` so the UI marks the pending stage request cleanly without triggering a false error or redundant `/join_channel` probe.
 - **POST `/set_chat_permission`** (`chat_permission`: 1 open / 2 host's followers / 3 trusted followers — the values a room serves in its own `chat_permission_options`), **POST `/emoji_reaction`** (`channel` + `emoji`), **POST `/get_channel_audience`**, **GET `/search_channel_users`**, **POST `/mute_other_speakers`**, **GET `/get_mutual_cofollows`**, and **POST `/get_profile`** with `username` in place of `user_id`.
+- **Houses (`social_club`, probed 2026-12-01):** Legacy `/get_club` / `/follow_club` / `/get_house*` routes return `404`, whereas Clubhouse's current Houses API lives under `social_club` (all `POST` with 64-bit integer `social_club_id`, serialized as `str` across our FastAPI ↔ TypeScript boundary so JS never truncates 19-digit IDs):
+  - **POST `/get_user_social_clubs`** (`{"user_id"}`, optional `next_cursor`) → `GET /api/clubhouse/houses`
+  - **POST `/get_social_club`** (`{"social_club_id"}`, `{"social_club_slug"}`, or `{"invite_code"}`) → `GET /api/clubhouse/houses/{house_ref}` (returns House metadata, `permissions`, and live rooms in `items`)
+  - **POST `/join_social_club`** (`{"social_club_id"}`) & **POST `/join_social_club_waitlist`** (`{"social_club_id", "answer?"}`) → `POST /api/clubhouse/houses/{social_club_id}/join`
+  - **POST `/leave_social_club`** (`{"social_club_id"}`) → `POST /api/clubhouse/houses/{social_club_id}/leave`
+  - **POST `/leave_social_club_waitlist`** (`{"social_club_id"}`) → `POST /api/clubhouse/houses/{social_club_id}/leave_waitlist`
 - **POST `/me`:** Used to validate an existing token and fetch the corresponding user profile.
 - **POST `/start_phone_number_auth`:** Starts phone authentication (handled by the native `ch-auth-helper`).
 - **POST `/complete_phone_number_auth`:** Verifies verification code (handled by the native `ch-auth-helper`).
@@ -156,10 +166,7 @@ These called routes that are **404** upstream and have no successor in the
 26.08.30 client, so the panes, API functions and models for them were deleted
 rather than left to fail:
 
-- **Clubs** — `get_club`, `get_club_members`, `follow_club`, `unfollow_club`.
-  Gone product-wide; `get_house*` 404s too, so there is no renamed successor to
-  point at. The `Club` model survives only because the **feed** still carries a
-  `social_club` badge on a room — that is display data, not the clubs API.
+- **Legacy Clubs** — `get_club`, `get_club_members`, `follow_club`, `unfollow_club`, and `get_house*` all `404` upstream. Current Clubhouse Houses use the `social_club` endpoints listed above (`get_social_club`, `get_user_social_clubs`, `join_social_club`, `leave_social_club`, `join_social_club_waitlist`, `leave_social_club_waitlist`).
 - **Events** — `get_events`, `edit_event`, `delete_event`.
 - **Online friends** — `get_online_friends`.
 - **Room visibility** — `make_channel_public`, `make_channel_social`.
@@ -384,6 +391,14 @@ socket — mounting it in jsdom would test the mocks, while what broke here was 
 *where an element sits between two returns*. Each guard was checked by reintroducing
 the bug and watching it fail.
 
+### In-room House joining & chat-block diagnostics
+
+When a room belongs to a House (`social_club.social_club_id`) and sets `chat_permission: 3` (or `chat_post_block`) with `user_capabilities.can_post_to_chat: false`, `formatChatDisabledReason` surfaces the upstream `chat_post_block` or permission-specific reason above the disabled composer instead of a generic block message.
+
+- **In-room header & chat banner:** Clicking the House name opens the House modal (metadata, membership status, open/waitlist join or leave controls, and the House's live rooms). When `is_club_member !== true`, a one-click **`+ Join House`** button joins open Houses directly (or opens the House modal when a waitlist/answer is required) and immediately refreshes `/get_channel` (`refreshRoomCapabilities`) without dropping Agora/PubNub voice so chat unlocks in place.
+- **Lobby `Houses` tab & links:** Lists joined Houses (`GET /api/clubhouse/houses`), supports pasting any `clubhouse.com/house/<slug>`, `clubhouse://house/<id>`, slug, or ID (including in the main room search bar), and makes room-card House badges clickable.
+- **Agent tools (`agentTools.ts`):** Exposes `clubhouse.listHouses`, `clubhouse.getHouse`, `clubhouse.joinHouse`, and `clubhouse.leaveHouse`.
+
 ### A mute the room never heard about
 
 `toggleMute` sets a local gain and *then* tells Clubhouse, and the second half used to
@@ -424,7 +439,7 @@ Its refusal is shown as a toast.
 
 ### SMS Phone Authentication Flow
 
-This diagram illustrates the end-to-end SMS verification flow: `_run_helper` uses `ch-auth-helper` when `dotnet` is available or falls back directly to `httpx` (`_ch_auth_flow_post`), sending Clubdeck's exempted `User-Agent: clubhouse/android/clubdeck/2578` (`CH-AppVersion: 24.01.02`, `CH-AppBuild: 3375`, `CH-UserID: (null)`) for the handshake and switching to the current Android APK headers (`26.11.12` / `1039311`) once authenticated.
+This diagram illustrates the end-to-end SMS verification flow: `_run_helper` uses `ch-auth-helper` when `dotnet` is available or falls back directly to `httpx` (`_ch_auth_flow_post`), sending Clubdeck's exempted `User-Agent: clubhouse/android/clubdeck/2578` (`CH-AppVersion: 24.01.02`, `CH-AppBuild: 3375`, `CH-UserID: (null)`) for the handshake and switching to the current Android APK headers (`26.11.19` / `1039414`) once authenticated.
 
 ```mermaid
 sequenceDiagram
@@ -460,7 +475,7 @@ sequenceDiagram
         Transport-->>Backend: Return parsed JSON (tokens redacted in logs)
         Backend->>Backend: Persist session + device_id to .data/clubhouse-auth.json
         Backend-->>Frontend: 200 OK (ClubhouseStatus)
-        Frontend-->>User: Render connected profile & live rooms (using 26.11.12 / 1039311 headers)
+        Frontend-->>User: Render connected profile & live rooms (using 26.11.19 / 1039414 headers)
     end
 ```
 
@@ -478,7 +493,7 @@ sequenceDiagram
 
     User->>Frontend: Click "Import" (Clubdeck) or submit "Auth token" form
     Frontend->>Backend: POST /api/clubhouse/auth/import-clubdeck OR /api/clubhouse/auth/token
-    Note over Backend,Clubhouse: Room/Authed Headers: User-Agent: clubhouse/android/1039311, Authorization: Token <token>
+    Note over Backend,Clubhouse: Room/Authed Headers: User-Agent: clubhouse/android/1039414, Authorization: Token <token>
     Backend->>Clubhouse: POST /get_profile {user_id}
 
     alt Token is valid
@@ -594,17 +609,13 @@ Keeps the room voice session active (heartbeat ping). Should be called every 30 
 
 ### 11. `POST /channels/{channel}/mute`
 
-Notifies Clubhouse of speaker mute/unmute state. Relays to upstream
-`/mute_speaker` — **not** `/update_is_muted`, which no longer exists and answers
-404, so the mute button used to fail silently.
+Backend proxy for Clubhouse's `/mute_speaker` endpoint — **not** `/update_is_muted` or `/unmute_speaker`, which do not exist and answer `404`.
 
 - **Request Schema:** `MuteRequest` (`is_muted` boolean)
 - **Response Schema:** Generic success object.
 - **Errors:** **409 Conflict** if not connected.
-- **`user_id` is required upstream.** Sending only `channel` and `is_muted` gets
-  a `400 User id is required.` — a rejection the pane swallowed, so the mute
-  button once again did nothing. Mute here is always _self_-mute, so the id is
-  the connected account's.
+- **`user_id` is required upstream:** Sending only `channel` and `is_muted` gets a `400 User id is required.`
+- **One-way moderator remote-mute vs. native stage self-mute:** Live wire captures confirmed that `POST /mute_speaker` ignores `is_muted: false` and pushes `{ "action": "mute_speaker" }` back onto `channel_user.<channel>.<user_id>` ~120 ms later. Stage self-mute and self-unmute in `useClubhouseVoice.ts` therefore toggle `localAudioTrack.setMuted(boolean)` natively over Agora RTC (`agora_native_mute: true`) without calling `/mute_speaker`, while incoming PubNub `mute_speaker` events honor moderator remote-mutes.
 
 ### 12. `POST /channels/{channel}/hand`
 
@@ -630,14 +641,14 @@ Comes up on stage after being invited to speak (or confirms stage promotion).
 
 #### Stage Promotion, Live Roster Merging & Token Renewal
 
-Joining a room as an audience member (`is_speaker: false`) issues listener-only Agora and PubNub tokens (`pubnub_token` ~368 bytes, Agora `Role_Subscriber`). When a moderator accepts your raised hand or invites you onto the stage, two things must happen without leaving the room:
+Joining a room as an audience member (`is_speaker: false`) issues a listener-only Agora token (`159` chars, `Role_Subscriber`) and a `368`-char PubNub PAMv3 token (or `444` chars when `can_post_to_chat: true` is granted, so speaker status is read strictly from `users[].is_speaker`, never `pubnub_token.length > 400`). When a moderator accepts your raised hand or invites you onto the stage, two things must happen without leaving the room:
 
 1. **Immediate UI Roster Merge (`mergeRoomRoster` in `roomSession.ts`):**
    - `POST /api/clubhouse/channels/{channel}/join` returns the full room `users` roster, `topic`, `club`, `num_speakers`, and `num_all` from `/join_channel`, so the stage and audience render immediately on join instead of starting from the 3–5 speaker hallway preview.
    - `RoomsPanel.tsx` merges `currentRoom.users` with real-time `liveUsers` (`mergeRoomRoster`) on every render, so `isCurrentUserSpeaker`, `moderators`, `speakers`, and `audience` update in 0 ms when PubNub delivers `add_speaker` (carrying `user_profile` or `user_profile_id`), `accept_speaker_invite`, `make_moderator`, `remove_speaker` (which demotes a speaker back to the audience rather than removing them from the room), or `invite_speaker` (delivered on `channel_user.<channel>.<myUserId>` with `from_name`, `from_user_id`, `from_photo_url` and no `user_id` field).
 2. **In-Place Agora & PubNub Speaker Token Upgrade (`upgradeToSpeaker` in `useClubhouseVoice.ts`):**
    - At join time, `client.publish(mixedTrack)` is only called if the account joined as a speaker (`session.isSpeaker`). Listeners keep `session.localAudioTrack` un-published until promoted, preventing Agora SFU rejections or `localTrackMap` poisoning under a subscriber token.
-   - When promoted to the stage (via `acceptSpeakerInvite`, PubNub `add_speaker` / `accept_speaker_invite` / `make_moderator`, or detected by the 10s `/get_channel` poll via `syncChannelDetails`), `upgradeToSpeaker` updates PubNub with the 444-byte speaker `pubnub_token` (and subscribes to `channel_speakers.<channel>`), calls `rtcClient.renewToken(agoraToken)` to upgrade the Agora gateway ticket, and then publishes `session.localAudioTrack`.
+   - When promoted to the stage (via `acceptSpeakerInvite`, PubNub `add_speaker` / `accept_speaker_invite` / `make_moderator`, or detected by the 10s `/get_channel` poll via `syncChannelDetails`), `upgradeToSpeaker` updates PubNub with the 444-char speaker `pubnub_token` (and subscribes to `channel_speakers.<channel>`), calls `rtcClient.renewToken(agoraToken)` with the 175-char speaker Agora token, and then publishes `session.localAudioTrack`.
    - If a moderator accepted a raised hand directly from the handraise queue (which promotes the user on Clubhouse's server immediately and causes a subsequent `/become_speaker` call to return `400`), `acceptSpeakerInvite` probes `/join_channel` and completes `upgradeToSpeaker` seamlessly when the account is already on stage.
 
 ### 14. Moderation & room control
@@ -691,7 +702,7 @@ The add box also has a **style picker** for "fancy text": Plain, Bold, Italic, B
 italic, Script, Bold script, Fraktur, Double struck, Sans bold, Monospace, Wide, Bubble
 and Badge. The wire carries plain strings only, so a style is a different set of
 characters, not formatting. `stylize` in
-[fancyText.ts](file:///C:/Users/Horrible/Code/horrible-dashboard/packages/core/src/modules/clubhouse/fancyText.ts)
+[fancyText.ts](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/fancyText.ts)
 swaps letters for Unicode lookalikes. Most come from the Mathematical Alphanumeric
 Symbols block; Wide uses fullwidth forms, Bubble uses circled letters, and Badge reuses
 `toBadgeLetters` (the blue regional-indicator letters). You type plain text, and the
@@ -711,7 +722,7 @@ once; **Add** puts it on the bar. The last style picked is remembered in `localS
   Badge letters cost two code points each because of the zero-width-space fence.
 
 Incoming reactions are read by `parseRoomReaction` in
-[reactions.ts](file:///C:/Users/Horrible/Code/horrible-dashboard/packages/core/src/modules/clubhouse/reactions.ts),
+[reactions.ts](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/reactions.ts),
 which accepts an emoji under `react` / any `*reaction*` action, and an image URL under
 any GIF-named action, and returns `null` — never a guess — for the rest.
 
@@ -735,12 +746,8 @@ pasted console loses a collapsed object's fields. Two guards:
 - **The overlay is capped at 30 floaters.** One animated node per message, each alive for
   three seconds, otherwise grows without limit when a reaction or GIF is spammed.
 
-:::caution Sending a GIF is not built
-Clubhouse sends a GIF through its own `/gif_reaction` endpoint (separate from chat), and
-a room advertises support with `is_gif_enabled`. The request body, the GIF search source
-and the exact PubNub message a GIF arrives as have not been captured (no GIF has appeared
-in a capture yet), so the pane displays incoming GIFs on a best-effort reading but cannot
-send one. The next capture containing a GIF pins it in `parseRoomReaction`.
+:::info Sending a GIF reaction
+When a room enables GIFs (`is_gif_enabled` / `user_capabilities.can_gif_react`), `GET /api/clubhouse/giphy/search` proxies Giphy search (using `GIPHY_API_KEY`) and `POST /api/clubhouse/channels/{channel}/gif-reaction` forwards `{"channel", "giphy_id", "target_user_id"?: int}` to Clubhouse's `POST /gif_reaction`. Incoming GIF reactions are reconstructed from `giphy_id` (or matched against the HTTPS provider allowlist in `reactions.ts`), anchored onto `target_user_id`'s participant tile when targeted, and floated locally on send while suppressing our own PubNub echo.
 :::
 
 #### Posting to chat: spacing, retry, repeats
@@ -756,7 +763,7 @@ Two Clubhouse refusals showed up in a live room, and the agent's posts swallowed
   gone; `dedupe` still skips a line the room has already been told.)
 
 Every post now goes through one `ChatSender`
-([chatSender.ts](file:///C:/Users/Horrible/Code/horrible-dashboard/packages/core/src/modules/clubhouse/chatSender.ts)),
+([chatSender.ts](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/chatSender.ts)),
 owned by the room session:
 
 - **Serialized and spaced.** One chain for the agent and the person typing, with at least
@@ -1010,7 +1017,7 @@ Utterances shorter than three words are never treated as an echo, or one person 
 "yes" would be silenced.
 
 Turn-taking (when an utterance ends) stays client-side in
-[useClubhouseVoice.ts](file:///C:/Users/Horrible/Code/horrible-dashboard/packages/core/src/modules/clubhouse/useClubhouseVoice.ts):
+[useClubhouseVoice.ts](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/useClubhouseVoice.ts):
 a VAD watches the mixed stream and a pause closes the utterance, so the agent waits for
 the speaker to stop instead of interrupting. How long a pause counts is the panel's
 **Wait after someone stops talking** (`endpointingDelayMs`, 0.4–1.5 s).
@@ -1442,7 +1449,7 @@ decode it, so nothing played until every sentence had been synthesized **and**
 transferred. That cost is paid in full no matter how fast the synthesizer is.
 
 The reply is now split by
-[speechChunks.ts](file:///C:/Users/Horrible/Code/horrible-dashboard/packages/core/src/modules/clubhouse/speechChunks.ts)
+[speechChunks.ts](file:///home/horrible/horrible-dashboard/packages/core/src/modules/clubhouse/speechChunks.ts)
 and each chunk is fetched **one ahead** of the one playing, so the listener waits only
 for the first and every later synthesis hides behind the audio already running. The
 first chunk is deliberately the smallest — it is the only latency anyone experiences.

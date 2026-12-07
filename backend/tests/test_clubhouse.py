@@ -1484,7 +1484,11 @@ def test_join_channel_returns_normalized_roster_and_accept_speaker_returns_token
     assert join_res.status_code == 200
     body = join_res.json()
     assert body["topic"] == "Late Night Stage"
-    assert body["club"] == {"name": "Tech House"}
+    assert body["club"] == {
+        "social_club_id": None,
+        "name": "Tech House",
+        "photo_url": None,
+    }
     assert body["num_speakers"] == 1
     assert body["num_all"] == 2
     assert len(body["users"]) == 2
@@ -1654,3 +1658,180 @@ def test_search_users_normalizes_string_ids_and_pins_exact_handle(
     assert body["users"][0]["is_following"] is True
     assert body["users"][0]["follows_me"] is True
     assert body["has_next"] is False
+
+
+def test_social_club_id_is_stringified_and_chat_block_passes_through(
+    client, tmp_path, monkeypatch
+) -> None:
+    _connect(tmp_path)
+    house_id = 7453960827273782416
+
+    async def fake_post(path, payload, token, user_id, device_id=None):
+        if path == "/get_feed_v3":
+            return {
+                "items": [
+                    {
+                        "channel": {
+                            "channel": "ma4wpKrK",
+                            "topic": "House room",
+                            "social_club": {
+                                "social_club_id": house_id,
+                                "name": "Reasonable Doubt",
+                                "photo_url": "https://example.com/h.jpg",
+                            },
+                        }
+                    }
+                ]
+            }
+        if path == "/get_channel":
+            return {
+                "channel": "ma4wpKrK",
+                "topic": "House room",
+                "social_club": {
+                    "social_club_id": house_id,
+                    "name": "Reasonable Doubt",
+                    "photo_url": "https://example.com/h.jpg",
+                },
+                "is_chat_enabled": True,
+                "is_room_chat_available": True,
+                "chat_permission": 3,
+                "chat_post_block": {"message": "Join this House to chat"},
+                "user_capabilities": {"can_post_to_chat": False},
+                "is_club_member": False,
+                "is_club_follower": False,
+                "is_club_admin": False,
+                "is_club_pending_accept": False,
+            }
+        assert path == "/join_channel"
+        return {
+            "success": True,
+            "channel": "ma4wpKrK",
+            "token": "agora-tok",
+            "social_club": {
+                "social_club_id": house_id,
+                "name": "Reasonable Doubt",
+                "photo_url": "https://example.com/h.jpg",
+            },
+            "is_chat_enabled": True,
+            "is_room_chat_available": True,
+            "chat_permission": 3,
+            "chat_post_block": "Join this House to chat",
+            "user_capabilities": {"can_post_to_chat": False},
+            "is_club_member": False,
+        }
+
+    monkeypatch.setattr(routes, "_ch_authed_post", fake_post)
+
+    feed = client.get("/api/clubhouse/channels").json()
+    assert feed["channels"][0]["club"]["social_club_id"] == str(house_id)
+    assert feed["channels"][0]["club"]["photo_url"] == "https://example.com/h.jpg"
+
+    details = client.get("/api/clubhouse/channels/ma4wpKrK").json()
+    assert details["club"]["social_club_id"] == str(house_id)
+    assert details["is_club_member"] is False
+    assert details["chat_post_block"] == {"message": "Join this House to chat"}
+
+    joined = client.post("/api/clubhouse/channels/ma4wpKrK/join").json()
+    assert joined["club"]["social_club_id"] == str(house_id)
+    assert joined["is_club_member"] is False
+    assert joined["chat_post_block"] == "Join this House to chat"
+
+
+def test_houses_list_detail_join_leave_and_waitlist(
+    client, tmp_path, monkeypatch
+) -> None:
+    _connect(tmp_path)
+    house_id = 7453960827273782416
+    calls: list[tuple[str, dict]] = []
+
+    async def fake_post(path, payload, token, user_id, device_id=None):
+        calls.append((path, payload))
+        if path == "/get_user_social_clubs":
+            assert payload == {"user_id": 4242}
+            return {
+                "social_clubs": [
+                    {
+                        "social_club_id": house_id,
+                        "name": "Big Bitcoin And Stuff",
+                        "slug": "big-bitcoin-and-stuff",
+                        "num_members": 15666,
+                        "num_live_channels": 1,
+                        "is_membership_open": True,
+                        "waitlist_enabled": False,
+                        "viewer_is_waitlisted": False,
+                    }
+                ],
+                "next_cursor": "cur-2",
+            }
+        if path == "/get_social_club":
+            return {
+                "social_club": {
+                    "social_club_id": house_id,
+                    "name": "Big Bitcoin And Stuff",
+                    "slug": "big-bitcoin-and-stuff",
+                    "num_members": 15666,
+                    "num_live_channels": 1,
+                    "is_membership_open": True,
+                    "waitlist_enabled": False,
+                    "viewer_is_waitlisted": False,
+                },
+                "permissions": {
+                    "is_club_member": False,
+                    "is_club_admin": False,
+                    "is_club_leader": False,
+                    "can_join_waitlist": False,
+                },
+                "items": [
+                    {
+                        "channel": {
+                            "channel": "xe6VV1Ld",
+                            "topic": "Bitcoin live",
+                            "num_speakers": 2,
+                            "num_all": 10,
+                            "users": [],
+                        }
+                    }
+                ],
+            }
+        return {"success": True}
+
+    monkeypatch.setattr(routes, "_ch_authed_post", fake_post)
+
+    listed = client.get("/api/clubhouse/houses").json()
+    assert listed["houses"][0]["social_club_id"] == str(house_id)
+    assert listed["next_cursor"] == "cur-2"
+
+    by_id = client.get(f"/api/clubhouse/houses/{house_id}").json()
+    assert by_id["social_club_id"] == str(house_id)
+    assert by_id["is_member"] is False
+    assert by_id["live_channels"][0]["channel"] == "xe6VV1Ld"
+    assert calls[-1] == ("/get_social_club", {"social_club_id": house_id})
+
+    by_slug = client.get("/api/clubhouse/houses/big-bitcoin-and-stuff").json()
+    assert by_slug["name"] == "Big Bitcoin And Stuff"
+    assert calls[-1] == ("/get_social_club", {"social_club_slug": "big-bitcoin-and-stuff"})
+
+    join_open = client.post(f"/api/clubhouse/houses/{house_id}/join", json={}).json()
+    assert join_open == {"success": True, "waitlisted": False, "message": None}
+    assert calls[-1] == ("/join_social_club", {"social_club_id": house_id})
+
+    join_waitlist = client.post(
+        f"/api/clubhouse/houses/{house_id}/join",
+        json={"waitlist": True, "answer": "Interested in Bitcoin"},
+    ).json()
+    assert join_waitlist == {"success": True, "waitlisted": True, "message": None}
+    assert calls[-1] == (
+        "/join_social_club_waitlist",
+        {"social_club_id": house_id, "answer": "Interested in Bitcoin"},
+    )
+
+    assert client.post(f"/api/clubhouse/houses/{house_id}/leave").json() == {"success": True}
+    assert calls[-1] == ("/leave_social_club", {"social_club_id": house_id})
+
+    assert client.post(f"/api/clubhouse/houses/{house_id}/leave_waitlist").json() == {
+        "success": True
+    }
+    assert calls[-1] == ("/leave_social_club_waitlist", {"social_club_id": house_id})
+
+    bad = client.post("/api/clubhouse/houses/not-a-number/join", json={})
+    assert bad.status_code == 400

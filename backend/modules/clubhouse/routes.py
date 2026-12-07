@@ -39,11 +39,16 @@ from backend.modules.clubhouse.models import (
     HandraiseSettingsRequest,
     InviteUserRequest,
     JoinChannelResult,
+    JoinHouseRequest,
+    JoinHouseResult,
     HandraisePermission,
     MakeModeratorRequest,
     MuteRequest,
     RejectSpeakerInviteRequest,
     SendChannelMessageRequest,
+    SocialClubDetail,
+    SocialClubList,
+    SocialClubSummary,
     StartAuthRequest,
     StartAuthResult,
     TokenConnectRequest,
@@ -829,6 +834,33 @@ async def import_from_clubdeck() -> ClubhouseStatus:
     )
 
 
+def _extract_club_data(raw: dict[str, Any]) -> dict[str, Any] | None:
+    """Normalize a room's ``social_club`` / ``club`` / ``privacy_settings`` house badge."""
+    if isinstance(raw.get("social_club"), dict):
+        sc = raw["social_club"]
+        sc_id = sc.get("social_club_id")
+        return {
+            "social_club_id": str(sc_id) if sc_id is not None else None,
+            "name": sc.get("name"),
+            "photo_url": sc.get("photo_url"),
+        }
+    if isinstance(raw.get("club"), dict):
+        club = raw["club"]
+        cid = club.get("social_club_id") or club.get("club_id")
+        return {
+            "social_club_id": str(cid) if cid is not None else None,
+            "name": club.get("name"),
+            "photo_url": club.get("photo_url"),
+        }
+    if (
+        isinstance(raw.get("privacy_settings"), dict)
+        and raw["privacy_settings"].get("type") == "house"
+        and raw["privacy_settings"].get("display_text")
+    ):
+        return {"name": raw["privacy_settings"].get("display_text")}
+    return None
+
+
 def _parse_channel_data(ch_raw: dict[str, Any]) -> dict[str, Any] | None:
     """Safely extracts normalized room structure from a raw channel dict."""
     if not isinstance(ch_raw, dict):
@@ -838,17 +870,7 @@ def _parse_channel_data(ch_raw: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     # Map club / house display fallback
-    club_data = None
-    if ch_raw.get("social_club") and isinstance(ch_raw["social_club"], dict):
-        club_data = {"name": ch_raw["social_club"].get("name")}
-    elif ch_raw.get("club") and isinstance(ch_raw["club"], dict):
-        club_data = {"name": ch_raw["club"].get("name")}
-    elif (
-        isinstance(ch_raw.get("privacy_settings"), dict)
-        and ch_raw["privacy_settings"].get("type") == "house"
-        and ch_raw["privacy_settings"].get("display_text")
-    ):
-        club_data = {"name": ch_raw["privacy_settings"].get("display_text")}
+    club_data = _extract_club_data(ch_raw)
 
     # Map users
     users_list = []
@@ -1203,11 +1225,7 @@ async def get_channel_details(channel: str) -> dict[str, Any]:
     )
 
     # Map social_club / club
-    club_data = None
-    if res.get("social_club") and isinstance(res["social_club"], dict):
-        club_data = {"name": res["social_club"].get("name")}
-    elif res.get("club") and isinstance(res["club"], dict):
-        club_data = {"name": res["club"].get("name")}
+    club_data = _extract_club_data(res)
 
     # Map users
     users_list = []
@@ -1232,6 +1250,15 @@ async def get_channel_details(channel: str) -> dict[str, Any]:
         "users": users_list,
         "handraise_queue_setting": res.get("handraise_queue_setting"),
         "is_handraise_enabled": res.get("is_handraise_enabled"),
+        "is_chat_enabled": res.get("is_chat_enabled"),
+        "is_room_chat_available": res.get("is_room_chat_available"),
+        "chat_permission": res.get("chat_permission"),
+        "chat_post_block": res.get("chat_post_block"),
+        "user_capabilities": res.get("user_capabilities"),
+        "is_club_member": res.get("is_club_member"),
+        "is_club_follower": res.get("is_club_follower"),
+        "is_club_admin": res.get("is_club_admin"),
+        "is_club_pending_accept": res.get("is_club_pending_accept"),
     }
 
 
@@ -1392,12 +1419,15 @@ async def join_channel(channel: str) -> dict[str, Any]:
     # rejects with "cannot send message" is only diagnosable against these.
     logger.info(
         "join_channel chat fields: is_chat_enabled=%s is_room_chat_available=%s "
-        "chat_permission=%s chat_permission_options=%s can_post_to_chat=%s",
+        "chat_permission=%s chat_permission_options=%s can_post_to_chat=%s "
+        "is_club_member=%s chat_post_block=%s",
         res.get("is_chat_enabled"),
         res.get("is_room_chat_available"),
         res.get("chat_permission"),
         res.get("chat_permission_options"),
         (res.get("user_capabilities") or {}).get("can_post_to_chat"),
+        res.get("is_club_member"),
+        res.get("chat_post_block"),
     )
     return res
 
@@ -2122,6 +2152,164 @@ async def update_username(body: UpdateUsernameRequest) -> dict[str, Any]:
     return await _ch_authed_post(
         "/update_username",
         {"username": body.username},
+        auth["auth_token"],
+        auth["user_id"],
+        auth.get("device_id"),
+    )
+
+
+# --- Houses (social_club) ---
+
+
+def _parse_social_club_id(raw: str) -> int:
+    """Validate and convert a stringified 64-bit ``social_club_id`` to ``int``."""
+    cleaned = raw.strip()
+    if not re.fullmatch(r"\d+", cleaned):
+        raise HTTPException(status_code=400, detail="Invalid social_club_id")
+    return int(cleaned)
+
+
+def _normalize_social_club_summary(sc: dict[str, Any]) -> dict[str, Any]:
+    """Map Clubhouse's ``social_club`` payload to ``SocialClubSummary`` with string ID."""
+    return {
+        "social_club_id": str(sc.get("social_club_id")),
+        "name": sc.get("name"),
+        "description": sc.get("description"),
+        "slug": sc.get("slug"),
+        "photo_url": sc.get("photo_url"),
+        "num_members": sc.get("num_members"),
+        "num_live_channels": sc.get("num_live_channels"),
+        "founder_name": sc.get("founder_name"),
+        "recent_activity_summary": sc.get("recent_activity_summary"),
+        "url": sc.get("url") or sc.get("share_url"),
+        "is_membership_open": sc.get("is_membership_open"),
+        "waitlist_enabled": sc.get("waitlist_enabled"),
+        "viewer_is_waitlisted": sc.get("viewer_is_waitlisted"),
+    }
+
+
+@router.get("/houses", response_model=SocialClubList)
+async def get_my_houses(next_cursor: str | None = None) -> SocialClubList:
+    """List Houses (``social_clubs``) the connected user belongs to."""
+    auth = _require_auth()
+    payload: dict[str, Any] = {"user_id": auth["user_id"]}
+    if next_cursor:
+        payload["next_cursor"] = next_cursor
+    res = await _ch_authed_post(
+        "/get_user_social_clubs",
+        payload,
+        auth["auth_token"],
+        auth["user_id"],
+        auth.get("device_id"),
+    )
+    houses: list[SocialClubSummary] = []
+    for sc in res.get("social_clubs") or []:
+        if isinstance(sc, dict) and sc.get("social_club_id") is not None:
+            houses.append(SocialClubSummary(**_normalize_social_club_summary(sc)))
+    return SocialClubList(houses=houses, next_cursor=res.get("next_cursor"))
+
+
+@router.get("/houses/{house_ref}", response_model=SocialClubDetail)
+async def get_house_details(
+    house_ref: str, invite_code: str | None = None
+) -> SocialClubDetail:
+    """Fetch House metadata, membership permissions, and live rooms by ID, slug, or invite code."""
+    auth = _require_auth()
+    ref = house_ref.strip()
+    if invite_code and invite_code.strip():
+        payload: dict[str, Any] = {"invite_code": invite_code.strip()}
+    elif re.fullmatch(r"\d+", ref):
+        payload = {"social_club_id": int(ref)}
+    else:
+        payload = {"social_club_slug": ref}
+
+    res = await _ch_authed_post(
+        "/get_social_club",
+        payload,
+        auth["auth_token"],
+        auth["user_id"],
+        auth.get("device_id"),
+    )
+    sc = res.get("social_club")
+    if not isinstance(sc, dict) or sc.get("social_club_id") is None:
+        raise HTTPException(status_code=404, detail="House not found")
+
+    perms = res.get("permissions") if isinstance(res.get("permissions"), dict) else {}
+    seen_channels: set[str] = set()
+    live_channels = [
+        Channel(**ch) for ch in _extract_feed_channels(res, seen_channels)
+    ]
+
+    return SocialClubDetail(
+        **_normalize_social_club_summary(sc),
+        waitlist_question_enabled=sc.get("waitlist_question_enabled"),
+        is_waitlist_answer_required=sc.get("is_waitlist_answer_required"),
+        waitlist_question=sc.get("waitlist_question"),
+        is_member=bool(perms.get("is_club_member")),
+        is_admin=bool(perms.get("is_club_admin")),
+        is_leader=bool(perms.get("is_club_leader")),
+        can_join_waitlist=bool(perms.get("can_join_waitlist")),
+        live_channels=live_channels,
+    )
+
+
+@router.post("/houses/{social_club_id}/join", response_model=JoinHouseResult)
+async def join_house(
+    social_club_id: str, body: JoinHouseRequest | None = None
+) -> JoinHouseResult:
+    """Join an open House (``/join_social_club``) or its waitlist (``/join_social_club_waitlist``)."""
+    auth = _require_auth()
+    cid = _parse_social_club_id(social_club_id)
+    req = body or JoinHouseRequest()
+
+    if req.waitlist:
+        payload: dict[str, Any] = {"social_club_id": cid}
+        if req.answer and req.answer.strip():
+            payload["answer"] = req.answer.strip()
+        res = await _ch_authed_post(
+            "/join_social_club_waitlist",
+            payload,
+            auth["auth_token"],
+            auth["user_id"],
+            auth.get("device_id"),
+        )
+    else:
+        res = await _ch_authed_post(
+            "/join_social_club",
+            {"social_club_id": cid},
+            auth["auth_token"],
+            auth["user_id"],
+            auth.get("device_id"),
+        )
+    return JoinHouseResult(
+        success=bool(res.get("success", True)),
+        waitlisted=req.waitlist,
+        message=res.get("error_message"),
+    )
+
+
+@router.post("/houses/{social_club_id}/leave")
+async def leave_house(social_club_id: str) -> dict[str, Any]:
+    """Leave a House (Clubhouse POST ``/leave_social_club``)."""
+    auth = _require_auth()
+    cid = _parse_social_club_id(social_club_id)
+    return await _ch_authed_post(
+        "/leave_social_club",
+        {"social_club_id": cid},
+        auth["auth_token"],
+        auth["user_id"],
+        auth.get("device_id"),
+    )
+
+
+@router.post("/houses/{social_club_id}/leave_waitlist")
+async def leave_house_waitlist(social_club_id: str) -> dict[str, Any]:
+    """Cancel a pending House waitlist request (Clubhouse POST ``/leave_social_club_waitlist``)."""
+    auth = _require_auth()
+    cid = _parse_social_club_id(social_club_id)
+    return await _ch_authed_post(
+        "/leave_social_club_waitlist",
+        {"social_club_id": cid},
         auth["auth_token"],
         auth["user_id"],
         auth.get("device_id"),

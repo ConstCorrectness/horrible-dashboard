@@ -88,17 +88,36 @@ export interface FeedTopic {
   display_name: string;
 }
 
+export interface ClubInfo {
+  social_club_id?: string | null;
+  name: string | null;
+  photo_url?: string | null;
+}
+
 export interface Channel {
   channel: string | null;
   topic: string | null;
   num_speakers: number | null;
   num_all: number | null;
-  club: { name: string | null } | null;
+  club: ClubInfo | null;
   users: ChannelUser[];
   handraise_queue_setting?: number | null;
   is_handraise_enabled?: boolean | null;
   url?: string | null;
   is_trending?: boolean | null;
+  is_chat_enabled?: boolean | null;
+  is_room_chat_available?: boolean | null;
+  chat_permission?: unknown;
+  chat_post_block?: unknown;
+  user_capabilities?: {
+    can_post_to_chat?: boolean | null;
+    can_speak?: boolean | null;
+    auto_mod?: { must_request_stage?: boolean | null } | null;
+  } | null;
+  is_club_member?: boolean | null;
+  is_club_follower?: boolean | null;
+  is_club_admin?: boolean | null;
+  is_club_pending_accept?: boolean | null;
 }
 
 export interface ChannelListResponse {
@@ -164,6 +183,11 @@ export interface JoinChannelResult {
   is_room_chat_available: boolean | null;
   chat_permission: unknown;
   chat_permission_options: unknown;
+  chat_post_block?: unknown;
+  is_club_member?: boolean | null;
+  is_club_follower?: boolean | null;
+  is_club_admin?: boolean | null;
+  is_club_pending_accept?: boolean | null;
   /**
    * Per-user verdicts for this room. `can_post_to_chat` is the one that answers
    * "may I write here" — a room can have chat on and still refuse this account.
@@ -183,7 +207,7 @@ export interface JoinChannelResult {
   topic?: string | null;
   num_speakers?: number | null;
   num_all?: number | null;
-  club?: { name: string | null } | null;
+  club?: ClubInfo | null;
   users?: ChannelUser[];
 }
 
@@ -588,6 +612,76 @@ export function updateClubhouseName(name: string): Promise<{ success: boolean }>
 
 export function updateClubhouseUsername(username: string): Promise<{ success: boolean }> {
   return apiPost<{ success: boolean }>('/clubhouse/me/username', { username });
+}
+
+export interface SocialClubSummary {
+  social_club_id: string;
+  name: string | null;
+  description: string | null;
+  slug: string | null;
+  photo_url: string | null;
+  num_members: number | null;
+  num_live_channels: number | null;
+  founder_name: string | null;
+  recent_activity_summary: string | null;
+  url: string | null;
+  is_membership_open: boolean | null;
+  waitlist_enabled: boolean | null;
+  viewer_is_waitlisted: boolean | null;
+}
+
+export interface SocialClubDetail extends SocialClubSummary {
+  waitlist_question_enabled: boolean | null;
+  is_waitlist_answer_required: boolean | null;
+  waitlist_question: string | null;
+  is_member: boolean;
+  is_admin: boolean;
+  is_leader: boolean;
+  can_join_waitlist: boolean;
+  live_channels: Channel[];
+}
+
+export interface JoinHouseResult {
+  success: boolean;
+  waitlisted: boolean;
+  message: string | null;
+}
+
+export function getClubhouseHouses(
+  nextCursor?: string | null,
+): Promise<{ houses: SocialClubSummary[]; next_cursor?: string | null }> {
+  const query = nextCursor ? `?next_cursor=${encodeURIComponent(nextCursor)}` : '';
+  return apiGet<{ houses: SocialClubSummary[]; next_cursor?: string | null }>(
+    `/clubhouse/houses${query}`,
+  );
+}
+
+export function getClubhouseHouse(
+  houseRef: string,
+  inviteCode?: string | null,
+): Promise<SocialClubDetail> {
+  const query = inviteCode ? `?invite_code=${encodeURIComponent(inviteCode)}` : '';
+  return apiGet<SocialClubDetail>(
+    `/clubhouse/houses/${encodeURIComponent(houseRef.trim())}${query}`,
+  );
+}
+
+export function joinClubhouseHouse(
+  socialClubId: string,
+  opts?: { waitlist?: boolean; answer?: string | null },
+): Promise<JoinHouseResult> {
+  return apiPost<JoinHouseResult>(`/clubhouse/houses/${socialClubId}/join`, {
+    waitlist: Boolean(opts?.waitlist),
+    answer: opts?.answer ?? null,
+  });
+}
+
+export function leaveClubhouseHouse(socialClubId: string): Promise<{ success: boolean }> {
+  return apiPost<{ success: boolean }>(`/clubhouse/houses/${socialClubId}/leave`, {});
+}
+
+export function leaveClubhouseHouseWaitlist(socialClubId: string): Promise<{ success: boolean }> {
+  return apiPost<{ success: boolean }>(`/clubhouse/houses/${socialClubId}/leave_waitlist`, {});
 }
 
 export interface TtsVoiceOption {
