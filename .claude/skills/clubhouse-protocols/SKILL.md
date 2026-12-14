@@ -19,9 +19,9 @@ Never share one header profile across SMS login and room APIs. Mixing them eithe
 
 | Header | Auth-Flow Profile (`/start_phone_number_auth`, `/call_phone_number_auth`, `/complete_phone_number_auth` ONLY) | Room / Authed Profile (every other route) |
 | --- | --- | --- |
-| `User-Agent` | `clubhouse/android/clubdeck/2578` | `clubhouse/android/1039414` |
-| `CH-AppVersion` | `24.01.02` | `26.11.19` |
-| `CH-AppBuild` | `3375` | `1039414` |
+| `User-Agent` | `clubhouse/android/clubdeck/2578` | `clubhouse/android/1039546` |
+| `CH-AppVersion` | `24.01.02` | `26.12.03` |
+| `CH-AppBuild` | `3375` | `1039546` |
 | `CH-UserID` | `(null)` | `<user_id>` |
 | `Authorization` | *(omit)* | `Token <auth_token>` |
 | `CH-DeviceId` | Uppercase UUID v4 (persisted per session/install) | Same `CH-DeviceId` |
@@ -66,7 +66,7 @@ Always returns `200` with `"success": true`, `"is_blocked": false`, and **`"send
 
 ### Active Upstream Endpoints
 
-- **Auth / Profile:** `POST /start_phone_number_auth`, `POST /call_phone_number_auth`, `POST /complete_phone_number_auth`, `POST /check_for_update` (`{}`), `POST /get_profile` (`{"user_id"}` or `{"username"}`), `POST /update_bio` (`{"bio"}`), `POST /update_name` (`{"name"}`), `POST /update_username` (`{"username"}`).
+- **Auth / Profile:** `POST /start_phone_number_auth`, `POST /call_phone_number_auth`, `POST /complete_phone_number_auth`, `POST /check_for_update` (`{}`), `POST /get_profile` (`{"user_id"}` or `{"username"}`), `POST /update_bio` (`{"bio"}`), `POST /update_name` (`{"name"}`), `POST /update_username` (`{"username"}`), `POST /update_photo` (**multipart, two JPEG parts**, as `DefaultUserRepo.updatePhoto` in the 26.12.03 client builds them: `file` = `avatar.jpg`, the square crop bounded to 1280px, and `full_file` = `full.jpg`, the uncropped image bounded to 2048px; no JSON `Content-Type`. `file` alone is refused with "Clubhouse now has photo histories with full size uploads. Please update your app" regardless of version headers (a request-shape check that `_UPGRADE_GATE` mislabels as stale headers); no `file` at all answers `"Empty image"`. Reply: `{success, photo_url, photo_key?, next_sequence?}`. **Still refused from this node as of 2026-12-09** even with both parts, real JPEGs, 26.12.03 headers and the client's full `User-Agent` `clubhouse/android/<build> (Android <x>; API <n>)` + `CH-DeviceModel` + `CH-Keyboards`; also with `CH-Session-Id`, `CH-Storefront-Country-Code` and guessed manufacturer header names. What remains is the client's manufacturer header (`Build.MANUFACTURER`), whose name is a PairIP-encrypted string (`libpairipcore.so`, filled into `VukxT` statics at runtime). Do not defeat PairIP to recover it. The other candidate is a session-level check (tokens here come from the Clubdeck 24.01.02 auth profile). Repeated calls trip a per-account `429` "high usage of this feature"), `POST /get_user_photo_history` (`{"user_id"}` → `photo_history[]` of `{thumbnail_url, full_photo_url, photo_key}`), `POST /set_profile_photo` (`{"photo_key"}`, e.g. `"<user_id>#<micros>"`; `"Photo not found."` otherwise), `POST /remove_photo`. Probed 2026-12-09.
 - **Feed & Search:** `POST /get_feed_v3` (`{"next_cursor"?, "topic_key"?}`).
 - **Room Lifecycle:** `POST /create_channel`, `POST /set_channel_title` (`{"channel", "title"}`), `POST /join_channel` (`{"channel"}`), `POST /get_channel` (`{"channel"}`), `POST /active_ping` (`{"channel"}`), `POST /leave_channel` (`{"channel"}`), `POST /end_channel` (`{"channel"}`).
 - **Stage & Moderation:** `POST /audience_reply` (`{"channel", "raise_hands", "unraise_hands"}`), `POST /become_speaker` (`{"channel"}`), `POST /reject_speaker_invite` (`{"channel", "user_id"}`), `POST /invite_speaker` (`{"channel", "user_id"}`), `POST /uninvite_speaker` (`{"channel", "user_id"}`), `POST /make_moderator` (`{"channel", "user_id"}`), `POST /mute_speaker` (`{"channel", "is_muted", "user_id"}`), `POST /mute_other_speakers` (`{"channel"}`), `POST /block_from_channel` (`{"channel", "user_id"}`), `POST /update_handraise_queue_setting` (`{"channel", "handraise_queue_setting"}`), `GET /get_handraise_queue?channel=<id>`, `POST /invite_to_existing_channel` (`{"channel", "user_id"}`).

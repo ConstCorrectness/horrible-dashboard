@@ -113,6 +113,11 @@ export function apiPost<T>(path: string, body: unknown, signal?: AbortSignal): P
   });
 }
 
+/** POST a multipart form (file uploads). No Content-Type: the browser adds the boundary. */
+export function apiPostForm<T>(path: string, form: FormData): Promise<T> {
+  return request<T>(path, { method: 'POST', body: form });
+}
+
 export function apiPatch<T>(path: string, body: unknown): Promise<T> {
   return request<T>(path, {
     method: 'PATCH',

@@ -31,7 +31,7 @@ flowchart TB
     subgraph Backend["FastAPI Backend (backend/modules/clubhouse/routes.py)"]
         Store[(".data/clubhouse-auth.json<br/>.data/clubhouse-device-id")]
         AuthFlow["_auth_flow_headers + httpx / ch-auth-helper<br/>(UA: clubhouse/android/clubdeck/2578)"]
-        Authed["_headers + _auth_headers<br/>(UA: clubhouse/android/1039414)"]
+        Authed["_headers + _auth_headers<br/>(UA: clubhouse/android/1039546)"]
         Store --- AuthFlow
         Store --- Authed
     end
@@ -71,9 +71,9 @@ Clubhouse enforces **two incompatible header profiles** on the same API host. Se
 | Header | Auth-flow profile (`_auth_flow_headers` & `Program.cs`) | Room / authenticated profile (`_headers` + `_auth_headers`) |
 | --- | --- | --- |
 | **Routes** | `/start_phone_number_auth`, `/call_phone_number_auth`, `/complete_phone_number_auth` | Every other endpoint (`/get_profile`, `/get_feed_v3`, `/join_channel`, `/audience_reply`, `/mute_speaker`, `/become_speaker`, …) |
-| `User-Agent` | `clubhouse/android/clubdeck/2578` | `clubhouse/android/1039414` |
-| `CH-AppVersion` | `24.01.02` | `26.11.19` |
-| `CH-AppBuild` | `3375` | `1039414` |
+| `User-Agent` | `clubhouse/android/clubdeck/2578` | `clubhouse/android/1039546` |
+| `CH-AppVersion` | `24.01.02` | `26.12.03` |
+| `CH-AppBuild` | `3375` | `1039546` |
 | `CH-UserID` | `(null)` | `<user_id>` (integer string) |
 | `Authorization` | *(omitted)* | `Token <auth_token>` |
 | `CH-DeviceId` | Connected session's `device_id`, else install UUID | Same `CH-DeviceId` |
@@ -134,7 +134,7 @@ Clubhouse enforces `CH-AppVersion` / `CH-AppBuild` **per feature inside live roo
 **APK extraction & cross-check procedure:**
 1. Run `aapt dump badging <apk>`: `versionName` maps to `CH-AppVersion` and numeric `versionCode` maps to `CH-AppBuild` and `User-Agent: clubhouse/android/<versionCode>`.
 2. Cross-check inside the APK's `classes*.dex`: the new build literal occurs **3 times** (once in the dex containing `CH-AppBuild`; R8 repacks classes across dex files between releases), and the superseded build occurs **0 times**.
-3. Observed Android release progression: `26.08.30` / `1038152` → `26.09.16` / `1038456` → `26.11.12` / `1039311` → `26.11.19` / `1039414` (live as of 2026-11-25).
+3. Observed Android release progression: `26.08.30` / `1038152` → `26.09.16` / `1038456` → `26.11.12` / `1039311` → `26.11.19` / `1039414` → `26.12.03` / `1039546` (live as of 2026-12-09; the photo-history `/update_photo` needs it).
 
 ### Cloudflare edge behavior & 3-way endpoint probing
 

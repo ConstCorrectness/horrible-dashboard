@@ -1364,6 +1364,185 @@ def test_update_bio(client, tmp_path, monkeypatch) -> None:
     assert res.json() == {"success": True}
 
 
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+FULL_JPEG = b"\xff\xd8\xff\xe1" + b"\x01" * 128
+
+
+def test_update_photo_forwards_both_parts_and_saves_url(
+    client, tmp_path, monkeypatch
+) -> None:
+    _connect(tmp_path)
+    seen = {}
+
+    async def fake_upload(path, parts, token, user_id, device_id=None):
+        seen.update(path=path, parts=parts)
+        assert (token, user_id, device_id) == ("T", 4242, "D")
+        return {"success": True}
+
+    async def fake_post(path, payload, token, user_id, device_id=None):
+        assert path == "/get_profile"
+        assert payload == {"user_id": 4242}
+        return {"user_profile": {"photo_url": "https://cdn.example/new.jpg"}}
+
+    monkeypatch.setattr(routes, "_ch_authed_upload", fake_upload)
+    monkeypatch.setattr(routes, "_ch_authed_post", fake_post)
+    res = client.post(
+        "/api/clubhouse/me/photo",
+        files={
+            "file": ("avatar.jpg", JPEG, "image/jpeg"),
+            "full_file": ("full.jpg", FULL_JPEG, "image/jpeg"),
+        },
+    )
+    assert res.status_code == 200
+    assert res.json() == {
+        "success": True,
+        "photo_url": "https://cdn.example/new.jpg",
+        "photo_key": None,
+    }
+    # The 26.12.03 client's two parts: the crop as `file`, the original as `full_file`.
+    assert seen == {
+        "path": "/update_photo",
+        "parts": {
+            "file": ("avatar.jpg", JPEG, "image/jpeg"),
+            "full_file": ("full.jpg", FULL_JPEG, "image/jpeg"),
+        },
+    }
+    stored = json.loads((tmp_path / "clubhouse-auth.json").read_text())
+    assert stored["photo_url"] == "https://cdn.example/new.jpg"
+    assert stored["auth_token"] == "T"
+    assert client.get("/api/clubhouse/status").json()["photo_url"] == (
+        "https://cdn.example/new.jpg"
+    )
+
+
+def test_update_photo_without_full_file_sends_avatar_as_both(
+    client, tmp_path, monkeypatch
+) -> None:
+    """`file` alone is refused upstream, so a lone avatar still goes out as two parts."""
+    _connect(tmp_path)
+    seen = {}
+
+    async def fake_upload(path, parts, token, user_id, device_id=None):
+        seen.update(parts)
+        return {"success": True, "photo_url": "https://cdn.example/a.jpg", "photo_key": "4242#1"}
+
+    monkeypatch.setattr(routes, "_ch_authed_upload", fake_upload)
+    res = client.post(
+        "/api/clubhouse/me/photo", files={"file": ("x", JPEG, "image/jpeg")}
+    )
+    assert res.json() == {
+        "success": True,
+        "photo_url": "https://cdn.example/a.jpg",
+        "photo_key": "4242#1",
+    }
+    assert seen["file"][1] == JPEG
+    assert seen["full_file"][1] == JPEG
+
+
+def test_update_photo_uses_url_from_upload_reply(client, tmp_path, monkeypatch) -> None:
+    _connect(tmp_path)
+
+    async def fake_upload(*args, **kwargs):
+        return {"success": True, "photo_url": "https://cdn.example/direct.jpg"}
+
+    async def fail_post(*args, **kwargs):
+        raise AssertionError("profile should not be re-read")
+
+    monkeypatch.setattr(routes, "_ch_authed_upload", fake_upload)
+    monkeypatch.setattr(routes, "_ch_authed_post", fail_post)
+    res = client.post(
+        "/api/clubhouse/me/photo", files={"file": ("x", JPEG, "image/jpeg")}
+    )
+    assert res.json()["photo_url"] == "https://cdn.example/direct.jpg"
+
+
+@pytest.mark.parametrize("bad_part", ["file", "full_file"])
+def test_update_photo_rejects_non_image(client, tmp_path, monkeypatch, bad_part) -> None:
+    _connect(tmp_path)
+
+    async def fake_upload(*args, **kwargs):
+        raise AssertionError("must not reach Clubhouse")
+
+    monkeypatch.setattr(routes, "_ch_authed_upload", fake_upload)
+    files = {
+        "file": ("a.jpg", JPEG, "image/jpeg"),
+        "full_file": ("f.jpg", FULL_JPEG, "image/jpeg"),
+    }
+    files[bad_part] = ("x.jpg", b"GIF89a....", "image/jpeg")
+    res = client.post("/api/clubhouse/me/photo", files=files)
+    assert res.status_code == 415
+
+
+def test_photo_history_refusal_is_not_blamed_on_version_headers(
+    client, tmp_path, monkeypatch
+) -> None:
+    _connect(tmp_path)
+    upstream = httpx.Response(
+        400,
+        json={
+            "success": False,
+            "error_message": "Clubhouse now has photo histories with full size "
+            "uploads. Please update your app to change your profile pic.",
+        },
+    )
+
+    async def fake_upload(path, *args, **kwargs):
+        routes._raise_for_upstream(upstream, path)
+
+    monkeypatch.setattr(routes, "_ch_authed_upload", fake_upload)
+    res = client.post(
+        "/api/clubhouse/me/photo", files={"file": ("x.jpg", JPEG, "image/jpeg")}
+    )
+    assert res.status_code == 400
+    detail = res.json()["detail"]
+    assert "refused the photo upload" in detail
+    assert "_headers" not in detail
+
+
+def test_update_photo_requires_connection(client) -> None:
+    res = client.post(
+        "/api/clubhouse/me/photo", files={"file": ("x.jpg", JPEG, "image/jpeg")}
+    )
+    assert res.status_code == 409
+
+
+def test_authed_upload_sends_multipart_with_room_headers(monkeypatch) -> None:
+    captured = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured["url"] = str(request.url)
+        captured["headers"] = request.headers
+        captured["body"] = request.content
+        return httpx.Response(200, json={"success": True})
+
+    real_client = httpx.AsyncClient
+
+    def fake_client(**kwargs):
+        return real_client(transport=httpx.MockTransport(handler))
+
+    monkeypatch.setattr(routes, "instrumented_client", fake_client)
+    res = asyncio.run(
+        routes._ch_authed_upload(
+            "/update_photo",
+            {
+                "file": ("avatar.jpg", JPEG, "image/jpeg"),
+                "full_file": ("full.jpg", FULL_JPEG, "image/jpeg"),
+            },
+            "T",
+            4242,
+            "D",
+        )
+    )
+    assert res == {"success": True}
+    assert captured["url"].endswith("/update_photo")
+    assert captured["headers"]["content-type"].startswith("multipart/form-data")
+    assert captured["headers"]["authorization"] == "Token T"
+    assert captured["headers"]["ch-userid"] == "4242"
+    assert captured["headers"]["ch-deviceid"] == "D"
+    assert b'name="file"; filename="avatar.jpg"' in captured["body"]
+    assert b'name="full_file"; filename="full.jpg"' in captured["body"]
+
+
 def test_auth_flow_headers_use_clubdeck_exemption() -> None:
     headers = routes._auth_flow_headers("DEV-X")
     assert headers["User-Agent"] == "clubhouse/android/clubdeck/2578"
@@ -1520,8 +1699,8 @@ def test_accept_speaker_channel_routed_to_queue_returns_queued_success(
         async def post(self, url, json=None, headers=None):
             assert url.endswith("/become_speaker")
             assert json == {"channel": "open-stage-room"}
-            assert headers["CH-AppVersion"] == "26.11.19"
-            assert headers["CH-AppBuild"] == "1039414"
+            assert headers["CH-AppVersion"] == "26.12.03"
+            assert headers["CH-AppBuild"] == "1039546"
             return httpx.Response(
                 400,
                 json={
@@ -1809,7 +1988,10 @@ def test_houses_list_detail_join_leave_and_waitlist(
 
     by_slug = client.get("/api/clubhouse/houses/big-bitcoin-and-stuff").json()
     assert by_slug["name"] == "Big Bitcoin And Stuff"
-    assert calls[-1] == ("/get_social_club", {"social_club_slug": "big-bitcoin-and-stuff"})
+    assert calls[-1] == (
+        "/get_social_club",
+        {"social_club_slug": "big-bitcoin-and-stuff"},
+    )
 
     join_open = client.post(f"/api/clubhouse/houses/{house_id}/join", json={}).json()
     assert join_open == {"success": True, "waitlisted": False, "message": None}
@@ -1825,7 +2007,9 @@ def test_houses_list_detail_join_leave_and_waitlist(
         {"social_club_id": house_id, "answer": "Interested in Bitcoin"},
     )
 
-    assert client.post(f"/api/clubhouse/houses/{house_id}/leave").json() == {"success": True}
+    assert client.post(f"/api/clubhouse/houses/{house_id}/leave").json() == {
+        "success": True
+    }
     assert calls[-1] == ("/leave_social_club", {"social_club_id": house_id})
 
     assert client.post(f"/api/clubhouse/houses/{house_id}/leave_waitlist").json() == {

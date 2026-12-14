@@ -26,6 +26,7 @@ import {
   endClubhouseChannel,
   getAgentTtsVoices,
   updateClubhouseName,
+  uploadClubhousePhoto,
   updateClubhouseTopic,
   updateClubhouseHandraiseSettings,
   type HandraisePermission,
@@ -58,6 +59,7 @@ import {
   plainName,
   toBadgeLettersInRange,
 } from './badgeLetters';
+import { prepareProfilePhoto } from './profilePhoto';
 import { ClubhouseName } from './ClubhouseName';
 import { CloneSpeakerVoice } from './CloneSpeakerVoice';
 import { MediaInsightsModal } from './MediaInsightsModal';
@@ -173,6 +175,9 @@ export function RoomsPanel() {
   const [nameDraft, setNameDraft] = useState<string | null>(null);
   const [savingName, setSavingName] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
+  // Replacing your own profile picture from your profile card.
+  const [savingPhoto, setSavingPhoto] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [gifPickerOpen, setGifPickerOpen] = useState(false);
   const [gifQuery, setGifQuery] = useState('');
@@ -720,6 +725,58 @@ export function RoomsPanel() {
     }
   };
 
+  const savePhoto = async (file: File | undefined) => {
+    if (!file) return;
+    setSavingPhoto(true);
+    try {
+      const { photo_url } = await uploadClubhousePhoto(await prepareProfilePhoto(file));
+      if (photo_url) {
+        setSelectedUser((p) => (p ? { ...p, photo_url } : p));
+        const me = clubhouseSession().myProfile;
+        if (me) me.photoUrl = photo_url;
+      }
+      toastsStore.add(
+        'success',
+        'Photo updated',
+        photo_url ? 'Clubhouse now shows your new picture.' : 'Clubhouse accepted the picture.',
+      );
+    } catch (err) {
+      toastsStore.add(
+        'error',
+        'Photo not changed',
+        err instanceof Error ? err.message : String(err),
+      );
+    } finally {
+      setSavingPhoto(false);
+    }
+  };
+
+  const renderPhotoPicker = () => (
+    <>
+      <input
+        ref={photoInputRef}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // Cleared so picking the same file again still fires onChange.
+          e.target.value = '';
+          void savePhoto(file);
+        }}
+      />
+      <button
+        className="ch-btn-action"
+        style={{ flex: 'none', alignSelf: 'flex-start', marginTop: '0.35rem' }}
+        onClick={() => photoInputRef.current?.click()}
+        disabled={savingPhoto}
+        title="Upload a new profile picture: the avatar is a centred square crop, and the whole picture is kept as the full-size photo"
+      >
+        {savingPhoto ? 'Uploading…' : 'Change photo'}
+      </button>
+    </>
+  );
+
   const renderNameEditor = () => {
     if (nameDraft == null) {
       return (
@@ -828,6 +885,7 @@ export function RoomsPanel() {
               </h4>
               <p className="ch-profile-username">@{selectedUser.username}</p>
               {isCurrentUser && renderNameEditor()}
+              {isCurrentUser && nameDraft == null && renderPhotoPicker()}
               {selectedUser.follows_me && <span className="ch-follows-badge">Follows you</span>}
               {!isCurrentUser && (
                 <button

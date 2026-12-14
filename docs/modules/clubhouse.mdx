@@ -39,7 +39,7 @@ Clubhouse enforces **two distinct header profiles** depending on whether the cal
 
 | Profile | Where used | `User-Agent` | `CH-AppVersion` | `CH-AppBuild` | `CH-UserID` | Why |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Room / Authed** (`_headers`) | Every authenticated & room endpoint (`/get_feed_v3`, `/join_channel`, `/mute_speaker`, `/become_speaker`, `/audience_reply`, …) | `clubhouse/android/1039414` | `26.11.19` | `1039414` | `<user_id>` | Clubhouse gates room features on a current Android APK build; a stale pair gets *"Please upgrade your app"* / *"they need to update their app"*. |
+| **Room / Authed** (`_headers`) | Every authenticated & room endpoint (`/get_feed_v3`, `/join_channel`, `/mute_speaker`, `/become_speaker`, `/audience_reply`, …) | `clubhouse/android/1039546` | `26.12.03` | `1039546` | `<user_id>` | Clubhouse gates room features on a current Android APK build; a stale pair gets *"Please upgrade your app"* / *"they need to update their app"*. |
 | **SMS Auth Flow** (`_auth_flow_headers` & `Program.cs`) | `/start_phone_number_auth` and `/complete_phone_number_auth` **only** | `clubhouse/android/clubdeck/2578` | `24.01.02` | `3375` | `(null)` | Takes Clubdeck's server-side exemption from the Android Play Integrity / reCAPTCHA `AttestationRequest` gate (`login did not pass token validation!`). |
 
 **Where to read the Android APK pair (`_headers`).** `aapt dump badging <apk>` gives `versionName` and `versionCode`, and those are the two values — established rather than assumed: run it on the 26.08.30 APK and it returns exactly `versionCode='1038152' versionName='26.08.30'`, the pair that had been read out of `defpackage/cb1.java` by hand. Cross-check in the dex before trusting a new local APK: the build literal should occur the same number of times the old one did — three so far, one of them in the dex that also holds `CH-AppBuild` — and the superseded build should appear nowhere. Expect the *files* to move: R8 repacks between releases, so 26.09.16 had `classes3.dex` ×2 + `classes4.dex` ×1, 26.11.12 had `classes.dex` ×2 + `classes2.dex` ×1, and 26.11.19 (`1039414`, bumped 2026-11-25) advances the Android release line after `26.11.12`/`1039311` hit the in-room gate.
@@ -134,10 +134,10 @@ To communicate with Clubhouse, the backend passes two distinct header sets — `
 - **Room / Common Request Headers (`_headers`):**
   - `CH-Languages`: `en-US`
   - `CH-Locale`: `en_US`
-  - `CH-AppBuild`: `1039414` (numeric build)
-  - `CH-AppVersion`: `26.11.19` (app version)
+  - `CH-AppBuild`: `1039546` (numeric build)
+  - `CH-AppVersion`: `26.12.03` (app version)
   - `CH-DeviceId`: the connected session's `device_id`; otherwise the per-install uppercase UUID in `.data/clubhouse-device-id` (which token-connect overwrites with the device it was given).
-  - `User-Agent`: `clubhouse/android/1039414`
+  - `User-Agent`: `clubhouse/android/1039546`
 - **Authenticated Request Headers (`_auth_headers`):**
   - `Authorization`: `Token <auth_token>`
   - `CH-UserID`: The numeric user ID linked to the session.
@@ -435,11 +435,40 @@ letter already at either edge, so "Horrible PROBIN" can keep its first word plai
 **Plain** converts the letters back. Clubhouse may limit how often a name can change.
 Its refusal is shown as a toast.
 
+**Change photo**, also on your own profile card, uploads a new profile picture
+(`POST /me/photo` → Clubhouse multipart `POST /update_photo`).
+[`profilePhoto.ts`](https://github.com/ConstCorrectness/horrible-dashboard/blob/main/packages/core/src/modules/clubhouse/profilePhoto.ts)
+makes the two JPEGs the 26.12.03 Android client sends: part `file` (`avatar.jpg`, a
+centred square crop, at most 1280px) and part `full_file` (`full.jpg`, the whole
+uncropped picture, at most 2048px on its longest edge). Any format the browser can
+decode works. The backend accepts only JPEG or PNG (checked by magic bytes, up to
+10 MB per part) and sends the avatar as `full_file` too when a caller omits it. It
+takes `photo_url` from the reply, falling back to `/get_profile`, and saves it in
+`clubhouse-auth.json` so `/status` reports the new picture.
+
+**Not working yet (2026-12-09).** Clubhouse answers "Clubhouse now has photo histories
+with full size uploads. Please update your app" to every upload this node has sent.
+Ruled out: the parts (`file` + `full_file`, read from `DefaultUserRepo.updatePhoto` in
+the decompiled 26.12.03 client), real JPEGs at the client's sizes, the 26.12.03 version
+headers, and the client's full `User-Agent` (`clubhouse/android/<build> (Android <x>;
+API <n>)`), `CH-DeviceModel`, `CH-Keyboards`, `CH-Session-Id`,
+`CH-Storefront-Country-Code`, and guessed names for the manufacturer header. The real
+name of that last header is a string encrypted by Google Play's PairIP protection
+(`libpairipcore.so`), and recovering it would mean defeating that protection, which
+this project doesn't do. The other explanation is the session itself, which was issued
+under Clubdeck's 24.01.02 auth profile. `file` alone gets the same refusal, and a
+request without `file` gets "Empty image". The pane reports this refusal as a photo
+upload refusal rather than as stale headers. Each successful upload joins the
+account's photo history (`POST /get_user_photo_history` → `photo_history[]` of
+`{thumbnail_url, full_photo_url, photo_key}`), and `POST /set_profile_photo`
+(`{"photo_key"}`, keys like `<user_id>#<micros>`) switches back to an earlier one.
+Repeated `update_photo` calls trip a per-account 429 ("high usage of this feature").
+
 ## Authentication Flow Diagrams
 
 ### SMS Phone Authentication Flow
 
-This diagram illustrates the end-to-end SMS verification flow: `_run_helper` uses `ch-auth-helper` when `dotnet` is available or falls back directly to `httpx` (`_ch_auth_flow_post`), sending Clubdeck's exempted `User-Agent: clubhouse/android/clubdeck/2578` (`CH-AppVersion: 24.01.02`, `CH-AppBuild: 3375`, `CH-UserID: (null)`) for the handshake and switching to the current Android APK headers (`26.11.19` / `1039414`) once authenticated.
+This diagram illustrates the end-to-end SMS verification flow: `_run_helper` uses `ch-auth-helper` when `dotnet` is available or falls back directly to `httpx` (`_ch_auth_flow_post`), sending Clubdeck's exempted `User-Agent: clubhouse/android/clubdeck/2578` (`CH-AppVersion: 24.01.02`, `CH-AppBuild: 3375`, `CH-UserID: (null)`) for the handshake and switching to the current Android APK headers (`26.12.03` / `1039546`) once authenticated.
 
 ```mermaid
 sequenceDiagram
@@ -475,7 +504,7 @@ sequenceDiagram
         Transport-->>Backend: Return parsed JSON (tokens redacted in logs)
         Backend->>Backend: Persist session + device_id to .data/clubhouse-auth.json
         Backend-->>Frontend: 200 OK (ClubhouseStatus)
-        Frontend-->>User: Render connected profile & live rooms (using 26.11.19 / 1039414 headers)
+        Frontend-->>User: Render connected profile & live rooms (using 26.12.03 / 1039546 headers)
     end
 ```
 
@@ -493,7 +522,7 @@ sequenceDiagram
 
     User->>Frontend: Click "Import" (Clubdeck) or submit "Auth token" form
     Frontend->>Backend: POST /api/clubhouse/auth/import-clubdeck OR /api/clubhouse/auth/token
-    Note over Backend,Clubhouse: Room/Authed Headers: User-Agent: clubhouse/android/1039414, Authorization: Token <token>
+    Note over Backend,Clubhouse: Room/Authed Headers: User-Agent: clubhouse/android/1039546, Authorization: Token <token>
     Backend->>Clubhouse: POST /get_profile {user_id}
 
     alt Token is valid
@@ -1633,6 +1662,7 @@ The Clubhouse client integrates reverse-engineered endpoints providing comprehen
   - `GET /notifications`: Recent activity, via `/get_activities`.
 - **Profile Updates:**
   - `POST /me/bio`, `/me/name`, `/me/username`: Update bio, display name, and handle.
+  - `POST /me/photo` (multipart `file` = square avatar, optional `full_file` = uncropped): Replace the profile picture via Clubhouse `/update_photo`; returns `{success, photo_url, photo_key}`.
 - **TTS Voice & Pitch Customization:**
   - `GET /api/agent/tts/voices`: Voices cloned in Unsloth (`unsloth:<id>`), then Microsoft Edge neural voices.
   - `GET /api/agent/tts?text=...&voice=...&rate=...&pitch=...&volume=...`: Customizable voice, speed multiplier, pitch and volume tuning.

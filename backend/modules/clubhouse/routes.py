@@ -14,12 +14,13 @@ import os
 import platform
 import re
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, UploadFile
 
 from backend.modules.clubhouse.models import (
     BlockChannelUserRequest,
@@ -376,7 +377,7 @@ def _auth_flow_headers(device_id: str | None = None) -> dict[str, str]:
 
 
 def _headers(device_id: str | None = None) -> dict[str, str]:
-    # The 26.11.19 client's own values for authenticated/room calls. ``CH-AppBuild``
+    # The 26.12.03 client's own values for authenticated/room calls. ``CH-AppBuild``
     # is the numeric build, not the version string: sending "26.07.07" in both was
     # tolerated until 2026-09-10, when Clubhouse began answering "Please upgrade your
     # app". Read both off the new APK when bumping; note that `/start_phone_number_auth`
@@ -396,7 +397,14 @@ def _headers(device_id: str | None = None) -> dict[str, str]:
     # `1039414`). `aapt` on the 26.08.30 APK returns `versionCode='1038152'
     # versionName='26.08.30'` — the pair read out of the interceptor by hand — which
     # establishes that the manifest versionName/versionCode are the two wire values.
-    app_version, app_build = "26.11.19", "1039414"
+    #
+    # Bumped from 26.11.19/1039414 to 26.12.03/1039546 on 2026-12-09: the
+    # photo-history upload (`/update_photo` with `file` + `full_file` parts) is still
+    # refused under 26.11.19 with "Clubhouse now has photo histories with full size
+    # uploads. Please update your app". The manifest pair came off the XAPK's
+    # manifest.json; `1039546` occurs 3 times across classes{,2,3}.dex (once in
+    # classes2.dex beside `CH-AppBuild`) and `1039414` 0 times.
+    app_version, app_build = "26.12.03", "1039546"
     return {
         "Accept": "application/json",
         "Accept-Language": "en-US",
@@ -480,6 +488,18 @@ def _raise_for_upstream(res: httpx.Response, path: str) -> None:
         pass
     status_code = res.status_code if 400 <= res.status_code < 500 else 502
     logger.warning("Clubhouse API error for %s: %s %s", path, status_code, message)
+    if "photo histories" in message.lower():
+        # `/update_photo`'s own refusal. It reads like the version gate but is not
+        # one: it persisted with the current 26.12.03 headers, the client's full
+        # User-Agent and both `file` + `full_file` parts (2026-12-09), so pointing at
+        # `_headers` here would send whoever debugs it after the wrong fix.
+        raise HTTPException(
+            status_code=status_code,
+            detail="Clubhouse refused the photo upload. Its photo-history check "
+            "rejects this node's uploads even with current version headers; change "
+            "the picture in the Clubhouse app for now. "
+            f"(Clubhouse said: {message})",
+        )
     if _UPGRADE_GATE.search(message):
         # Named rather than relayed. This gate is why a working account still has a
         # dead mute button, a dead hand-raise and a dead join-stage all at once, and
@@ -2046,12 +2066,10 @@ async def dj_launch(body: dict[str, Any]) -> dict[str, Any]:
     topic = str(body.get("topic") or "Jumma Mubarak mix").strip()
     channel = str(body.get("channel") or "").strip()
     track_url = str(
-        body.get("track_url")
-        or "/api/music/media/be88b35aebac40bea4186b2d2192765c"
+        body.get("track_url") or "/api/music/media/be88b35aebac40bea4186b2d2192765c"
     ).strip()
     track_title = str(
-        body.get("track_title")
-        or "Proximity - Best EDM of 2010-2019 (Decade Mix)"
+        body.get("track_title") or "Proximity - Best EDM of 2010-2019 (Decade Mix)"
     ).strip()
 
     users: list[dict[str, Any]] = []
@@ -2104,7 +2122,10 @@ async def dj_launch(body: dict[str, Any]) -> dict[str, Any]:
 def get_pending_dj_launch() -> dict[str, Any]:
     """Return any unconsumed DJ launch request from the last 5 minutes."""
     global _pending_dj_launch
-    if _pending_dj_launch and time.time() - float(_pending_dj_launch.get("ts", 0)) < 300:
+    if (
+        _pending_dj_launch
+        and time.time() - float(_pending_dj_launch.get("ts", 0)) < 300
+    ):
         return {"pending": _pending_dj_launch}
     return {"pending": None}
 
@@ -2143,6 +2164,128 @@ async def update_name(body: UpdateNameRequest) -> dict[str, Any]:
         auth["user_id"],
         auth.get("device_id"),
     )
+
+
+#: Largest picture ``/me/photo`` forwards, per part. The pane sends JPEGs of at
+#: most 2048px; this only stops a stray multi-megabyte original being relayed.
+_MAX_PHOTO_BYTES = 10 * 1024 * 1024
+
+#: Leading bytes of the formats ``/update_photo`` is sent. The mobile client
+#: uploads JPEG; PNG is let through for callers that do not re-encode.
+_PHOTO_MAGIC = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG\r\n\x1a\n": "image/png"}
+
+#: One multipart part: ``(filename, bytes, content type)``.
+PhotoPart = tuple[str, bytes, str]
+
+
+async def _ch_authed_upload(
+    path: str,
+    parts: dict[str, PhotoPart],
+    token: str,
+    user_id: int,
+    device_id: str | None = None,
+) -> dict[str, Any]:
+    """POST multipart ``parts`` to Clubhouse; tests monkeypatch this seam.
+
+    ``_auth_headers`` carries no ``Content-Type``, so httpx sets the multipart
+    boundary itself. Forcing ``application/json`` here would make the upload
+    unreadable upstream.
+    """
+    try:
+        async with instrumented_client(timeout=30) as client:
+            res = await client.post(
+                f"{_api_base()}{path}",
+                files=parts,
+                headers=_auth_headers(token, user_id, device_id),
+            )
+    except httpx.HTTPError as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Clubhouse unreachable: {exc}"
+        ) from exc
+    _raise_for_upstream(res, path)
+    try:
+        return res.json()
+    except ValueError:
+        return {"success": True}
+
+
+async def _read_photo(upload: UploadFile, label: str) -> tuple[bytes, str]:
+    """Read one uploaded picture, refusing anything but a JPEG or PNG under the cap."""
+    data = await upload.read(_MAX_PHOTO_BYTES + 1)
+    if len(data) > _MAX_PHOTO_BYTES:
+        raise HTTPException(status_code=413, detail=f"{label} is larger than 10 MB")
+    content_type = next(
+        (ct for magic, ct in _PHOTO_MAGIC.items() if data.startswith(magic)), None
+    )
+    if content_type is None:
+        raise HTTPException(status_code=415, detail=f"{label} must be a JPEG or PNG image")
+    return data, content_type
+
+
+@router.post("/me/photo")
+async def update_photo(
+    file: UploadFile, full_file: UploadFile | None = None
+) -> dict[str, Any]:
+    """Replace the profile picture (Clubhouse multipart POST /update_photo).
+
+    Sends the two parts the 26.12.03 client's ``DefaultUserRepo.updatePhoto``
+    builds: ``file`` (``avatar.jpg``, the square crop, bounded to 1280px) and
+    ``full_file`` (``full.jpg``, the uncropped picture, bounded to 2048px).
+    ``full_file`` is optional here and defaults to the avatar.
+
+    NOT WORKING (2026-12-09): Clubhouse still answers "Clubhouse now has photo
+    histories with full size uploads. Please update your app" with both parts,
+    real JPEGs at the client's sizes, the 26.12.03 headers, the client's full
+    ``User-Agent`` (``... (Android 14; API 34)``), ``CH-DeviceModel`` and
+    ``CH-Keyboards``, ``CH-Session-Id``, ``CH-Storefront-Country-Code`` and
+    guessed manufacturer headers. The one header left is the client's
+    manufacturer header, whose *name* is a PairIP-encrypted string
+    (``libpairipcore.so``) recoverable only by defeating that protection,
+    which is out of bounds. The other candidate is the session, which was
+    minted under Clubdeck's 24.01.02 auth profile. ``file`` alone gets the same refusal; no ``file``
+    gets "Empty image".
+
+    Returns the new ``photo_url`` and saves it in the stored session, so
+    ``/status`` and the pane's own avatar pick it up without signing in again.
+    """
+    auth = _require_auth()
+    avatar, avatar_type = await _read_photo(file, "Photo")
+    full, full_type = (
+        await _read_photo(full_file, "Full-size photo")
+        if full_file is not None
+        else (avatar, avatar_type)
+    )
+    ext = {"image/jpeg": "jpg", "image/png": "png"}
+    res = await _ch_authed_upload(
+        "/update_photo",
+        {
+            "file": (f"avatar.{ext[avatar_type]}", avatar, avatar_type),
+            "full_file": (f"full.{ext[full_type]}", full, full_type),
+        },
+        auth["auth_token"],
+        auth["user_id"],
+        auth.get("device_id"),
+    )
+    # The client's UpdatePhotoResponse declares ``photo_url`` required; the
+    # profile re-read only covers a reply that leaves it out anyway.
+    photo_url = res.get("photo_url")
+    if not photo_url:
+        try:
+            prof = await _ch_authed_post(
+                "/get_profile",
+                {"user_id": auth["user_id"]},
+                auth["auth_token"],
+                auth["user_id"],
+                auth.get("device_id"),
+            )
+            photo_url = (prof.get("user_profile") or {}).get("photo_url")
+        except HTTPException as exc:
+            logger.warning("Photo uploaded but profile re-read failed: %s", exc.detail)
+    if photo_url:
+        jsonstore.write_text(
+            _auth_path(), json.dumps({**_require_auth(), "photo_url": photo_url})
+        )
+    return {"success": True, "photo_url": photo_url, "photo_key": res.get("photo_key")}
 
 
 @router.post("/me/username")
@@ -2236,9 +2379,7 @@ async def get_house_details(
 
     perms = res.get("permissions") if isinstance(res.get("permissions"), dict) else {}
     seen_channels: set[str] = set()
-    live_channels = [
-        Channel(**ch) for ch in _extract_feed_channels(res, seen_channels)
-    ]
+    live_channels = [Channel(**ch) for ch in _extract_feed_channels(res, seen_channels)]
 
     return SocialClubDetail(
         **_normalize_social_club_summary(sc),

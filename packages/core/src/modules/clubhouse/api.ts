@@ -1,4 +1,4 @@
-import { apiDelete, apiGet, apiPost } from '../../api';
+import { apiDelete, apiGet, apiPost, apiPostForm } from '../../api';
 import { leaveClubhouse } from './presence';
 
 export interface ClubhouseStatus {
@@ -608,6 +608,18 @@ export function updateClubhouseBio(bio: string): Promise<{ success: boolean }> {
 
 export function updateClubhouseName(name: string): Promise<{ success: boolean }> {
   return apiPost<{ success: boolean }>('/clubhouse/me/name', { name });
+}
+
+/** Replace your profile picture with the two JPEGs `prepareProfilePhoto` makes:
+ *  the square avatar crop and the uncropped full-size photo. */
+export function uploadClubhousePhoto(photo: {
+  avatar: Blob;
+  full: Blob;
+}): Promise<{ success: boolean; photo_url: string | null; photo_key: string | null }> {
+  const form = new FormData();
+  form.append('file', photo.avatar, 'avatar.jpg');
+  form.append('full_file', photo.full, 'full.jpg');
+  return apiPostForm('/clubhouse/me/photo', form);
 }
 
 export function updateClubhouseUsername(username: string): Promise<{ success: boolean }> {
