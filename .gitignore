@@ -258,6 +258,13 @@ assets/horribleAssault/*
 
 # Compiled HorribleAssault 3D models (downloaded on demand or via `pnpm assets:pull`)
 apps/web/public/hassault-*.glb
+!apps/web/public/hassault-weapon-hand-cannon.glb
+!apps/web/public/hassault-weapon-smg.glb
+!apps/web/public/hassault-weapon-raider.glb
+!apps/web/public/hassault-weapon-lancer.glb
+!apps/web/public/hassault-weapon-lancer-s.glb
+!apps/web/public/hassault-weapon-scout.glb
+!apps/web/public/hassault-weapon-breacher.glb
 apps/web/public/models/*.glb
 
 

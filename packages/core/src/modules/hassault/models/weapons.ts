@@ -38,6 +38,13 @@ export const WEAPON_MODEL_URLS: Readonly<Record<string, string>> = {
   assault: '/hassault-weapon-assault.glb',
   shotgun: '/hassault-weapon-shotgun.glb',
   sniper: '/hassault-weapon-sniper.glb',
+  hand_cannon: '/hassault-weapon-hand-cannon.glb',
+  smg: '/hassault-weapon-smg.glb',
+  raider: '/hassault-weapon-raider.glb',
+  lancer: '/hassault-weapon-lancer.glb',
+  lancer_s: '/hassault-weapon-lancer-s.glb',
+  scout: '/hassault-weapon-scout.glb',
+  breacher: '/hassault-weapon-breacher.glb',
 };
 
 export interface WeaponModel {

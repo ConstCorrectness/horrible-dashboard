@@ -199,6 +199,9 @@ pub struct Command {
     pub nade: i32,
     /// Underhand: a short throw, for putting a smoke at your own feet.
     pub lob: bool,
+    /// Fractional throw power: charged up to 2.25 while LMB is held down.
+    #[serde(rename = "throwPower", skip_serializing_if = "Option::is_none")]
+    pub throw_power: Option<f32>,
     /// Zoom step: 0 unscoped, otherwise 1-based into the weapon's `zoomLevels`.
     ///
     /// **Client-owned, and clamped by the server rather than by the wire parser**
@@ -510,11 +513,34 @@ pub struct SelfState {
     /// claim from "there is nothing to say".
     #[serde(default)]
     pub mode: Option<ModeSelf>,
+    /// Per-life combat damage breakdown, populated by the server only while dead.
+    #[serde(default)]
+    pub combat: Option<CombatSummary>,
     /// Wire keys this struct does not name. See `divergence::Extra` — the point
     /// is that adding a real field below makes the key disappear from here on
     /// its own, so the check cannot rot the way a hand-kept list would.
     #[serde(flatten)]
     pub extra: Extra,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CombatRow {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub damage: i32,
+    #[serde(default)]
+    pub hits: i32,
+    #[serde(default)]
+    pub head: i32,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct CombatSummary {
+    #[serde(default)]
+    pub given: Vec<CombatRow>,
+    #[serde(default)]
+    pub taken: Vec<CombatRow>,
 }
 
 /// The private half of a snapshot's momentum: what a client cannot derive from a
@@ -699,6 +725,10 @@ pub enum Fx {
         alt: bool,
         #[serde(default)]
         suppressed: bool,
+        #[serde(default)]
+        exits: Vec<[f32; 3]>,
+        #[serde(default, rename = "exitFaces")]
+        exit_faces: Vec<i32>,
     },
     /// A grenade going off. A kind of its own rather than a flag on anything:
     /// it has a place and a radius, and until now this client had no variant

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WeaponSpec } from '../api';
-import { CROUCH_KICK_SCALE, ShotController, kickVector, recoilKick } from '../combat';
+import {
+  AIR_KICK_BOOST,
+  CROUCH_KICK_SCALE,
+  ShotController,
+  kickVector,
+  recoilKick,
+} from '../combat';
 import type { SelfState } from '../net';
 
 function spec(over: Partial<WeaponSpec> = {}): WeaponSpec {
@@ -294,6 +300,12 @@ describe('kickVector', () => {
     const standing = kickVector(shotgun, 0, 0, false);
     const crouched = kickVector(shotgun, 0, 0, true);
     expect(Math.abs(crouched.x)).toBeCloseTo(Math.abs(standing.x) * CROUCH_KICK_SCALE, 6);
+  });
+
+  it('amplifies recoil impulse when airborne for jump-shoot trick jumps', () => {
+    const grounded = kickVector(shotgun, 0, -Math.PI / 2, false, false);
+    const airborne = kickVector(shotgun, 0, -Math.PI / 2, false, true);
+    expect(airborne.z).toBeCloseTo(grounded.z * AIR_KICK_BOOST, 6);
   });
 
   it('is nothing for a weapon with no kickback, and for no weapon at all', () => {

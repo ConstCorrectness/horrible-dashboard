@@ -53,7 +53,9 @@ use hassault_native::chat::{ChatChannel, ChatState};
 use hassault_native::console::{self, ClientCvars, Console, Definitions, Dispatch};
 use hassault_native::cosmetics::Cosmetics;
 use hassault_native::damage::{DamageNumbers, Placed};
-use hassault_native::decals::{DecalPool, MarkKind, MARK_COLOR};
+use hassault_native::decals::{
+    calibre_scale, resolve_surface_impact, DecalPool, DecalSurfaceGrid, MarkKind,
+};
 use hassault_native::editor::{self, EditRequest, Editor, Selection};
 use hassault_native::effects::EffectsPool;
 use hassault_native::eye::EyeLerp;
@@ -83,7 +85,7 @@ use hassault_native::renderer::{Renderer, Vertex, VolumeVertex, MODE_FLAT};
 use hassault_native::reveal::Reveal;
 use hassault_native::settings::{Crosshair, CrosshairStyle, Settings, SettingsWriter, FOV_RANGE};
 use hassault_native::summary::{MatchTally, Summary, SummaryScreen};
-use hassault_native::trace::{kick_vector, FACE_NONE, FACE_NORMALS};
+use hassault_native::trace::{aim_vector, kick_vector_air, raycast_world_face, FACE_NONE};
 use hassault_native::training::TrainingRange;
 use hassault_native::utility::GrenadeController;
 use hassault_native::viewmodel::{self, Skin, WeaponViewModel};
@@ -374,6 +376,9 @@ pub struct App {
     /// The world's memory of being shot at. Rides the translucent pass with the
     /// clouds and the water — see `decals.rs` for why that is the right one.
     decals: DecalPool,
+    /// Spatial index over the 3D GLB map's triangles so bullet holes snap flush
+    /// onto visible angled walls, crates, ramps, doors, and glass.
+    decal_grid: Option<DecalSurfaceGrid>,
     /// The map's floor plan, merged into runs **once** when the world loads.
     /// See `radar::floor_plan`: it is a property of the map, and rebuilding it
     /// per frame is how a minimap costs more than the map.
@@ -441,8 +446,12 @@ pub struct App {
     mode: Option<ModeInfo>,
     /// Its public state, refreshed every snapshot that carries one.
     mode_state: Option<ModeShared>,
-    /// Whether the buy menu is being held open.
+    /// Whether the buy menu is open (tap `B` to toggle, or hold `B` > 280 ms to peek).
     buy_open: bool,
+    /// When `B` went down, so a tap toggles and a hold closes on release.
+    buy_pressed_at: Option<std::time::Instant>,
+    /// Whether the `B` key is currently held down.
+    buy_key_down: bool,
     /// A purchase to put on the next command, or `-1`.
     ///
     /// **Edge-triggered and drained**, the `throw` shape rather than the `use`
@@ -476,6 +485,14 @@ pub struct App {
     audio: Option<GameAudio>,
     /// Distance walked since the last footstep, in cubes.
     stride: f32,
+    /// Pending client-predicted single-pellet own bullet holes, deduped on `Fx::Shot`.
+    pending_predicted_decals: u32,
+    /// Trick-jump / bhop airborne peak tracker for the HUD movement pill.
+    jump_takeoff_z: f32,
+    jump_peak_speed: f32,
+    jump_peak_gain: f32,
+    jump_peak_display: Option<(f32, f32)>,
+    jump_peak_ttl: f32,
     /// Whether we were on the ground last frame, so a takeoff and a landing can
     /// be told apart from being in either state.
     was_grounded: bool,
@@ -612,12 +629,13 @@ impl App {
         // grid it bakes, in Train exactly as in a match: the server steps every
         // body against that grid, so practice on anything else teaches moves
         // that do not exist.
-        let (world3d, mesh) = if is_gltf {
+        let (world3d, decal_grid, mesh) = if is_gltf {
             let w3d = world3d::create_world_3d(world.info.clone());
+            let grid = DecalSurfaceGrid::from_world3d(&w3d);
             let m3d = w3d.to_mesh_data();
-            (Some(w3d), m3d)
+            (Some(w3d), Some(grid), m3d)
         } else {
-            (None, mesh)
+            (None, None, mesh)
         };
         // Read before `world` is moved into the struct below.
         let world_items = world.info.items.clone();
@@ -723,6 +741,7 @@ impl App {
             eye_step: None,
             last_fire_sent_ms: f64::NEG_INFINITY,
             decals: DecalPool::default(),
+            decal_grid,
             radar_plan,
             radar_edges,
             radar_memory: radar::Memory::default(),
@@ -747,6 +766,8 @@ impl App {
             mode: None,
             mode_state: None,
             buy_open: false,
+            buy_pressed_at: None,
+            buy_key_down: false,
             pending_buy: -1,
             pending_sell: -1,
             pending_drop: false,
@@ -771,6 +792,12 @@ impl App {
             weapon_verts: Vec::new(),
             audio: GameAudio::open(),
             stride: 0.0,
+            pending_predicted_decals: 0,
+            jump_takeoff_z: 0.0,
+            jump_peak_speed: 0.0,
+            jump_peak_gain: 0.0,
+            jump_peak_display: None,
+            jump_peak_ttl: 0.0,
             was_grounded: true,
             // Corrected on the first frame before anything can hear it:
             // `footsteps` writes this outside its `audible` guard, so a body that
@@ -1499,6 +1526,36 @@ impl App {
         self.decals.update(dt);
         self.damage.update(dt);
         self.shake.update(dt);
+        // Track airborne peak horizontal speed & vertical apex gain for trick jumps.
+        let p = &self.prediction.state;
+        let cur_horiz = p.vel_x.hypot(p.vel_y);
+        if p.on_ground {
+            if !self.was_grounded && (self.jump_peak_speed > 19.5 || self.jump_peak_gain > 3.6) {
+                self.jump_peak_display = Some((self.jump_peak_speed, self.jump_peak_gain));
+                self.jump_peak_ttl = 1.8;
+            }
+            self.jump_takeoff_z = p.z;
+            self.jump_peak_speed = cur_horiz;
+            self.jump_peak_gain = 0.0;
+        } else {
+            if cur_horiz > self.jump_peak_speed {
+                self.jump_peak_speed = cur_horiz;
+            }
+            let gain = p.z - self.jump_takeoff_z;
+            if gain > self.jump_peak_gain {
+                self.jump_peak_gain = gain;
+            }
+            if self.jump_peak_speed > 19.5 || self.jump_peak_gain > 3.6 {
+                self.jump_peak_display = Some((self.jump_peak_speed, self.jump_peak_gain));
+                self.jump_peak_ttl = 1.8;
+            }
+        }
+        if self.jump_peak_ttl > 0.0 {
+            self.jump_peak_ttl -= dt;
+            if self.jump_peak_ttl <= 0.0 {
+                self.jump_peak_display = None;
+            }
+        }
         // Advanced here rather than at draw time so every player's clip runs on
         // the same clock the weapon and the HUD do. The poses are uploaded later
         // in the frame — see `poses()`.
@@ -1601,16 +1658,16 @@ impl App {
         // Online, the server's bundle for the side we are on now, keyed by the
         // gun's own id: it is what everyone else sees us holding. Offline, or
         // from an older server, the inventory's equips as before.
+        let real_weapon_id: String = spec_snapshot
+            .as_ref()
+            .map(|s| s.3.clone())
+            .unwrap_or_else(|| self.held().map(|w| w.id.clone()).unwrap_or_default());
         let own_skin = self.looks.get(&viewer_id).and_then(|look| {
             let team = spec_snapshot
                 .as_ref()
                 .map(|s| s.4)
                 .or_else(|| self.players.iter().find(|p| p.id == viewer_id).map(|p| p.team))?;
-            let real_id = spec_snapshot
-                .as_ref()
-                .map(|s| s.3.as_str())
-                .unwrap_or_else(|| self.held().map(|w| w.id.as_str()).unwrap_or(""));
-            look.skin_for(team, real_id)
+            look.skin_for(team, &real_weapon_id)
         });
         // The viewer's finish outranks both: it is showing a skin, not
         // wearing one.
@@ -1633,9 +1690,17 @@ impl App {
             hassault_native::inspects::knife_prop_id(hassault_native::inspects::knife_archetype(
                 skin_id, "",
             ))
+        } else if !holding_nade
+            && !real_weapon_id.is_empty()
+            && hassault_native::prop::weapon_glb(&real_weapon_id).is_some()
+        {
+            real_weapon_id.as_str()
         } else {
             display_weapon.as_str()
         };
+        if !holding_nade && display_weapon != "knife" {
+            self.viewmodel.set_grip_weapon(prop_name);
+        }
         let tint = hassault_native::viewmodel::prop_tint(equipped_skin, prop_name);
         self.sync_prop(prop_name);
         if let Some(renderer) = self.renderer.as_mut() {
@@ -1659,12 +1724,13 @@ impl App {
                     // The full throw, not the lob: nothing is held down while
                     // aiming, so the arc shows the overhand and the underhand is
                     // read off it as "much shorter than that".
-                    arc::throw_velocity(
+                    arc::throw_velocity_scaled(
                         yaw,
                         pitch,
                         self.utility.pull_lob(),
                         [state.vel_x, state.vel_y, state.vel_z],
                         physics,
+                        self.utility.current_power(Some(Self::clock_ms())),
                     ),
                     physics,
                     arc::ARC_PREVIEW_SECONDS,
@@ -2611,9 +2677,10 @@ impl App {
     /// the view model's kick and flash, the shake, the gunshot, and the next
     /// step of the recoil pattern. `fired` is the command's `fire` flag,
     /// `switched` whether it also carried a weapon switch.
-    fn predict_own_shot(&mut self, seq: u64, fired: bool, switched: bool) {
-        let (Some(you), Some(weapon)) = (self.you.as_ref(), self.held()) else {
-            return;
+    /// Returns `true` when this command actually fired a predicted shot.
+    fn predict_own_shot(&mut self, seq: u64, fired: bool, switched: bool) -> bool {
+        let (Some(you), Some(weapon)) = (self.you.as_ref(), self.held().cloned()) else {
+            return false;
         };
         let gate = ShotGate {
             alive: you.alive,
@@ -2629,7 +2696,7 @@ impl App {
             .own_shots
             .sent(seq, fired, self.keys.fire, switched, now, gate)
         else {
-            return;
+            return false;
         };
         if shot.reset {
             self.match_spray_index = 0;
@@ -2637,6 +2704,56 @@ impl App {
         let next = self.match_spray_index + 1;
         self.apply_match_recoil(next, slot);
         self.own_shot_feedback();
+        // 1P viewmodel ejection-port brass casing & zero-RTT predicted bullet hole.
+        if weapon.id != "knife" {
+            let (yaw, pitch) = self.view_angles();
+            let dir = aim_vector(yaw, pitch);
+            let eye = [
+                self.prediction.state.x,
+                self.prediction.state.y,
+                eye_height(&self.prediction.state),
+            ];
+            let right = [-yaw.sin(), yaw.cos(), 0.0];
+            let up = [
+                right[1] * dir[2] - right[2] * dir[1],
+                right[2] * dir[0] - right[0] * dir[2],
+                right[0] * dir[1] - right[1] * dir[0],
+            ];
+            let port = [
+                eye[0] + right[0] * 0.22 - up[0] * 0.14 + dir[0] * 0.38,
+                eye[1] + right[1] * 0.22 - up[1] * 0.14 + dir[1] * 0.38,
+                eye[2] + right[2] * 0.22 - up[2] * 0.14 + dir[2] * 0.38,
+            ];
+            self.effects.eject_casing(port, dir, right, up);
+            if weapon.pellets <= 1 {
+                let (dist, face) = raycast_world_face(&self.world, eye, dir, weapon.range);
+                if face != FACE_NONE {
+                    let end = [
+                        eye[0] + dir[0] * dist,
+                        eye[1] + dir[1] * dist,
+                        eye[2] + dir[2] * dist,
+                    ];
+                    if let Some(hit) = resolve_surface_impact(
+                        self.decal_grid.as_ref(),
+                        &self.world,
+                        eye,
+                        end,
+                        face,
+                    ) {
+                        self.decals.mark_surface_scaled(
+                            hit,
+                            face,
+                            MarkKind::Bullet,
+                            0.0,
+                            calibre_scale(&weapon.id),
+                        );
+                        self.pending_predicted_decals =
+                            self.pending_predicted_decals.saturating_add(1);
+                    }
+                }
+            }
+        }
+        true
     }
 
     /// The kick, the shake and the gunshot of one of our own shots.
@@ -2887,10 +3004,17 @@ impl App {
                             weapon,
                             alt,
                             suppressed,
+                            exits,
+                            exit_faces,
                         } = fx
                         {
                             let is_knife = *weapon == 0;
                             let is_mine = id == &self.self_id;
+                            let wep_scale = self
+                                .weapons
+                                .get((*weapon).max(0) as usize)
+                                .map(|w| calibre_scale(&w.id))
+                                .unwrap_or(1.0);
                             if !is_knife {
                                 let draw_beam = if is_mine {
                                     self.cvars
@@ -2901,8 +3025,84 @@ impl App {
                                 };
                                 self.effects
                                     .shot_ex(*origin, ends, faces, is_mine, *hit, draw_beam);
-                                // All shots leave bullet holes on walls, including your own:
-                                self.decals.shot(ends, faces);
+                                let skip_predicted_own =
+                                    is_mine && self.pending_predicted_decals > 0 && ends.len() == 1;
+                                if skip_predicted_own {
+                                    self.pending_predicted_decals -= 1;
+                                }
+                                // All shots leave Counter-Strike bullet holes on walls/crates,
+                                // snapped onto the rendered 3D GLB mesh when available:
+                                for (i, end) in ends.iter().enumerate() {
+                                    let face = faces.get(i).copied().unwrap_or(FACE_NONE);
+                                    if let Some(surf_hit) = resolve_surface_impact(
+                                        self.decal_grid.as_ref(),
+                                        &self.world,
+                                        *origin,
+                                        *end,
+                                        face,
+                                    ) {
+                                        if !skip_predicted_own {
+                                            self.decals.mark_surface_scaled(
+                                                surf_hit,
+                                                face,
+                                                MarkKind::Bullet,
+                                                0.0,
+                                                wep_scale,
+                                            );
+                                        }
+                                    } else if *hit {
+                                        // Behind-target directional crimson wall/floor spatter.
+                                        let bdx = end[0] - origin[0];
+                                        let bdy = end[1] - origin[1];
+                                        let bdz = end[2] - origin[2];
+                                        let blen = (bdx * bdx + bdy * bdy + bdz * bdz).sqrt();
+                                        if blen > 1e-4 {
+                                            let bdir = [bdx / blen, bdy / blen, bdz / blen];
+                                            let (bdist, bface) =
+                                                raycast_world_face(&self.world, *end, bdir, 3.5);
+                                            if bface != FACE_NONE {
+                                                let bend = [
+                                                    end[0] + bdir[0] * bdist,
+                                                    end[1] + bdir[1] * bdist,
+                                                    end[2] + bdir[2] * bdist,
+                                                ];
+                                                if let Some(bhit) = resolve_surface_impact(
+                                                    self.decal_grid.as_ref(),
+                                                    &self.world,
+                                                    *end,
+                                                    bend,
+                                                    bface,
+                                                ) {
+                                                    self.decals.mark_surface(
+                                                        bhit,
+                                                        bface,
+                                                        MarkKind::BloodSpatter,
+                                                        0.0,
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                // Wallbang exit bullet holes on the back face of penetrated cover.
+                                for (i, ex) in exits.iter().enumerate() {
+                                    let ef = exit_faces.get(i).copied().unwrap_or(FACE_NONE);
+                                    if let Some(ehit) = resolve_surface_impact(
+                                        self.decal_grid.as_ref(),
+                                        &self.world,
+                                        *origin,
+                                        *ex,
+                                        ef,
+                                    ) {
+                                        self.decals.mark_surface_scaled(
+                                            ehit,
+                                            ef,
+                                            MarkKind::Bullet,
+                                            0.0,
+                                            wep_scale * 0.9,
+                                        );
+                                    }
+                                }
                                 // Brass and the smoke wisp are world effects at the
                                 // shot's origin, which for your own shot is your
                                 // *eye*: the casing and the puff landed on the
@@ -2961,24 +3161,23 @@ impl App {
                                 }
                                 for (i, end) in ends.iter().enumerate() {
                                     let face = faces.get(i).copied().unwrap_or(FACE_NONE);
-                                    if face != FACE_NONE
-                                        && face >= 0
-                                        && (face as usize) < FACE_NORMALS.len()
-                                    {
-                                        let slash_angle =
-                                            0.785 + (end[0] * 17.1 + end[1] * 31.3).sin() * 0.35;
+                                    if let Some(hit) = resolve_surface_impact(
+                                        self.decal_grid.as_ref(),
+                                        &self.world,
+                                        *origin,
+                                        *end,
+                                        face,
+                                    ) {
+                                        let slash_angle = 0.785
+                                            + (hit.position[0] * 17.1 + hit.position[1] * 31.3)
+                                                .sin()
+                                                * 0.35;
                                         let kind = if is_stab {
                                             MarkKind::KnifeStab
                                         } else {
                                             MarkKind::KnifeSlash
                                         };
-                                        self.decals.mark_kind(
-                                            *end,
-                                            face,
-                                            kind,
-                                            slash_angle,
-                                            MARK_COLOR,
-                                        );
+                                        self.decals.mark_surface(hit, face, kind, slash_angle);
                                     }
                                 }
                             }
@@ -2988,6 +3187,30 @@ impl App {
                         } = fx
                         {
                             self.effects.detonate(nade, *at, *radius);
+                            if nade == "he" || nade == "fire" || nade == "molotov" {
+                                let start = [at[0], at[1], at[2] + 0.5];
+                                let (dist, face) =
+                                    raycast_world_face(&self.world, start, [0.0, 0.0, -1.0], 5.0);
+                                if face != FACE_NONE {
+                                    let scorch_pos = [start[0], start[1], start[2] - dist];
+                                    if let Some(shit) = resolve_surface_impact(
+                                        self.decal_grid.as_ref(),
+                                        &self.world,
+                                        start,
+                                        scorch_pos,
+                                        face,
+                                    ) {
+                                        let sc = if nade == "he" { 1.0 } else { 1.15 };
+                                        self.decals.mark_surface_scaled(
+                                            shit,
+                                            face,
+                                            MarkKind::BlastScorch,
+                                            0.0,
+                                            sc,
+                                        );
+                                    }
+                                }
+                            }
                             // How hard it is felt is a function of *distance*,
                             // not of whether it hurt us: cover stops the damage
                             // and does not stop the ground moving. Measured from
@@ -3065,6 +3288,13 @@ impl App {
                     // fact from "an empty one". Defaulted, a deathmatch tick
                     // would blank a round clock a mode server had just set.
                     if let Some(mode) = &s.mode {
+                        if self
+                            .mode_state
+                            .as_ref()
+                            .is_some_and(|prev| prev.round > 0 && mode.round != prev.round)
+                        {
+                            self.decals.clear();
+                        }
                         self.mode_state = Some(mode.clone());
                     }
                     // The server's flash numbers, and a ring for each flash that
@@ -3413,6 +3643,7 @@ impl App {
             cmd.r#throw = true;
             cmd.nade = intent.nade;
             cmd.lob = intent.lob;
+            cmd.throw_power = intent.power;
             self.viewmodel.throw_nade();
             // Ours, played locally. The server does send a `throw` noise, but it
             // sends it to everyone *else* — your own noises never come back, so
@@ -3451,8 +3682,17 @@ impl App {
         // The same angles the command carries — literally, not equivalently.
         self.prediction
             .predict(&self.world, seq, input, dt, yaw, pitch, switch);
+        if self.predict_own_shot(seq, fired, switch >= 0) {
+            if let Some(weapon) = self.held().cloned() {
+                let crouching = self.prediction.state.crouch > 0.5;
+                let airborne = !self.prediction.state.on_ground;
+                let kick = kick_vector_air(&weapon, yaw, pitch, crouching, airborne);
+                if kick[0] != 0.0 || kick[1] != 0.0 || kick[2] != 0.0 {
+                    self.prediction.apply_kick(seq, kick);
+                }
+            }
+        }
         self.prediction.ease(dt);
-        self.predict_own_shot(seq, fired, switch >= 0);
         self.update_freecam(dt);
         self.follow_step(dt);
 
@@ -3576,7 +3816,7 @@ impl App {
         // the shoot-jump — the whole reason a training mode exists — silently
         // does nothing. Computed from the served `kickback`, so it is the same
         // shove a match would give.
-        let kick = kick_vector(&weapon, yaw, pitch, crouching);
+        let kick = kick_vector_air(&weapon, yaw, pitch, crouching, !self.prediction.state.on_ground);
         physics::apply_impulse(&mut self.prediction.state, kick[0], kick[1], kick[2]);
 
         self.viewmodel.fire();
@@ -3587,17 +3827,58 @@ impl App {
         self.play_own("shot", 0.55, true);
         // The range resolves its own shots, so its faces come from `trace.rs`
         // rather than off the wire — the same numbers, pinned against the
-        // server's by `physics-vectors.json`. No impact flash or bullet hole for
-        // your own shots, online or here: both land dead on the crosshair.
+        // server's by `physics-vectors.json`.
         if weapon.id != "knife" {
+            let dir = aim_vector(yaw, pitch);
+            let right = [-yaw.sin(), yaw.cos(), 0.0];
+            let up = [
+                right[1] * dir[2] - right[2] * dir[1],
+                right[2] * dir[0] - right[0] * dir[2],
+                right[0] * dir[1] - right[1] * dir[0],
+            ];
+            let port = [
+                shot.origin[0] + right[0] * 0.22 - up[0] * 0.14 + dir[0] * 0.38,
+                shot.origin[1] + right[1] * 0.22 - up[1] * 0.14 + dir[1] * 0.38,
+                shot.origin[2] + right[2] * 0.22 - up[2] * 0.14 + dir[2] * 0.38,
+            ];
+            self.effects.eject_casing(port, dir, right, up);
             let draw_beam = self
                 .cvars
                 .boolean("draw.tracers_firstperson")
                 .unwrap_or(false);
             self.effects
                 .shot_ex(shot.origin, &shot.ends, &shot.faces, true, false, draw_beam);
-            // No brass or smoke wisp either: both spawn at the shot origin, which
-            // is your eye, and landed on the crosshair for a frame every shot.
+            let scale = calibre_scale(&weapon.id);
+            for (i, end) in shot.ends.iter().enumerate() {
+                let face = shot.faces.get(i).copied().unwrap_or(FACE_NONE);
+                if let Some(hit) = resolve_surface_impact(
+                    self.decal_grid.as_ref(),
+                    &self.world,
+                    shot.origin,
+                    *end,
+                    face,
+                ) {
+                    self.decals
+                        .mark_surface_scaled(hit, face, MarkKind::Bullet, 0.0, scale);
+                }
+            }
+        } else {
+            self.effects.knife(shot.origin, &shot.ends, &shot.faces, true);
+            for (i, end) in shot.ends.iter().enumerate() {
+                let face = shot.faces.get(i).copied().unwrap_or(FACE_NONE);
+                if let Some(hit) = resolve_surface_impact(
+                    self.decal_grid.as_ref(),
+                    &self.world,
+                    shot.origin,
+                    *end,
+                    face,
+                ) {
+                    let slash_angle = 0.785
+                        + (hit.position[0] * 17.1 + hit.position[1] * 31.3).sin() * 0.35;
+                    self.decals
+                        .mark_surface(hit, face, MarkKind::KnifeSlash, slash_angle);
+                }
+            }
         }
     }
 
@@ -3813,7 +4094,14 @@ impl App {
             // Escape opens the menu — and releases the pointer on the way,
             // because the reflex it has to serve first is still "give me my
             // mouse back". Never rebindable (`RESERVED`): it is the way back.
-            KeyCode::Escape if down => return self.toggle_menu(),
+            KeyCode::Escape if down => {
+                if self.buy_open {
+                    self.buy_open = false;
+                    self.buy_group = None;
+                    return;
+                }
+                return self.toggle_menu();
+            }
             // The arrows looked around before the key map existed. They still
             // do, but only while nothing is bound to them — the shared defaults
             // put strafing there, and a key cannot mean both.
@@ -3853,6 +4141,9 @@ impl App {
                 self.buy_group = open;
                 if let Some(index) = buy {
                     self.buy(index);
+                    if !self.buy_key_down {
+                        self.buy_open = false;
+                    }
                 }
                 return;
             }
@@ -3881,11 +4172,23 @@ impl App {
             Action::Scores => self.keys.scores = down,
             Action::RadarZoom => self.keys.radar_zoom = down,
             Action::Use => self.keys.use_key = down,
-            // Held rather than toggled, like the scoreboard: a menu you can
-            // leave up by accident is one you die behind.
+            // CS-style tap-to-toggle (<= 280ms) or hold-to-peek (> 280ms).
             Action::Buy => {
-                self.buy_open = down;
-                if !down {
+                self.buy_key_down = down;
+                if down {
+                    if self.buy_open {
+                        self.buy_open = false;
+                        self.buy_group = None;
+                        self.buy_pressed_at = None;
+                    } else {
+                        self.buy_open = true;
+                        self.buy_pressed_at = Some(std::time::Instant::now());
+                    }
+                } else if self
+                    .buy_pressed_at
+                    .is_some_and(|t| t.elapsed() > std::time::Duration::from_millis(280))
+                {
+                    self.buy_open = false;
                     self.buy_group = None;
                 }
             }
@@ -5153,12 +5456,12 @@ impl ApplicationHandler for App {
                     if state == ElementState::Pressed {
                         match button {
                             MouseButton::Left => {
-                                if self.utility.pull_pin(false) {
+                                if self.utility.pull_pin_at(false, Some(Self::clock_ms())) {
                                     self.play_own("reload_magout", 0.55, false);
                                 }
                             }
                             MouseButton::Right => {
-                                if self.utility.pull_pin(true) {
+                                if self.utility.pull_pin_at(true, Some(Self::clock_ms())) {
                                     self.play_own("reload_magout", 0.55, false);
                                 }
                             }
@@ -5167,7 +5470,7 @@ impl ApplicationHandler for App {
                     } else if matches!(button, MouseButton::Left | MouseButton::Right)
                         && self.utility.pin_pulled()
                     {
-                        self.utility.release_pin();
+                        self.utility.release_pin_at(Some(Self::clock_ms()));
                     }
                 } else if button == MouseButton::Right && self.focused {
                     if state == ElementState::Pressed {
@@ -5406,15 +5709,12 @@ impl ApplicationHandler for App {
                 // an overflow only reaches `divergence::note_overflow` — so if
                 // it ever bites, it should be the newest transient effects that
                 // are dropped rather than the world's record of the fight.
-                self.decals.quads(|position, rgb, alpha| {
+                self.decals.vertices(|position, uv_seed, color, mode| {
                     self.volume_verts.push(VolumeVertex {
                         position,
-                        // Flat-shaded, so a mark reads the same on every face
-                        // rather than being lit as though it were a surface of
-                        // its own sitting a millimetre off the wall.
-                        normal: [0.0, 0.0, 1.0],
-                        color: [rgb[0], rgb[1], rgb[2], alpha],
-                        mode: MODE_FLAT,
+                        normal: uv_seed,
+                        color,
+                        mode,
                     });
                 });
                 if let Some(preview) = &self.throw_arc {
@@ -5694,6 +5994,7 @@ impl ApplicationHandler for App {
                     magnification,
                     speed: self.ground_speed(),
                     move_speed: MOVE_SPEED,
+                    jump_peak: self.jump_peak_display,
                     yaw: self.camera.yaw.to_radians(),
                     on_ground: self.prediction.state.on_ground,
                     crouching: self.prediction.state.crouch > 0.5,

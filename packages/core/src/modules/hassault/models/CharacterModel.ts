@@ -18,13 +18,39 @@
 import type * as THREE from 'three';
 
 import { DEFAULT_HITBOX } from '../hitbox';
-import { instantiateOperator, type OperatorAsset, type OperatorInstance } from './operator';
+import {
+  CHARACTER_FLOOR,
+  instantiateOperator,
+  type OperatorAsset,
+  type OperatorInstance,
+} from './operator';
 import { buildMuzzleFlash, buildWeaponProps, createNameplateTexture } from './props';
 import { resolveAvatarSkin, type AvatarSkinPalette } from './skins';
+import { computeLocalBox, loadWeaponModel, PROP_ENV_INTENSITY } from './weapons';
 import type { AgentLook } from '../cosmetics';
 import { paletteFor, type WeaponSkin } from '../viewmodel';
+import { visualSlot } from '../weapon-visuals';
 
 const STANDING_HEIGHT = DEFAULT_HITBOX.standingHeight;
+
+/** Wire weapon order matching `backend/modules/hassault/weapons.py` indices `0..11`. */
+const WIRE_WEAPON_IDS = [
+  'knife',
+  'pistol',
+  'assault',
+  'shotgun',
+  'sniper',
+  'hand_cannon',
+  'smg',
+  'raider',
+  'lancer',
+  'lancer_s',
+  'scout',
+  'breacher',
+] as const;
+
+/** Base procedural fallback prop index (0..4) for each wire slot (0..11). */
+const WIRE_FALLBACK_BASE_SLOT = [0, 1, 2, 3, 4, 1, 2, 2, 2, 2, 4, 3] as const;
 
 /**
  * The bone a weapon is held in, and how the prop sits in that hand.
@@ -34,11 +60,19 @@ const STANDING_HEIGHT = DEFAULT_HITBOX.standingHeight;
  * against `rifle_aiming_idle`, which is the pose a player is in most of the time.
  */
 const GRIP_BONE = 'RightHand';
-const GRIP_POSITION: readonly [number, number, number] = [0.02, 0.03, 0.06];
+/** Offset from `RightHand` wrist pivot into the palm, stated in **cube units**. */
+const GRIP_CUBE_POSITION: readonly [number, number, number] = [0.0, 0.05, 0.24];
 const GRIP_ROTATION: readonly [number, number, number] = [-Math.PI / 2, 0, Math.PI / 2];
 
-/** Scale a weapon prop down out of cube units into the hand that holds it. */
-const GRIP_SCALE = 0.55;
+/**
+ * Scale a weapon prop (authored in cube units) to match a 5.2-cube (1.8 m) operator.
+ *
+ * Mixamo's rig is authored in centimetres and scaled down (~0.025–0.0285) on the
+ * armature root above `RightHand`. Dividing by `hand`'s inherited world scale
+ * keeps the held weapon at true cube dimensions (~2.2 cubes / ~77 cm for a rifle)
+ * instead of shrinking 35x into a sub-pixel speck inside the fist.
+ */
+const GRIP_CUBE_SCALE = 0.92;
 
 /** An unskinned prop's body. */
 const BARE_METAL = 0x27272a;
@@ -69,8 +103,15 @@ export class CharacterModel {
   private currentSkinKey = '';
   private currentWeaponSlot = -1;
   private currentOpacity = 1;
+  private disposed = false;
   /** Each material's own `transparent` flag, so a fade can be undone exactly. */
   private readonly opaqueModes = new Map<THREE.Material, boolean>();
+  /** Cloned PBR materials on loaded 3D GLB weapon props, with their original base colors. */
+  private readonly glbMaterials: Array<{
+    mat: THREE.MeshStandardMaterial;
+    baseColor: THREE.Color;
+    transparent: boolean;
+  }> = [];
   private disposables: { dispose: () => void }[] = [];
 
   constructor(
@@ -113,20 +154,32 @@ export class CharacterModel {
     this.trimMat = trimMat;
 
     this.weaponSocket = new three.Group();
-    this.weaponSocket.position.set(...GRIP_POSITION);
-    this.weaponSocket.rotation.set(...GRIP_ROTATION);
-    this.weaponSocket.scale.setScalar(GRIP_SCALE);
-
     const hand = this.bones.get(GRIP_BONE);
+    this.rootGroup.updateMatrixWorld(true);
+    const handWorldScale = hand ? hand.getWorldScale(new three.Vector3()).x : 1;
+    const invHandScale = handWorldScale > 1e-5 ? 1 / handWorldScale : 1;
+
+    this.weaponSocket.position.set(
+      GRIP_CUBE_POSITION[0] * invHandScale,
+      GRIP_CUBE_POSITION[1] * invHandScale,
+      GRIP_CUBE_POSITION[2] * invHandScale,
+    );
+    this.weaponSocket.rotation.set(...GRIP_ROTATION);
+    this.weaponSocket.scale.setScalar(GRIP_CUBE_SCALE * invHandScale);
+
     // Falling back to the root keeps a weapon visible rather than dropping it
     // into the world origin if the rig ever changes its hand bone's name.
     (hand ?? this.rootGroup).add(this.weaponSocket);
 
-    this.weaponProps = buildWeaponProps(three, metalMat, trimMat, this.disposables);
-    for (const prop of this.weaponProps) {
+    const baseProps = buildWeaponProps(three, metalMat, trimMat, this.disposables);
+    this.weaponProps = WIRE_WEAPON_IDS.map((_, slot) => {
+      const baseIndex = WIRE_FALLBACK_BASE_SLOT[slot] ?? 2;
+      const prop = slot < baseProps.length ? baseProps[slot] : baseProps[baseIndex].clone(true);
       prop.visible = false;
       this.weaponSocket.add(prop);
-    }
+      return prop;
+    });
+    this.upgradeWeaponPropsToGlb(three);
 
     this.muzzleFlash = buildMuzzleFlash(three, this.disposables);
     this.weaponSocket.add(this.muzzleFlash);
@@ -162,10 +215,11 @@ export class CharacterModel {
 
   /** Show the prop for a weapon slot, hiding the rest. */
   setWeapon(slot: number): void {
-    if (slot === this.currentWeaponSlot) return;
-    this.currentWeaponSlot = slot;
+    const target = slot >= 0 && slot < this.weaponProps.length ? slot : visualSlot(slot);
+    if (target === this.currentWeaponSlot) return;
+    this.currentWeaponSlot = target;
     for (let i = 0; i < this.weaponProps.length; i += 1) {
-      this.weaponProps[i].visible = i === slot;
+      this.weaponProps[i].visible = i === target;
     }
   }
 
@@ -185,11 +239,19 @@ export class CharacterModel {
     if (!skin) {
       this.metalMat.color.setHex(BARE_METAL);
       this.trimMat.color.setHex(this.skinPalette.trimColor);
+      for (const entry of this.glbMaterials) {
+        entry.mat.color.copy(entry.baseColor);
+        entry.mat.emissive.copy(entry.baseColor).multiplyScalar(CHARACTER_FLOOR);
+      }
       return;
     }
     const palette = paletteFor(skin);
     this.metalMat.color.setHex(palette.body);
     this.trimMat.color.setHex(palette.accent);
+    for (const entry of this.glbMaterials) {
+      entry.mat.color.copy(entry.baseColor).lerp(this.metalMat.color, 0.55);
+      entry.mat.emissive.copy(entry.mat.color).multiplyScalar(CHARACTER_FLOOR);
+    }
   }
 
   triggerMuzzleFlash(): void {
@@ -227,13 +289,96 @@ export class CharacterModel {
       material.transparent = faded || original;
       material.depthWrite = !faded;
     }
+    for (const mat of [this.metalMat, this.trimMat]) {
+      mat.opacity = opacity;
+      mat.transparent = faded;
+      mat.depthWrite = !faded;
+    }
+    for (const entry of this.glbMaterials) {
+      entry.mat.opacity = opacity;
+      entry.mat.transparent = faded || entry.transparent;
+      entry.mat.depthWrite = !faded;
+    }
     const plate = this.nameplate.material as THREE.SpriteMaterial;
     plate.opacity = opacity;
     const shadowMat = this.contactShadow.material as THREE.MeshBasicMaterial;
     shadowMat.opacity = (shadowMat.map ? 0.42 : 0.22) * opacity;
   }
 
+  /**
+   * Asynchronously replace procedural box props with the real 3D GLB weapons
+   * (`WEAPON_MODEL_URLS`). Shipped GLBs point their barrel down `-Z`, while 3P
+   * `RightHand` props point down `+Z`, so each clone is rotated 180° around Y
+   * and centered onto its procedural slot's local bounds.
+   */
+  private upgradeWeaponPropsToGlb(three: typeof THREE): void {
+    if (typeof document === 'undefined') return;
+    WIRE_WEAPON_IDS.forEach((weaponId, slot) => {
+      const slotGroup = this.weaponProps[slot];
+      if (!slotGroup) return;
+      void loadWeaponModel(weaponId)
+        .then((loaded) => {
+          if (!loaded || this.disposed) return;
+          const targetBox = computeLocalBox(three, slotGroup);
+          const clone = loaded.prototype.clone(true);
+          clone.rotation.y = Math.PI;
+          const holder = new three.Group();
+          holder.add(clone);
+          const modelBox = computeLocalBox(three, holder);
+          if (!targetBox.isEmpty() && !modelBox.isEmpty()) {
+            const targetCenter = targetBox.getCenter(new three.Vector3());
+            const modelCenter = modelBox.getCenter(new three.Vector3());
+            holder.position.copy(targetCenter.sub(modelCenter));
+          }
+          clone.traverse((obj) => {
+            const mesh = obj as THREE.Mesh;
+            if (!mesh.isMesh) return;
+            mesh.receiveShadow = true;
+            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+            const clonedMats = mats.map((m) => {
+              const copy = m.clone() as THREE.MeshStandardMaterial;
+              this.disposables.push(copy);
+              const baseColor = copy.color ? copy.color.clone() : new three.Color(0xffffff);
+              if (copy.emissive) {
+                copy.emissiveMap = copy.map ?? null;
+                copy.emissive.copy(baseColor).multiplyScalar(CHARACTER_FLOOR);
+              }
+              if ('envMapIntensity' in copy) {
+                copy.envMapIntensity = PROP_ENV_INTENSITY;
+              }
+              if (this.currentSkinKey) {
+                copy.color.copy(baseColor).lerp(this.metalMat.color, 0.55);
+                if (copy.emissive) {
+                  copy.emissive.copy(copy.color).multiplyScalar(CHARACTER_FLOOR);
+                }
+              }
+              if (this.currentOpacity < 1) {
+                copy.opacity = this.currentOpacity;
+                copy.transparent = true;
+                copy.depthWrite = false;
+              }
+              this.glbMaterials.push({
+                mat: copy,
+                baseColor,
+                transparent: Boolean(m.transparent),
+              });
+              return copy;
+            });
+            mesh.material = Array.isArray(mesh.material) ? clonedMats : clonedMats[0];
+          });
+          for (const boxChild of slotGroup.children) {
+            boxChild.visible = false;
+          }
+          slotGroup.add(holder);
+        })
+        .catch(() => {
+          // Procedural fallback boxes stay visible.
+        });
+    });
+  }
+
   dispose(): void {
+    this.disposed = true;
     this.instance.dispose();
     for (const d of this.disposables) {
       try {

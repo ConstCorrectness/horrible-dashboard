@@ -62,6 +62,39 @@ export interface CollisionGeometry {
   vertices: Float32Array;
   indices: Uint32Array;
   triangles: number;
+  /** Per-triangle decal surface code: 0=concrete, 1=metal, 2=wood, 3=glass, 255=invisible clip. */
+  materials?: Uint8Array;
+}
+
+/**
+ * Map a 3D map's `SurfaceKind` / `MaterialKind` onto the 4-way Counter-Strike
+ * impact decal & audio surface code (0=concrete, 1=metal, 2=wood, 3=glass).
+ */
+export function surfaceKindToDecalCode(kind: string): number {
+  switch (kind) {
+    case 'vault_steel':
+    case 'hazard':
+    case 'container':
+    case 'gold':
+    case 'rust_iron':
+    case 'corrugated':
+    case 'painted_metal':
+    case 'tread_plate':
+    case 'brushed_steel':
+      return 1; // metal
+    case 'wood':
+    case 'crate':
+    case 'cedar':
+    case 'souk_crate':
+    case 'polished_wood':
+    case 'burlap':
+      return 2; // wood
+    case 'glass':
+    case 'glaze':
+      return 3; // glass
+    default:
+      return 0; // concrete / masonry / plaster / stone
+  }
 }
 
 export interface BreakableWindow {
@@ -124,6 +157,7 @@ class World3DBuilder {
   >();
   public colVertices: number[] = [];
   public colIndices: number[] = [];
+  public colMaterials: number[] = [];
   private colIndexOffset = 0;
 
   constructor(private THREE: typeof import('three')) {}
@@ -178,6 +212,7 @@ class World3DBuilder {
       const bIdx = this.colIndexOffset;
       this.colVertices.push(...p0, ...p1, ...p2);
       this.colIndices.push(bIdx, bIdx + 1, bIdx + 2);
+      this.colMaterials.push(surfaceKindToDecalCode(material));
       this.colIndexOffset += 3;
     }
   }
@@ -533,6 +568,7 @@ export function createProceduralFacility3D(THREE: typeof import('three'), info: 
     vertices: new Float32Array(builder.colVertices),
     indices: new Uint32Array(builder.colIndices),
     triangles: builder.colIndices.length / 3,
+    materials: new Uint8Array(builder.colMaterials),
   };
 
   return {
@@ -651,6 +687,7 @@ export function createProceduralJunkFlea3D(THREE: typeof import('three'), info: 
     vertices: new Float32Array(builder.colVertices),
     indices: new Uint32Array(builder.colIndices),
     triangles: builder.colIndices.length / 3,
+    materials: new Uint8Array(builder.colMaterials),
   };
 
   return {
@@ -969,6 +1006,7 @@ export function createProceduralBank3D(THREE: typeof import('three'), info: MapI
     vertices: new Float32Array(builder.colVertices),
     indices: new Uint32Array(builder.colIndices),
     triangles: builder.colIndices.length / 3,
+    materials: new Uint8Array(builder.colMaterials),
   };
 
   return {
@@ -1425,6 +1463,7 @@ export function createProceduralAssault3D(THREE: typeof import('three'), info: M
     vertices: new Float32Array(builder.colVertices),
     indices: new Uint32Array(builder.colIndices),
     triangles: builder.colIndices.length / 3,
+    materials: new Uint8Array(builder.colMaterials),
   };
 
   return {
@@ -2183,6 +2222,7 @@ export function buildWorld3DFromGLTF(
 
   const colVertices: number[] = [];
   const colIndices: number[] = [];
+  const colMaterials: number[] = [];
   const materials: THREE.Material[] = [];
   const geometries: THREE.BufferGeometry[] = [];
   const windowsMap = new Map<string, BreakableWindow>();
@@ -2357,6 +2397,7 @@ export function buildWorld3DFromGLTF(
 
     if (!isWin && collides) {
       // Extract collision geometry for Rapier (game coords: x=East, y=North, z=Elevation)
+      const decalMatCode = isInv ? 255 : surfaceKindToDecalCode(surfaceKind);
       const posAttr = geom.attributes.position;
       if (posAttr) {
         if (geom.index) {
@@ -2374,6 +2415,7 @@ export function buildWorld3DFromGLTF(
             colVertices.push(posAttr.getX(i2), posAttr.getZ(i2), posAttr.getY(i2));
             colVertices.push(posAttr.getX(i1), posAttr.getZ(i1), posAttr.getY(i1));
             colIndices.push(base, base + 1, base + 2);
+            colMaterials.push(decalMatCode);
           }
         } else {
           const count = posAttr.count;
@@ -2383,6 +2425,7 @@ export function buildWorld3DFromGLTF(
             colVertices.push(posAttr.getX(i + 2), posAttr.getZ(i + 2), posAttr.getY(i + 2));
             colVertices.push(posAttr.getX(i + 1), posAttr.getZ(i + 1), posAttr.getY(i + 1));
             colIndices.push(base, base + 1, base + 2);
+            colMaterials.push(decalMatCode);
           }
         }
       }
@@ -2512,6 +2555,7 @@ export function buildWorld3DFromGLTF(
     vertices: new Float32Array(colVertices),
     indices: new Uint32Array(colIndices),
     triangles: colIndices.length / 3,
+    materials: new Uint8Array(colMaterials),
   };
 
   return {

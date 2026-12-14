@@ -111,8 +111,10 @@ export function throwVelocity(
   lob: boolean,
   inherit: Vec,
   physics: ThrowPhysics,
+  power?: number,
 ): Vec {
-  const speed = physics.throwSpeed * (lob ? physics.lobScale : 1);
+  const scale = power !== undefined ? Math.max(0.2, Math.min(2.35, power)) : lob ? physics.lobScale : 1;
+  const speed = physics.throwSpeed * scale;
   const cp = Math.cos(pitch);
   const dx = Math.cos(yaw) * cp;
   const dy = Math.sin(yaw) * cp;

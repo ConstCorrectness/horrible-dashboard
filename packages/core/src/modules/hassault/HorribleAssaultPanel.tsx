@@ -61,6 +61,7 @@ import { DropPool } from './drops';
 import { tradeFor } from './trade';
 import { CameraShake } from './camera-shake';
 import {
+  CombatBreakdownCard,
   HitConfirmReticle,
   TacticalTopBar,
   VitalityHud,
@@ -119,7 +120,7 @@ import {
 import { DeveloperConsole, NetGraphHUD } from './console';
 import { ArcLine } from './arcline';
 import { simulateThrow, throwOrigin, throwVelocity } from './arc';
-import { DecalPool, FACE_NORMALS, surfaceMaterial } from './decals';
+import { calibreScale, DecalPool, FACE_NORMALS, surfaceMaterial } from './decals';
 import { EffectsPool } from './effects';
 import { GameMenu } from './GameMenu';
 import { buildWorldMesh } from './geometry';
@@ -159,7 +160,7 @@ import type {
 } from './net';
 import { CalloutWheel, getCalloutFromDelta } from './panels/CalloutWheel';
 import { TacticalPingsOverlay } from './panels/TacticalPingsOverlay';
-import { aimVector, raycastWorld } from './trace';
+import { aimVector, FACE_NONE, raycastWorld, raycastWorldFace } from './trace';
 import {
   applyImpulse,
   applyLook,
@@ -212,13 +213,14 @@ import {
 } from './graphics';
 import { GrenadeController } from './utility';
 import { TrainingRange, type DrillStatus } from './training';
-import { setWeaponTable, visualId } from './weapon-visuals';
+import { setWeaponTable, visualId, weaponIdAt } from './weapon-visuals';
 import {
   LOADOUT_KEY,
   loadoutSlots,
   parseLoadouts,
   serializeLoadouts,
   type LoadoutChoice,
+  type Loadouts,
 } from './loadout';
 import { AGENTS_KEY, parseAgents, serializeAgents, skinFor, type AgentSpec } from './cosmetics';
 import { readBests, recordBest, type DrillSpec, type DrillSummary } from './training-drill';
@@ -311,6 +313,8 @@ interface Hud {
   error: number;
   /** Stamina pool (0..100) for sprint & power-slides */
   stamina?: number;
+  /** Recent trick-jump / bhop peak horizontal speed and vertical height gain. */
+  jumpPeak?: { speed: number; gain: number } | null;
   isSprinting?: boolean;
   isSliding?: boolean;
 }
@@ -608,6 +612,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
    */
   const showBuyRef = useRef(false);
   showBuyRef.current = showBuy;
+  const buyPressedAtRef = useRef(0);
   /** The buy menu's open group (`buy-menu.ts`); back to the top when it closes. */
   const [buyGroup, setBuyGroup] = useState<number | null>(null);
   const buyGroupRef = useRef<number | null>(null);
@@ -898,8 +903,33 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
   brightnessRef.current = clampBrightness(useSetting<number>(BRIGHTNESS_KEY));
   const volume = useSetting<number>(VOLUME_KEY) ?? 0.7;
   /** The loadout to carry per side (`loadout.ts`), sent on every welcome. */
-  const loadoutRaw = useSetting<string>(LOADOUT_KEY);
+  const dashboardLoadoutRaw = useSetting<string>(LOADOUT_KEY);
+  const [standaloneLoadoutRaw, setStandaloneLoadoutRaw] = useState<string | undefined>(() => {
+    if (!standalone || typeof window === 'undefined') return undefined;
+    try {
+      return window.localStorage.getItem('hassault.standalone.loadout') ?? undefined;
+    } catch {
+      return undefined;
+    }
+  });
+  const loadoutRaw = standalone ? (standaloneLoadoutRaw ?? dashboardLoadoutRaw) : dashboardLoadoutRaw;
   const loadoutChoice = useMemo(() => parseLoadouts(loadoutRaw), [loadoutRaw]);
+  const saveLoadoutChoice = useCallback(
+    (choice: Loadouts) => {
+      const serialized = serializeLoadouts(choice);
+      if (standalone) {
+        setStandaloneLoadoutRaw(serialized);
+        try {
+          window.localStorage.setItem('hassault.standalone.loadout', serialized);
+        } catch {
+          // Ignore storage quota or private browsing errors; in-memory state updates live.
+        }
+        return;
+      }
+      setSetting(LOADOUT_KEY, serialized);
+    },
+    [standalone],
+  );
   /** The agent per side (`cosmetics.ts`). The server reads it from the account. */
   const agentsRaw = useSetting<string>(AGENTS_KEY);
   const agentChoice = useMemo(() => parseAgents(agentsRaw), [agentsRaw]);
@@ -2314,6 +2344,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       let lastBombBeepTime = 0;
       let lastHeartbeatTime = 0;
       let lastBombState: string | undefined;
+      let lastRoundNumber: number | undefined;
       let placedForRoom = '';
       // Whether we were in water last frame, so *entering* can be told from
       // *being in*: only the crossing makes a sound.
@@ -2374,6 +2405,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         dropMapEnvironment();
         water?.dispose();
         ladders?.dispose();
+        decals.clear();
+        decals.setCollision(world3d?.collision ?? null);
+        lastRoundNumber = undefined;
         // The map's served light rig, sky, fog and lamps — the same numbers the
         // native window draws. See `atmosphere.ts`.
         mapLights = world.info.lights ?? [];
@@ -2525,6 +2559,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       let fpsAccum = 0;
       let fpsFrames = 0;
       let hudAccum = 0;
+      let pendingPredictedDecals = 0;
+      let jumpTakeoffZ = 0;
+      let jumpWasGrounded = true;
+      let airPeakSpeed = 0;
+      let airPeakGain = 0;
+      let jumpPeakDisplay: { speed: number; gain: number } | null = null;
+      let jumpPeakTtl = 0;
       let remote: PlayerRow[] = [];
       /** Seconds until the replay bar's clock is next told the time. */
       let replayClock = 0;
@@ -2670,11 +2711,61 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             fired = intent.fire;
             // The shove a shot puts on the shooter, from the *served* kickback
             // number so the client cannot disagree with the server about it.
-            // Handed to `record`, which applies it after the step — the same
-            // order `match._fire` does, and the order a replay has to repeat.
+            // Handed to `record`, which applies it after the step — so a jump
+            // on the same frame makes the body airborne before kick applies.
+            const airborneAfterStep = !player.onGround || input.jump;
             const kick = fired
-              ? kickVector(shots.weapon, player.yaw, player.pitch, player.crouch > 0.5)
+              ? kickVector(
+                  shots.weapon,
+                  player.yaw,
+                  player.pitch,
+                  player.crouch > 0.5,
+                  airborneAfterStep,
+                )
               : NO_KICK;
+            // Zero-RTT own-shot bullet hole prediction for single-pellet firearms:
+            // stamps immediately on trigger pull and deduplicates when `Fx::Shot` arrives.
+            if (
+              fired &&
+              shots.weapon &&
+              !(shots.isKnife || shots.slot === 0) &&
+              shots.weapon.pellets <= 1
+            ) {
+              const eyeOrigin: [number, number, number] = [
+                player.x,
+                player.y,
+                eyeHeight(player),
+              ];
+              const aimDir = aimVector(player.yaw, player.pitch);
+              const traced = raycastWorldFace(world, eyeOrigin, aimDir, shots.weapon.range);
+              if (traced.face !== FACE_NONE) {
+                const hitEnd: [number, number, number] = [
+                  eyeOrigin[0] + aimDir[0] * traced.distance,
+                  eyeOrigin[1] + aimDir[1] * traced.distance,
+                  eyeOrigin[2] + aimDir[2] * traced.distance,
+                ];
+                const fallbackMat = surfaceMaterial(world, hitEnd, traced.face);
+                const projected = decals.projectImpact(
+                  eyeOrigin,
+                  hitEnd,
+                  traced.face,
+                  fallbackMat,
+                );
+                if (projected) {
+                  decals.mark(
+                    projected.position,
+                    traced.face,
+                    projected.material,
+                    'bullet',
+                    0,
+                    projected.normal,
+                    calibreScale(shots.weapon.id),
+                  );
+                  effects.impactSpatter(projected.position, projected.normal, projected.material);
+                  pendingPredictedDecals += 1;
+                }
+              }
+            }
             // Resolved every frame, not only when a key was pressed: the
             // controller also adopts the server's carry counts here, so a throw
             // the server refused puts the number back on the HUD rather than
@@ -2810,18 +2901,56 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               if (shot) {
                 const isKnife = shots.isKnife || shots.slot === 0;
                 if (!isKnife) {
-                  // The range resolves its own shots, so its faces come from
-                  // `trace.ts` rather than off the wire. No bullet-hole decal for
-                  // your own shots — see the online path below.
+                  // Offline training & spray practice: resolve 3D surface hit and
+                  // stamp durable Counter-Strike bullet holes onto walls/crates.
+                  const scale = calibreScale(shots.weapon?.id);
                   for (let i = 0; i < shot.ends.length; i++) {
+                    const end = shot.ends[i]!;
                     const face = shot.faces[i] ?? -1;
-                    const mat = surfaceMaterial(world, shot.ends[i], face);
-                    if (face >= 0 && face < FACE_NORMALS.length) {
-                      effects.impactSpatter(shot.ends[i], FACE_NORMALS[face], mat);
-                      const dx = shot.ends[i][0] - player.x;
-                      const dy = shot.ends[i][1] - player.y;
+                    const fallbackMat = surfaceMaterial(world, end, face);
+                    const hit = decals.projectImpact(shot.origin, end, face, fallbackMat);
+                    if (hit) {
+                      decals.mark(hit.position, face, hit.material, 'bullet', 0, hit.normal, scale);
+                      effects.impactSpatter(hit.position, hit.normal, hit.material);
+                      const dx = hit.position[0] - player.x;
+                      const dy = hit.position[1] - player.y;
                       const bearing = Math.atan2(dx, dy);
-                      audioRef.current?.surfaceImpact(mat, bearing, player.yaw);
+                      audioRef.current?.surfaceImpact(hit.material, bearing, player.yaw);
+                    }
+                  }
+                  if (shot.exits && shot.exitFaces) {
+                    for (let i = 0; i < shot.exits.length; i++) {
+                      const ex = shot.exits[i]!;
+                      const ef = shot.exitFaces[i] ?? -1;
+                      const exMat = surfaceMaterial(world, ex, ef);
+                      decals.mark(ex, ef, exMat, 'bullet', 0, undefined, scale * 0.9);
+                      const efNormal = FACE_NORMALS[ef];
+                      if (efNormal) effects.impactSpatter(ex, efNormal, exMat);
+                    }
+                  }
+                } else {
+                  for (let i = 0; i < shot.ends.length; i++) {
+                    const end = shot.ends[i]!;
+                    const face = shot.faces[i] ?? -1;
+                    const fallbackMat = surfaceMaterial(world, end, face);
+                    const hit = decals.projectImpact(shot.origin, end, face, fallbackMat);
+                    if (hit) {
+                      const slashAngle =
+                        Math.PI * 0.25 +
+                        Math.sin(hit.position[0] * 17.1 + hit.position[1] * 31.3) * 0.35;
+                      decals.mark(
+                        hit.position,
+                        face,
+                        hit.material,
+                        altFired ? 'knife_stab' : 'knife_slash',
+                        slashAngle,
+                        hit.normal,
+                      );
+                      effects.impactSpatter(hit.position, hit.normal, hit.material);
+                      const dx = hit.position[0] - player.x;
+                      const dy = hit.position[1] - player.y;
+                      const bearing = Math.atan2(dx, dy);
+                      audioRef.current?.surfaceImpact(hit.material, bearing, player.yaw);
                     }
                   }
                 }
@@ -2861,7 +2990,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             // and the order the match server fires in. Applied before it, a
             // shoot-jump would land somewhere training never taught you.
             if (fired && shots) {
-              const kick = kickVector(shots.weapon, player.yaw, player.pitch, player.crouch > 0.5);
+              const kick = kickVector(
+                shots.weapon,
+                player.yaw,
+                player.pitch,
+                player.crouch > 0.5,
+                !player.onGround,
+              );
               applyImpulse(player, kick.x, kick.y, kick.z);
             }
             // Also after the step, for the same reason the server collects in
@@ -3031,6 +3166,15 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             itemPool.place(online ? session.state.items : (trainingRange?.placements() ?? []));
           }
           itemPool.sync(online ? latest?.itemsOut : trainingRange?.takenIds());
+          const currentRound = online ? session.state.modeState?.round : undefined;
+          if (currentRound !== undefined) {
+            if (lastRoundNumber !== undefined && currentRound !== lastRoundNumber) {
+              decals.clear();
+            }
+            lastRoundNumber = currentRound;
+          } else {
+            lastRoundNumber = undefined;
+          }
           kitPool.sync(online ? session.state.modeState?.kits : undefined);
           dropPool.sync(
             online ? session.state.modeState?.drops : undefined,
@@ -3054,46 +3198,98 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 if (!own && !suppressedShot) {
                   effects.muzzleLight(fx.origin);
                 }
-                // One mark per pellet that stopped on a surface. Both your own
-                // and other players' shots leave durable 3D decals on the wall.
+                // One mark per pellet that stopped on a surface, projected onto
+                // the rendered 3D GLB mesh when available so bullet holes lie
+                // flush on angled walls, crates, ramps, doors, and glass.
+                const scale = calibreScale(weaponIdAt(fx.weapon));
+                const skipPredictedOwn =
+                  own && pendingPredictedDecals > 0 && fx.ends.length === 1;
+                if (skipPredictedOwn) {
+                  pendingPredictedDecals -= 1;
+                }
                 for (let i = 0; i < fx.ends.length; i++) {
+                  const end = fx.ends[i]!;
                   const face = fx.faces?.[i] ?? -1;
-                  const mat = surfaceMaterial(world, fx.ends[i], face);
-                  decals.mark(fx.ends[i], face, mat, 'bullet');
-                  if (face >= 0 && face < FACE_NORMALS.length) {
-                    effects.impactSpatter(fx.ends[i], FACE_NORMALS[face], mat);
-                    const dx = fx.ends[i][0] - player.x;
-                    const dy = fx.ends[i][1] - player.y;
+                  const fallbackMat = surfaceMaterial(world, end, face);
+                  const hit = decals.projectImpact(fx.origin, end, face, fallbackMat);
+                  if (hit) {
+                    if (!skipPredictedOwn) {
+                      decals.mark(hit.position, face, hit.material, 'bullet', 0, hit.normal, scale);
+                      effects.impactSpatter(hit.position, hit.normal, hit.material);
+                    }
+                    const dx = hit.position[0] - player.x;
+                    const dy = hit.position[1] - player.y;
                     const bearing = Math.atan2(dx, dy);
-                    audioRef.current?.surfaceImpact(mat, bearing, player.yaw);
+                    audioRef.current?.surfaceImpact(hit.material, bearing, player.yaw);
                   } else if (fx.hit) {
-                    effects.bodyImpact(fx.ends[i]);
+                    effects.bodyImpact(end);
+                    // Project directional dark-crimson spatter onto any wall/floor within 3.5 cubes behind the target.
+                    const bdx = end[0] - fx.origin[0];
+                    const bdy = end[1] - fx.origin[1];
+                    const bdz = end[2] - fx.origin[2];
+                    const blen = Math.hypot(bdx, bdy, bdz);
+                    if (world && blen > 1e-4) {
+                      const bdir: [number, number, number] = [bdx / blen, bdy / blen, bdz / blen];
+                      const backTrace = raycastWorldFace(world, end, bdir, 3.5);
+                      if (backTrace.face !== FACE_NONE) {
+                        const backEnd: [number, number, number] = [
+                          end[0] + bdir[0] * backTrace.distance,
+                          end[1] + bdir[1] * backTrace.distance,
+                          end[2] + bdir[2] * backTrace.distance,
+                        ];
+                        const backHit = decals.projectImpact(end, backEnd, backTrace.face, 'default');
+                        if (backHit) {
+                          decals.mark(
+                            backHit.position,
+                            backTrace.face,
+                            'default',
+                            'blood_spatter',
+                            0,
+                            backHit.normal,
+                          );
+                        }
+                      }
+                    }
                   }
                   // CS2 bullet smoke channel: punch a sightline through any
                   // smoke the round penetrated.
-                  nadePool.punchSmoke(fx.origin, fx.ends[i]);
+                  nadePool.punchSmoke(fx.origin, end);
+                }
+                if (fx.exits && fx.exitFaces) {
+                  for (let i = 0; i < fx.exits.length; i++) {
+                    const ex = fx.exits[i]!;
+                    const ef = fx.exitFaces[i] ?? -1;
+                    const exMat = surfaceMaterial(world, ex, ef);
+                    decals.mark(ex, ef, exMat, 'bullet', 0, undefined, scale * 0.9);
+                    const efNormal = FACE_NORMALS[ef];
+                    if (efNormal) effects.impactSpatter(ex, efNormal, exMat);
+                  }
                 }
               } else {
                 // Knife attacks leave a scratch (slash) or puncture (heavy stab) on surfaces
                 for (let i = 0; i < fx.ends.length; i++) {
+                  const end = fx.ends[i]!;
                   const face = fx.faces?.[i] ?? -1;
-                  if (face >= 0 && face < FACE_NORMALS.length) {
-                    const mat = surfaceMaterial(world, fx.ends[i], face);
+                  const fallbackMat = surfaceMaterial(world, end, face);
+                  const hit = decals.projectImpact(fx.origin, end, face, fallbackMat);
+                  if (hit) {
                     const isStab = Boolean(fx.alt);
                     const slashAngle =
-                      Math.PI * 0.25 + Math.sin(fx.ends[i][0] * 17.1 + fx.ends[i][1] * 31.3) * 0.35;
+                      Math.PI * 0.25 +
+                      Math.sin(hit.position[0] * 17.1 + hit.position[1] * 31.3) * 0.35;
                     decals.mark(
-                      fx.ends[i],
+                      hit.position,
                       face,
-                      mat,
+                      hit.material,
                       isStab ? 'knife_stab' : 'knife_slash',
                       slashAngle,
+                      hit.normal,
                     );
-                    effects.impactSpatter(fx.ends[i], FACE_NORMALS[face], mat);
-                    const dx = fx.ends[i][0] - player.x;
-                    const dy = fx.ends[i][1] - player.y;
+                    effects.impactSpatter(hit.position, hit.normal, hit.material);
+                    const dx = hit.position[0] - player.x;
+                    const dy = hit.position[1] - player.y;
                     const bearing = Math.atan2(dx, dy);
-                    audioRef.current?.surfaceImpact(mat, bearing, player.yaw);
+                    audioRef.current?.surfaceImpact(hit.material, bearing, player.yaw);
                   }
                 }
               }
@@ -3107,6 +3303,33 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             const audio = audioRef.current;
             for (const blast of session.pendingBlasts) {
               effects.blast(blast.at, blast.radius, blast.nade);
+              if (world && (blast.nade === 'he' || blast.nade === 'fire' || blast.nade === 'molotov')) {
+                const start: [number, number, number] = [
+                  blast.at[0],
+                  blast.at[1],
+                  blast.at[2] + 0.5,
+                ];
+                const down = raycastWorldFace(world, start, [0, 0, -1], 5.0);
+                if (down.face !== FACE_NONE) {
+                  const scorchPos: [number, number, number] = [
+                    start[0],
+                    start[1],
+                    start[2] - down.distance,
+                  ];
+                  const scorchHit = decals.projectImpact(start, scorchPos, down.face, 'concrete');
+                  if (scorchHit) {
+                    decals.mark(
+                      scorchHit.position,
+                      down.face,
+                      'default',
+                      'blast_scorch',
+                      0,
+                      scorchHit.normal,
+                      blast.nade === 'he' ? 1.0 : 1.15,
+                    );
+                  }
+                }
+              }
               const blastDist = Math.hypot(
                 blast.at[0] - player.x,
                 blast.at[1] - player.y,
@@ -3417,6 +3640,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 nades?.pullLob ?? false,
                 [player.velX ?? 0, player.velY ?? 0, player.velZ ?? 0],
                 throwPhysics,
+                nades?.currentPower(performance.now()),
               ),
               throwPhysics,
             );
@@ -3469,6 +3693,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               : ownLook
                 ? skinFor(ownLook, ownTeam, realWeapon)
                 : (skinsRef.current[realWeapon] ?? null),
+            !spectateTarget && holdingNade ? undefined : realWeapon,
           );
           // The reload's *progress*, from the two served numbers: how long it
           // takes (`reloadTime`, on the weapon) and how much is left
@@ -3643,6 +3868,37 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           }
         }
 
+        // Track trick-jump / bhop peak horizontal airspeed and vertical apex gain.
+        const curHoriz = Math.hypot(player.velX, player.velY);
+        if (player.onGround) {
+          if (!jumpWasGrounded && (airPeakSpeed > 19.5 || airPeakGain > 3.6)) {
+            jumpPeakDisplay = {
+              speed: Math.round(airPeakSpeed * 10) / 10,
+              gain: Math.round(airPeakGain * 10) / 10,
+            };
+            jumpPeakTtl = 1.8;
+          }
+          jumpTakeoffZ = player.z;
+          airPeakSpeed = curHoriz;
+          airPeakGain = 0;
+        } else {
+          if (curHoriz > airPeakSpeed) airPeakSpeed = curHoriz;
+          const gain = player.z - jumpTakeoffZ;
+          if (gain > airPeakGain) airPeakGain = gain;
+          if (airPeakSpeed > 19.5 || airPeakGain > 3.6) {
+            jumpPeakDisplay = {
+              speed: Math.round(airPeakSpeed * 10) / 10,
+              gain: Math.round(airPeakGain * 10) / 10,
+            };
+            jumpPeakTtl = 1.8;
+          }
+        }
+        jumpWasGrounded = player.onGround;
+        if (jumpPeakTtl > 0) {
+          jumpPeakTtl -= dt;
+          if (jumpPeakTtl <= 0) jumpPeakDisplay = null;
+        }
+
         fpsAccum += dt;
         fpsFrames += 1;
         hudAccum += dt;
@@ -3658,6 +3914,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           const nextStamina = Math.round(player.stamina ?? 100);
           const nextSprinting = player.isSprinting ?? false;
           const nextSliding = player.isSliding ?? false;
+          const nextJumpPeak = jumpPeakDisplay;
           // What was drawn this frame, across every pass — not the collision
           // mesh's count, which this used to show and which never changed.
           const nextTris = renderer.info.render.triangles;
@@ -3675,7 +3932,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               h.error === nextErr &&
               h.stamina === nextStamina &&
               h.isSprinting === nextSprinting &&
-              h.isSliding === nextSliding
+              h.isSliding === nextSliding &&
+              h.jumpPeak?.speed === nextJumpPeak?.speed &&
+              h.jumpPeak?.gain === nextJumpPeak?.gain
             ) {
               return h;
             }
@@ -3694,6 +3953,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               stamina: nextStamina,
               isSprinting: nextSprinting,
               isSliding: nextSliding,
+              jumpPeak: nextJumpPeak,
             };
           });
           fpsAccum = 0;
@@ -4198,9 +4458,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       if (nadesRef.current?.equipped) {
         if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
         e.preventDefault();
-        const power = e.button === 0 ? 1.0 : e.button === 2 ? 0.42 : 0.72;
         const lob = e.button !== 0;
-        if (nadesRef.current.pullPin(lob, power)) {
+        const fixedPower = e.button === 0 ? undefined : e.button === 2 ? 0.42 : 0.72;
+        if (nadesRef.current.pullPin(lob, fixedPower, performance.now())) {
           audioRef.current?.own('reload_magout', 0.55);
         }
         return;
@@ -4221,7 +4481,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     };
     const onMouseUp = (e: MouseEvent) => {
       if ((e.button === 0 || e.button === 1 || e.button === 2) && nadesRef.current?.pinPulled) {
-        nadesRef.current.releasePin();
+        nadesRef.current.releasePin(performance.now());
       }
       if (e.button === 0) shotsRef.current?.release();
       if (e.button === 2 && shotsRef.current?.isKnife) shotsRef.current?.releaseAlt();
@@ -4319,6 +4579,12 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           !e.metaKey);
 
       if (isMenuKey) {
+        if (e.code === 'Escape' && showBuyRef.current) {
+          e.preventDefault();
+          setShowBuy(false);
+          setBuyGroup(null);
+          return;
+        }
         e.preventDefault();
         if (menuOpenRef.current) resumeGameRef.current();
         else if (phaseRef.current === 'playing') openMenuRef.current();
@@ -4365,12 +4631,18 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       }
       if (action === 'scores') setShowScores(true);
       if (action === 'radarZoom') setRadarZoom(true);
-      if (action === 'buy') setShowBuy(true);
-      // While the menu is held, the number row buys instead of selecting. Two
-      // jobs for one row rather than a second set of keys elsewhere: the menu is
-      // *held*, so which job is which is never ambiguous — the other hand is on
-      // it. Returns before the weapon and grenade handlers below, so a buy is
-      // never also a weapon switch.
+      if (action === 'buy') {
+        if (showBuyRef.current) {
+          setShowBuy(false);
+          setBuyGroup(null);
+        } else {
+          buyPressedAtRef.current = performance.now();
+          setShowBuy(true);
+        }
+        keysRef.current.add(action);
+        return;
+      }
+      // While the menu is open, the number row buys instead of selecting.
       if (showBuyRef.current) {
         const key = BUY_KEYS.indexOf(e.code);
         if (key >= 0) {
@@ -4382,7 +4654,12 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             key === 9 ? 0 : key + 1,
           );
           setBuyGroup(next.open);
-          if (next.buy >= 0) pendingBuyRef.current = next.buy;
+          if (next.buy >= 0) {
+            pendingBuyRef.current = next.buy;
+            if (!keysRef.current.has('buy')) {
+              setShowBuy(false);
+            }
+          }
           keysRef.current.add(action);
           return;
         }
@@ -4444,7 +4721,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       }
       if (action === 'scores') setShowScores(false);
       if (action === 'radarZoom') setRadarZoom(false);
-      if (action === 'buy') setShowBuy(false);
+      if (action === 'buy') {
+        if (performance.now() - buyPressedAtRef.current > 280) {
+          setShowBuy(false);
+        }
+      }
       if (action === 'crouch' && !crouchToggleRef.current) crouchRef.current = false;
       if (action === 'ping') {
         if (pingHoldTimerRef.current) {
@@ -5423,12 +5704,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             mode={net.mode}
             mine={net.you?.mode}
             team={myTeam}
+            held={net.you?.held}
             open={showBuy}
             group={buyGroup}
             onGroup={setBuyGroup}
             onBuy={(index) => {
               pendingBuyRef.current = index;
               setBuyGroup(null);
+              if (!keysRef.current.has('buy')) {
+                setShowBuy(false);
+              }
             }}
           />
         )}
@@ -5628,7 +5913,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             loadout={{
               weapons,
               loadouts: loadoutChoice,
-              onLoadouts: (choice) => setSetting(LOADOUT_KEY, serializeLoadouts(choice)),
+              onLoadouts: saveLoadoutChoice,
             }}
             range={
               // Offline and not on the way into a room: the training range.
@@ -5778,7 +6063,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 onTrain={train}
                 weapons={weapons}
                 loadouts={loadoutChoice}
-                onLoadouts={(choice) => setSetting(LOADOUT_KEY, serializeLoadouts(choice))}
+                onLoadouts={saveLoadoutChoice}
                 agents={agents}
                 agentChoice={agentChoice}
                 onAgents={(choice) => setSetting(AGENTS_KEY, serializeAgents(choice))}
@@ -5834,6 +6119,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   onGround={hud.onGround}
                   frozen={Boolean(you?.frozen ?? you?.move?.frozen)}
                   buyKeyLabel={keyLabel(controls.buy[0] ?? 'B')}
+                  jumpPeak={hud.jumpPeak ?? null}
                 />
                 <WeaponDockHud
                   you={you ?? null}
@@ -5851,6 +6137,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   roundKillCount={net.roundKills.length}
                 />
               </>
+            )}
+            {online && (
+              <CombatBreakdownCard combat={you?.combat} alive={you?.alive ?? true} />
             )}
 
             {/* Pickup lines, above the bottom-left readout they are about. */}

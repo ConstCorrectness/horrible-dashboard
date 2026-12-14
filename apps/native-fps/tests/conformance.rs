@@ -505,7 +505,7 @@ fn throw_previews_match_the_server_and_the_browser_client() {
     // one place a test may read them: the values the generator ran with.
     let physics = ThrowPhysics {
         gravity: 55.0,
-        throw_speed: 34.0,
+        throw_speed: 38.0,
         lob_scale: 0.42,
         throw_inherit: 0.6,
         throw_inherit_up: 1.25,

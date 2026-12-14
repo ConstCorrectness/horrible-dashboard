@@ -39,7 +39,9 @@ export interface BuyMenuProps {
   mine: ModeSelf | null | undefined;
   /** Our team, which decides the side's rows. */
   team: number | undefined;
-  /** Whether the key is being held. */
+  /** Weapons currently in hand (used when the mode offers a free armory without `mine`). */
+  held?: number[];
+  /** Whether the key is being held or toggled open. */
   open: boolean;
   /** The open group (`buy-menu.ts`), or `null` at the top level. */
   group: number | null;
@@ -56,20 +58,23 @@ const rowStyle = {
   alignItems: 'center',
 } as const;
 
-export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMenuProps) {
+export function BuyMenu({ mode, mine, team, held, open, group, onBuy, onGroup }: BuyMenuProps) {
   const catalog = mode?.catalog ?? [];
-  // A mode with no economy has no menu — and every mode but defuse arrives that
-  // way, so this is the common case rather than the guard.
-  if (!open || !mine || catalog.length === 0) return null;
+  if (!open || catalog.length === 0) return null;
 
-  const money = mine.money ?? 0;
-  const bought = mine.bought ?? [];
-  const sellable = mine.sellable ?? [];
-  const canBuy = mine.canBuy ?? false;
-  const notice = buyNotice(mine);
-  const groups = buyGroups(catalog, team, mine.attacking === true);
+  const freeArmory = !mine;
+  const money = mine?.money ?? 0;
+  const bought = freeArmory
+    ? catalog.flatMap((item, idx) =>
+        item.kind === 'weapon' && (held ?? []).includes(item.slot) ? [idx] : [],
+      )
+    : (mine.bought ?? []);
+  const sellable = mine?.sellable ?? [];
+  const canBuy = freeArmory ? true : (mine.canBuy ?? false);
+  const notice = freeArmory ? '' : buyNotice(mine);
+  const groups = buyGroups(catalog, team, mine?.attacking === true);
   const current = group !== null ? groups[group] : undefined;
-  const upgradePrice = mine.helmetUpgradePrice ?? mode?.config?.helmetUpgradePrice ?? 350;
+  const upgradePrice = mine?.helmetUpgradePrice ?? mode?.config?.helmetUpgradePrice ?? 350;
 
   return (
     <div
@@ -105,14 +110,16 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
         }}
       >
         <span style={{ color: 'rgba(255,255,255,0.92)' }}>
-          {current ? `BUY / ${current.label}` : 'BUY'}
+          {current ? `${freeArmory ? 'ARMORY' : 'BUY'} / ${current.label}` : freeArmory ? 'ARMORY' : 'BUY'}
         </span>
         <span style={{ color: canBuy ? OWNED : WARN }}>
-          <RollingNumber value={money} format={dollars} />
+          {freeArmory ? 'FREE' : <RollingNumber value={money} format={dollars} />}
         </span>
       </div>
       <div style={{ color: notice ? WARN : MUTED, marginBottom: '0.4rem', letterSpacing: '0.1em' }}>
-        {notice || `CLOSES IN ${Math.ceil(mine.buyIn ?? 0)}S`}
+        {freeArmory
+          ? 'FREE ARMORY — EQUIP ANY WEAPON'
+          : notice || `CLOSES IN ${Math.ceil(mine?.buyIn ?? 0)}S`}
       </div>
 
       {!current &&
@@ -131,9 +138,9 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
       {current?.rows.map(({ index, item }, i) => {
         const owned = bought.includes(index);
         const refundable = sellable.includes(index);
-        const isUpgrade = item.id === 'armour' && mine.helmetUpgrade === true && !owned;
+        const isUpgrade = item.id === 'armour' && mine?.helmetUpgrade === true && !owned;
         const effectivePrice = isUpgrade ? upgradePrice : item.price;
-        const afford = money >= effectivePrice;
+        const afford = freeArmory || money >= effectivePrice;
         const colour = refundable
           ? SELLABLE
           : owned
@@ -155,13 +162,17 @@ export function BuyMenu({ mode, mine, team, open, group, onBuy, onGroup }: BuyMe
               {isUpgrade ? ' (Helmet Upgrade)' : ''}
             </span>
             <span>
-              {refundable
-                ? `SELL`
-                : owned
-                  ? 'OWNED'
-                  : isUpgrade
-                    ? `+$${effectivePrice}`
-                    : `$${effectivePrice}`}
+              {freeArmory
+                ? owned
+                  ? 'EQUIPPED'
+                  : 'FREE'
+                : refundable
+                  ? `SELL`
+                  : owned
+                    ? 'OWNED'
+                    : isUpgrade
+                      ? `+$${effectivePrice}`
+                      : `$${effectivePrice}`}
             </span>
           </div>
         );

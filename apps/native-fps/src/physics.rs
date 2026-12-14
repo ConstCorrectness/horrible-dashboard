@@ -68,6 +68,8 @@ pub const CROUCH_TRANSITION: f32 = 0.15;
 /// expressed as `50/friction`. Ground settles in ~0.12 s, air in ~0.6 s.
 pub const GROUND_RESPONSE: f32 = 50.0 / 6.0;
 pub const AIR_RESPONSE: f32 = 50.0 / 30.0;
+/// Reduced air drag while carrying overspeed momentum (bhop / shoot-jump) along wish direction.
+pub const OVER_SPEED_AIR_DRAG: f32 = 0.42;
 /// The floor under ground response, so a stop arrives instead of drifting.
 /// `GROUND_STOP_SPEED` in `physics.py`, which has the reasoning.
 pub const GROUND_STOP_SPEED: f32 = 3.0;
@@ -543,6 +545,11 @@ pub fn step(world: &World, player: &mut PlayerState, input: &MoveInput, dt: f32)
         }
     } else if stepping_off {
         GROUND_RESPONSE
+    } else if ladder.is_none()
+        && player.vel_x.hypot(player.vel_y) > speed_cap + 0.05
+        && (wx * player.vel_x + wy * player.vel_y) >= 0.0
+    {
+        AIR_RESPONSE * OVER_SPEED_AIR_DRAG
     } else {
         AIR_RESPONSE
     };

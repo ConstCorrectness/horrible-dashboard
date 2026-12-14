@@ -993,3 +993,67 @@ def test_lancer_s_fires_suppressed_off_enemy_radar():
     shot_fx = [fx for fx in room.fx if fx.get("kind") == "shot"]
     assert shot_fx and shot_fx[0].get("suppressed") is True
     assert room.heard_by_side().get(t.team, []) == []
+
+
+def test_wallbang_exit_face_emitted_through_thin_cover():
+    """Penetrating rounds shooting through a 1-cube wall emit an exit point and
+    outward face on the far side so clients can stamp exit bullet holes."""
+    from backend.modules.hassault.cgz import SOLID, SPACE
+    from backend.modules.hassault.physics import World
+
+    world = flat_world(32, floor=0, ceil=16)
+    types = bytearray(world.type)
+    # Build a 1-cube thick north-south wall at x = 14 across y = 10..20.
+    for y in range(10, 20):
+        types[y * world.ssize + 14] = SOLID
+    thin_world = World(
+        ssize=world.ssize,
+        type=bytes(types),
+        floor=world.floor,
+        ceil=world.ceil,
+        vdelta=world.vdelta,
+    )
+    sniper = weapons.WEAPON_BY_ID["sniper"]
+    res = weapons.resolve_shot(
+        thin_world,
+        sniper,
+        origin=(10.5, 14.5, 4.0),
+        direction=(1.0, 0.0, 0.0),
+        targets={},
+        rng=random.Random(1),
+        spread=0.0,
+        penetration=sniper.penetration,
+    )
+    assert len(res.exits) == 1
+    assert res.exits[0][0] >= 14.9
+    assert res.exit_faces == [weapons.FACE_PX]
+    assert thin_world.type[14 * thin_world.ssize + 15] == SPACE
+
+
+def test_post_death_combat_breakdown_is_hidden_while_alive_and_populated_on_death():
+    room = make_room()
+    a = room.add("alpha", None, team=0)
+    b = room.add("bravo", None, team=1)
+    a.protected_until = 0.0
+    b.protected_until = 0.0
+    rifle = weapons.WEAPON_BY_ID["raider"]
+
+    room._apply_damage(b, a, 36.0, False, rifle, 10.0)
+    # Neither alive player sees combat breakdown mid-fight.
+    assert "combat" not in a.private_view(10.0)
+    assert "combat" not in b.private_view(10.0)
+
+    # Bravo kills Alpha; Alpha's dead private_view reports both given and taken.
+    room._apply_damage(a, b, 120.0, True, rifle, 11.0)
+    assert not a.alive
+    view = a.private_view(11.0)
+    assert "combat" in view
+    assert view["combat"]["given"] == [
+        {"name": "bravo", "damage": 36, "hits": 1, "head": 0}
+    ]
+    assert view["combat"]["taken"] == [
+        {"name": "bravo", "damage": 100, "hits": 1, "head": 1}
+    ]
+    # Respawn resets per-life damage ledger.
+    a.reset_loadout()
+    assert a.life_given == {} and a.life_taken == {}

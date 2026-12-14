@@ -36,6 +36,7 @@ import {
 } from './inspects';
 import {
   PROP_ENV_INTENSITY,
+  WEAPON_MODEL_URLS,
   fitKnifeModel,
   fitWeaponModel,
   loadWeaponModel,
@@ -480,6 +481,7 @@ export class WeaponViewModel {
   public readonly pivot: THREE.Group;
   private built: Built | null = null;
   private weaponId = '';
+  private propOverrideId = '';
   /** The skin the current model was built with, so a change of skin rebuilds it
    * and an unchanged one does not. */
   private skinKey = '';
@@ -655,13 +657,21 @@ export class WeaponViewModel {
    * would leave the gun in your hands wearing the previous skin with no sign
    * that anything was applied.
    */
-  setWeapon(id: string, skin: WeaponSkin | null = null): void {
+  setWeapon(id: string, skin: WeaponSkin | null = null, propOverride?: string): void {
+    const effectiveProp = propOverride && propOverride in WEAPON_MODEL_URLS ? propOverride : id;
     const skinKey = skin
       ? `${skin.id ?? ''}|${skin.baseColor}|${skin.accentColor}|${skin.patternType}|${skin.floatValue}`
       : '';
-    if (id === this.weaponId && skinKey === this.skinKey) return;
-    const swapped = id !== this.weaponId;
+    if (
+      id === this.weaponId &&
+      effectiveProp === this.propOverrideId &&
+      skinKey === this.skinKey
+    ) {
+      return;
+    }
+    const swapped = id !== this.weaponId || effectiveProp !== this.propOverrideId;
     this.weaponId = id;
+    this.propOverrideId = effectiveProp;
     this.skinKey = skinKey;
     this.currentSkin = skin;
     this.release();
@@ -671,7 +681,7 @@ export class WeaponViewModel {
     this.building = [];
     this.buildingMaterials = [];
     const shape = this.build(id, skin);
-    this.grips = gripsFor(id);
+    this.grips = gripsFor(effectiveProp);
     this.pivot.add(shape.group);
     shape.group.rotation.set(shape.rest[0], shape.rest[1], shape.rest[2]);
 
@@ -704,7 +714,7 @@ export class WeaponViewModel {
     // The boxes are already in your hands by this point. The prop, if there is
     // one, arrives behind them — see `models/weapons.ts` for why this is not
     // awaited.
-    this.requestProp(id, skinKey, skin);
+    this.requestProp(id, effectiveProp, skinKey, skin);
   }
 
   /**
@@ -715,11 +725,18 @@ export class WeaponViewModel {
    * the design — a prop is an upgrade over a working model, never a dependency
    * of one.
    */
-  private requestProp(id: string, skinKey: string, skin: WeaponSkin | null): void {
-    const token = `${id}|${skinKey}`;
+  private requestProp(
+    baseId: string,
+    propOverride: string,
+    skinKey: string,
+    skin: WeaponSkin | null,
+  ): void {
+    const token = `${baseId}|${propOverride}|${skinKey}`;
     this.propToken = token;
     const propId =
-      id === 'knife' ? knifePropId(knifeArchetype(skin?.id ?? '', skin?.name ?? '')) : id;
+      baseId === 'knife'
+        ? knifePropId(knifeArchetype(skin?.id ?? '', skin?.name ?? ''))
+        : propOverride;
     void loadWeaponModel(propId)
       .then(async (asset) => {
         // Three ways to be stale, and they are all the same check: the weapon
@@ -728,7 +745,7 @@ export class WeaponViewModel {
         if (!asset || this.propToken !== token || !this.built) return;
         const built = this.built;
         const { model, muzzle } =
-          id === 'knife'
+          baseId === 'knife'
             ? fitKnifeModel(this.three, asset.prototype)
             : fitWeaponModel(this.three, asset.prototype, built.group);
 
@@ -823,7 +840,7 @@ export class WeaponViewModel {
         // Said once, not swallowed: the boxes still render, so the only symptom
         // of a broken URL is a weapon that never gets its model and no reason
         // given anywhere.
-        console.warn(`hassault: could not load the ${id} prop`, err);
+        console.warn(`hassault: could not load the ${propId} prop`, err);
       });
   }
 

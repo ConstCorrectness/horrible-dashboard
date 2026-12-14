@@ -154,6 +154,13 @@ pub fn raycast_world_face(
         let t_exit = t_max_x.min(t_max_y).min(max_distance);
         let floor = world.floor_at(cx, cy);
         let ceil = world.ceil_at(cx, cy);
+        let z_enter = oz + t * dz;
+        if z_enter < floor || z_enter > ceil || floor >= ceil {
+            // Entering a cell whose [floor, ceil] gap does not contain the ray
+            // — a crate, a step riser, or a low soffit — stops the shot against
+            // the vertical face it came in by.
+            return (t, entered);
+        }
         // The ray is linear in z, so the crossing solves directly rather than
         // being marched for.
         if dz < 0.0 {
@@ -167,12 +174,6 @@ pub fn raycast_world_face(
             if t <= t_hit && t_hit <= t_exit {
                 return (t_hit, FACE_NZ);
             }
-        } else if oz < floor || oz > ceil {
-            // Dead level, and this cell's gap does not contain the ray — a step,
-            // or a low ceiling. There is no floor or ceiling *crossing* to name,
-            // but the ray did stop against the side of that step, through the
-            // face it came in by.
-            return (t, entered);
         }
         if t_exit >= max_distance {
             return (max_distance, FACE_NONE);
@@ -330,23 +331,33 @@ pub fn damage_at(weapon: &WeaponSpec, distance: f32, falloff_start: f32) -> f32 
 /// the stable one — two incentives pointing the same way rather than a dial to
 /// balance.
 pub const CROUCH_KICK_SCALE: f32 = 0.75;
+/// Airborne recoil transfer multiplier for trick jumps, mirroring `AIR_KICK_BOOST` in `weapons.py`.
+pub const AIR_KICK_BOOST: f32 = 1.35;
 
 /// The impulse a shot applies to the **shooter**, in cubes per second.
-///
-/// Opposite the aim, which is the entire mechanic: aim at the floor and the push
-/// is upward, so a jump plus a well-timed shotgun blast reaches ledges a jump
-/// cannot. In a match the *server* applies this and the client feels it through
-/// reconciliation; on the range there is no server, so the range applies it
-/// itself — otherwise Train is the one mode where the shoot-jump, the thing it
-/// exists to teach, does not work.
 ///
 /// Computed from the **served** `kickback` rather than a local table, so this
 /// client cannot disagree with the server about how far it just got shoved.
 pub fn kick_vector(weapon: &WeaponSpec, yaw: f32, pitch: f32, crouching: bool) -> Vec3 {
+    kick_vector_air(weapon, yaw, pitch, crouching, false)
+}
+
+/// Recoil impulse with explicit airborne state (`!player.on_ground`), mirroring
+/// `weapons.kick_vector(..., airborne=...)`.
+pub fn kick_vector_air(
+    weapon: &WeaponSpec,
+    yaw: f32,
+    pitch: f32,
+    crouching: bool,
+    airborne: bool,
+) -> Vec3 {
     if weapon.kickback <= 0.0 {
         return [0.0, 0.0, 0.0];
     }
-    let push = weapon.kickback * if crouching { CROUCH_KICK_SCALE } else { 1.0 };
+    let mut push = weapon.kickback * if crouching { CROUCH_KICK_SCALE } else { 1.0 };
+    if airborne {
+        push *= AIR_KICK_BOOST;
+    }
     let cp = pitch.cos();
     [
         -cp * yaw.cos() * push,

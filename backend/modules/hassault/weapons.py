@@ -106,6 +106,10 @@ SPAWN_PROTECT = 1.5
 # less — which makes crouching the accurate option *and* the stable one, two
 # incentives pointing the same way instead of a dial to balance.
 CROUCH_KICK_SCALE = 0.75
+# Airborne recoil transfer multiplier: grounded CS counter-strafing stays planted
+# under `GROUND_RESPONSE`, while mid-air jump-shooting converts recoil cleanly
+# into extra trick-jump height and horizontal gap speed.
+AIR_KICK_BOOST = 1.35
 
 
 @dataclass(frozen=True, slots=True)
@@ -658,7 +662,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=140.0,
         falloff_start=60.0,
         auto=False,
-        kickback=0.0,
+        kickback=1.1,
         # Accurate when tapped and standing; a spam or a run-and-gun is not.
         # 1-taps unhelmeted heads on pistol round (104 dmg); 2-taps helmets (52).
         first_shot_spread=0.004,
@@ -685,7 +689,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=200.0,
         falloff_start=80.0,
         auto=True,
-        kickback=0.0,
+        kickback=2.2,
         spray=ASSAULT_SPRAY,
         # About a fifth of the cone the pattern replaces. Not zero — see
         # `Weapon.residual_spread`.
@@ -714,7 +718,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=48.0,
         falloff_start=14.0,
         auto=False,
-        kickback=9.5,
+        kickback=11.5,
         # Small next to an 0.075 cone. Enough that a jumping blast is worse, not
         # enough to take the shoot-jump away.
         move_inaccuracy=0.015,
@@ -741,7 +745,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=320.0,
         falloff_start=320.0,
         auto=False,
-        kickback=8.0,
+        kickback=9.5,
         # Two steps rather than a continuous zoom: a scope is a decision, and a
         # dial you can leave halfway is not one. 2× to find them, 4× to take the
         # shot across the map that the 320-cube range already permits.
@@ -777,7 +781,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=160.0,
         falloff_start=50.0,
         auto=False,
-        kickback=1.5,
+        kickback=4.0,
         first_shot_spread=0.004,
         move_inaccuracy=0.04,
         air_inaccuracy=0.14,
@@ -805,7 +809,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=120.0,
         falloff_start=30.0,
         auto=True,
-        kickback=0.0,
+        kickback=1.5,
         spray=VIPER_SPRAY,
         residual_spread=0.008,
         first_shot_spread=0.006,
@@ -833,7 +837,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=200.0,
         falloff_start=70.0,
         auto=True,
-        kickback=0.0,
+        kickback=2.5,
         spray=RAIDER_SPRAY,
         residual_spread=0.005,
         first_shot_spread=0.0015,
@@ -861,7 +865,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=200.0,
         falloff_start=80.0,
         auto=True,
-        kickback=0.0,
+        kickback=2.2,
         spray=LANCER_SPRAY,
         residual_spread=0.004,
         first_shot_spread=0.0012,
@@ -889,7 +893,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=200.0,
         falloff_start=90.0,
         auto=True,
-        kickback=0.0,
+        kickback=1.9,
         spray=LANCER_S_SPRAY,
         residual_spread=0.003,
         first_shot_spread=0.001,
@@ -918,7 +922,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=300.0,
         falloff_start=300.0,
         auto=False,
-        kickback=4.0,
+        kickback=5.8,
         zoom_levels=(2.0, 4.0),
         hipfire_spread=0.03,
         # Light enough to move with, and famously steady in the air.
@@ -946,7 +950,7 @@ WEAPONS: tuple[Weapon, ...] = (
         range=40.0,
         falloff_start=12.0,
         auto=True,
-        kickback=3.0,
+        kickback=4.8,
         move_inaccuracy=0.02,
         air_inaccuracy=0.06,
         crouch_scale=0.9,
@@ -1131,15 +1135,19 @@ def eye_position(
 
 
 def kick_vector(
-    weapon: Weapon, yaw: float, pitch: float, crouching: bool = False
+    weapon: Weapon,
+    yaw: float,
+    pitch: float,
+    crouching: bool = False,
+    airborne: bool = False,
 ) -> tuple[float, float, float]:
     """The impulse a shot applies to the **shooter**, in cubes per second.
 
     Opposite the aim, which is the entire mechanic: aim at the floor and the push
-    is upward, so a jump plus a well-timed shotgun blast reaches ledges a jump
-    cannot. AC scales it by 0.75 while crouching (`attackphysics`), and keeping
-    that is what makes a braced shot the accurate one *and* the one that moves you
-    least — two reasons to crouch that point the same way.
+    is upward, so a jump plus a well-timed shot reaches ledges a jump cannot.
+    AC scales it by 0.75 while crouching (`attackphysics`), and airborne shots
+    apply `AIR_KICK_BOOST` so grounded CS counter-strafing stays steady while
+    mid-air trick jumps gain crisp height and horizontal speed.
 
     Derived here rather than in `match.py` so the client can compute the identical
     vector from the served `kickback` number and predict its own recoil.
@@ -1148,6 +1156,8 @@ def kick_vector(
         return (0.0, 0.0, 0.0)
     dx, dy, dz = aim_vector(yaw, pitch)
     push = weapon.kickback * (CROUCH_KICK_SCALE if crouching else 1.0)
+    if airborne:
+        push *= AIR_KICK_BOOST
     return (-dx * push, -dy * push, -dz * push)
 
 
@@ -1400,6 +1410,13 @@ def raycast_world_face(
         t_exit = min(t_max_x, t_max_y, max_distance)
         floor = world.floor_at(cx, cy)
         ceil = world.ceil_at(cx, cy)
+        z_enter = oz + t * dz
+        if z_enter < floor or z_enter > ceil or floor >= ceil:
+            # Entering a cell whose [floor, ceil] gap does not contain the ray
+            # — a crate, a step riser, or a low soffit — stops the shot against
+            # the vertical face it crossed through (`FACE_NONE` only in the
+            # muzzle's own cell, where there is no entry face).
+            return t, entered
         # The ray is linear in z, so the crossing solves directly.
         if dz < 0:
             t_hit = (floor - oz) / dz
@@ -1410,14 +1427,6 @@ def raycast_world_face(
             t_hit = (ceil - oz) / dz
             if t <= t_hit <= t_exit:
                 return t_hit, FACE_NZ
-        else:
-            if oz < floor or oz > ceil:
-                # Dead level, and this cell's gap does not contain the ray — a
-                # step, or a low ceiling. There is no floor or ceiling *crossing*
-                # to name, but the ray did stop against the side of that step,
-                # through the face it came in by. `FACE_NONE` only in the muzzle's
-                # own cell, where there is no such face.
-                return t, entered
         if t_exit >= max_distance:
             return max_distance, FACE_NONE
         if t_max_x < t_max_y:
@@ -1672,6 +1681,63 @@ class ShotResult:
     faces: list[int]
     hits: list[PelletHit]
     rewound_ms: float
+    exits: list[tuple[float, float, float]] = field(default_factory=list)
+    exit_faces: list[int] = field(default_factory=list)
+
+
+def raycast_wallbang_exit(
+    world: World,
+    origin: tuple[float, float, float],
+    direction: tuple[float, float, float],
+    wall_dist: float,
+    entry_face: int,
+    penetration: float,
+) -> tuple[tuple[float, float, float], int] | None:
+    """Find where a penetrating round exits thin solid cover into open air.
+
+    Marches forward from `wall_dist` up to `wall_dist + penetration` so a
+    wallbang through a crate, wooden door, or thin wall corner can stamp an
+    exit bullet hole on the far side.
+    """
+    if penetration <= 0.0 or entry_face == FACE_NONE:
+        return None
+    ox, oy, oz = origin
+    dx, dy, dz = direction
+    step = 0.08
+    t = wall_dist + step
+    max_t = wall_dist + penetration
+    prev_cx = math.floor(ox + dx * (wall_dist + 0.02))
+    prev_cy = math.floor(oy + dy * (wall_dist + 0.02))
+    prev_z = oz + dz * (wall_dist + 0.02)
+    while t <= max_t:
+        px = ox + dx * t
+        py = oy + dy * t
+        pz = oz + dz * t
+        cx, cy = math.floor(px), math.floor(py)
+        if not world.is_solid(cx, cy):
+            floor = world.floor_at(cx, cy)
+            ceil = world.ceil_at(cx, cy)
+            if floor < ceil and floor <= pz <= ceil:
+                # Determine outward face normal pointing from cover into the open cell.
+                if cx != prev_cx:
+                    exit_face = FACE_PX if cx > prev_cx else FACE_NX
+                elif cy != prev_cy:
+                    exit_face = FACE_PY if cy > prev_cy else FACE_NY
+                elif pz > prev_z:
+                    exit_face = FACE_PZ
+                elif pz < prev_z:
+                    exit_face = FACE_NZ
+                else:
+                    exit_face = entry_face ^ 1
+                # Snap slightly back toward the boundary so the decal lies on the exit wall.
+                exit_t = max(wall_dist + 0.04, t - step * 0.5)
+                return (
+                    (ox + dx * exit_t, oy + dy * exit_t, oz + dz * exit_t),
+                    exit_face,
+                )
+        prev_cx, prev_cy, prev_z = cx, cy, pz
+        t += step
+    return None
 
 
 def resolve_shot(
@@ -1713,12 +1779,22 @@ def resolve_shot(
     endpoints: list[tuple[float, float, float]] = []
     faces: list[int] = []
     hits: list[PelletHit] = []
+    exits: list[tuple[float, float, float]] = []
+    exit_faces: list[int] = []
     ox, oy, oz = origin
     cone = weapon.spread if spread is None else spread
 
     for _ in range(max(1, weapon.pellets)):
         pdx, pdy, pdz = spread_vector(direction, cone, rng)
         wall, face = raycast_world_face(world, origin, (pdx, pdy, pdz), weapon.range)
+
+        if penetration > 0.0 and face != FACE_NONE:
+            wb_exit = raycast_wallbang_exit(
+                world, origin, (pdx, pdy, pdz), wall, face, penetration
+            )
+            if wb_exit is not None:
+                exits.append(wb_exit[0])
+                exit_faces.append(wb_exit[1])
 
         best: tuple[float, str, bool] | None = None
         for pid, feet in targets.items():
@@ -1780,6 +1856,8 @@ def resolve_shot(
         faces=faces,
         hits=hits,
         rewound_ms=rewound_ms,
+        exits=exits,
+        exit_faces=exit_faces,
     )
 
 

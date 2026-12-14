@@ -196,12 +196,34 @@ describe('hAssault operator model', () => {
   it('switches active weapon props and leaves the rest hidden', () => {
     const model = new CharacterModel(THREE, makeAsset(), 0, 'Gunner');
     const props = model.weaponSocket.children.filter((c) => c.type === 'Group');
+    expect(props).toHaveLength(12);
     model.setWeapon(2);
     expect(props[2].visible).toBe(true);
     expect(props[0].visible).toBe(false);
     model.setWeapon(4);
     expect(props[4].visible).toBe(true);
     expect(props[2].visible).toBe(false);
+    model.setWeapon(7);
+    expect(props[7].visible).toBe(true);
+    expect(props[4].visible).toBe(false);
+    model.dispose();
+  });
+
+  it('compensates for centimetre-scaled Mixamo rigs so held rifles keep cube-unit size', () => {
+    // Shipped CT/T operator GLBs carry ~0.025–0.0285 scale on their armature root.
+    // Without inverse hand-scale compensation, a parented rifle shrinks 35x into a
+    // 0.03-cube sub-pixel speck and remote players appear empty-handed.
+    const scaledAsset = makeAsset();
+    scaledAsset.prototype.scale.setScalar(0.02846);
+    const model = new CharacterModel(THREE, scaledAsset, 0, 'ScaledGunner');
+    model.setWeapon(2);
+    model.rootGroup.updateMatrixWorld(true);
+    const rifleGroup = model.weaponSocket.children.filter((c) => c.type === 'Group')[2];
+    const worldBox = new THREE.Box3().setFromObject(rifleGroup);
+    const size = worldBox.getSize(new THREE.Vector3());
+    const longest = Math.max(size.x, size.y, size.z);
+    expect(longest).toBeGreaterThan(1.5);
+    expect(longest).toBeLessThan(3.2);
     model.dispose();
   });
 

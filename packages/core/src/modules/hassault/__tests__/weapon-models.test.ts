@@ -36,9 +36,16 @@ describe('loadWeaponModel', () => {
   it('only claims props for weapons that have one built', () => {
     expect(Object.keys(WEAPON_MODEL_URLS).sort()).toEqual([
       'assault',
+      'breacher',
+      'hand_cannon',
       'knife',
+      'lancer',
+      'lancer_s',
       'pistol',
+      'raider',
+      'scout',
       'shotgun',
+      'smg',
       'sniper',
     ]);
     for (const url of Object.values(WEAPON_MODEL_URLS)) {

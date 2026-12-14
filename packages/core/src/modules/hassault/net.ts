@@ -360,6 +360,11 @@ export interface SelfState {
   hurt?: { bearing: number; amount: number }[];
   /** Unarmored aim-punch flinch in radians, drained server-side per tick. */
   aimPunch?: number;
+  /** Per-life combat damage breakdown, surfaced ONLY while dead. */
+  combat?: {
+    given: { name: string; damage: number; hits: number; head: number }[];
+    taken: { name: string; damage: number; hits: number; head: number }[];
+  };
   /** True while freeze-time holds spawn movement (Defuse `FREEZE`). */
   frozen?: boolean;
   /** What prediction rebases on. Absent only from a server older than momentum. */
@@ -544,6 +549,10 @@ export interface ShotFx {
   alt?: boolean;
   /** True when fired through an integral or attached suppressor. */
   suppressed?: boolean;
+  /** Exit coordinates where penetrating rounds punched out the back of thin cover. */
+  exits?: [number, number, number][];
+  /** Outward face indices parallel to `exits`. */
+  exitFaces?: number[];
 }
 
 export interface KillFx {

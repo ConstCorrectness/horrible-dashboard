@@ -455,6 +455,8 @@ pub struct HudView<'a> {
     /// the movement is *about*, and the only way a chained jump is learnable.
     pub speed: f32,
     pub move_speed: f32,
+    /// Recent trick-jump / bhop airborne peak `(horizontal_speed, vertical_gain)`.
+    pub jump_peak: Option<(f32, f32)>,
     /// Which way we are facing, in **radians**. Every bearing the server sends
     /// is a world bearing, so this is what turns one into a direction on screen.
     ///
@@ -1118,6 +1120,7 @@ impl Hud {
             // deliberately hold over it and over the reticle it is reporting on.
             paint_damage_numbers(&mut p, view.damage, u);
             paint_movement(&mut p, view, u);
+            paint_combat_breakdown(&mut p, view, u);
             paint_net_graph(&mut p, view, u);
             if let Some(r) = &view.radar {
                 paint_radar(&mut p, r, u);
@@ -2993,12 +2996,20 @@ fn paint_movement(p: &mut Painter, view: &HudView, u: f32) {
     let over = view.speed > view.move_speed + 0.5;
     let speed = format!("{:.1}", view.speed);
     let cap = format!("/ {:.0} C/S", view.move_speed.round());
-    let mut tags: Vec<(&str, [f32; 4])> = Vec::new();
+    let mut tags: Vec<(String, [f32; 4])> = Vec::new();
     if view.crouching {
-        tags.push(("CROUCHED", theme::ACCENT));
+        tags.push(("CROUCHED".to_string(), theme::ACCENT));
     }
     if !view.on_ground {
-        tags.push(("AIRBORNE", AMBER));
+        tags.push(("AIRBORNE".to_string(), AMBER));
+    }
+    if let Some((peak_spd, peak_gain)) = view.jump_peak {
+        let label = if peak_gain >= 2.0 {
+            format!("PEAK {peak_spd:.1} +{peak_gain:.1}H")
+        } else {
+            format!("PEAK {peak_spd:.1}")
+        };
+        tags.push((label, [0.47, 0.75, 1.0, 0.95]));
     }
     // The link, on the same chip rather than in a corner of its own: it is read
     // in the same glance as "why did that not land", and a second block would be
@@ -3309,6 +3320,61 @@ fn paint_action_progress(p: &mut Painter, view: &HudView, u: f32) {
     p.center_text(cy + r_outer + u * 2.0, u * 0.8, colour, &label);
 }
 
+fn paint_combat_breakdown(p: &mut Painter, view: &HudView, u: f32) {
+    let Some(you) = view.you else {
+        return;
+    };
+    if you.alive {
+        return;
+    }
+    let Some(combat) = you.combat.as_ref() else {
+        return;
+    };
+    if combat.given.is_empty() && combat.taken.is_empty() {
+        return;
+    }
+    let scale = u * 0.72;
+    let line = 7.0 * scale + u * 2.6;
+    let pad = u * 2.6;
+    let mut rows: Vec<(String, String, [f32; 4])> = Vec::new();
+    if !combat.given.is_empty() {
+        rows.push(("DAMAGE GIVEN".to_string(), String::new(), GREEN));
+        for r in &combat.given {
+            let hs = if r.head > 0 { format!(" ({} HS)", r.head) } else { String::new() };
+            rows.push((
+                r.name.to_uppercase(),
+                format!("{} IN {}{hs}", r.damage, r.hits),
+                GREEN,
+            ));
+        }
+    }
+    if !combat.taken.is_empty() {
+        rows.push(("DAMAGE TAKEN".to_string(), String::new(), RED));
+        for r in &combat.taken {
+            let hs = if r.head > 0 { format!(" ({} HS)", r.head) } else { String::new() };
+            rows.push((
+                r.name.to_uppercase(),
+                format!("{} IN {}{hs}", r.damage, r.hits),
+                RED,
+            ));
+        }
+    }
+    let width = u * 56.0;
+    let height = pad * 2.0 + line * rows.len() as f32;
+    let x = u * HUD_SIDE - u * HUD_PANEL_PAD;
+    let y = p.height - MARGIN * u - u * MOVE_CHIP_H - u * 4.0 - height;
+    p.panel(x, y, width, height, u * 1.0, None);
+    for (i, (lhs, rhs, color)) in rows.iter().enumerate() {
+        let ry = y + pad + line * i as f32;
+        if rhs.is_empty() {
+            p.text(x + pad, ry, scale * 0.85, *color, lhs);
+        } else {
+            p.text(x + pad, ry, scale, WHITE, lhs);
+            p.num_right(x + width - pad, ry, scale, *color, rhs);
+        }
+    }
+}
+
 /// The buy menu.
 ///
 /// A held panel like the scoreboard rather than a mode you toggle into, and for
@@ -3325,15 +3391,17 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
     if !view.buy_open {
         return;
     }
-    let (Some(info), Some(mine)) = (view.mode, view.mode_self) else {
+    let Some(info) = view.mode else {
         return;
     };
     if info.catalog.is_empty() {
         return;
     }
+    let free_armory = view.mode_self.is_none();
+    let attacking = view.mode_self.is_some_and(|m| m.attacking);
     // CS's menu (`buy_menu.rs`): groups at the top level, a group's rows once
     // one is open, each row keeping its catalogue index for the wire.
-    let groups = crate::buy_menu::buy_groups_for_role(&info.catalog, view.team, mine.attacking);
+    let groups = crate::buy_menu::buy_groups_for_role(&info.catalog, view.team, attacking);
     let open = view.buy_group.and_then(|g| groups.get(g));
     let lines = open.map(|g| g.rows.len()).unwrap_or(groups.len());
 
@@ -3356,23 +3424,39 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
     p.rect(x, y, width, u * 0.4, theme::ACCENT);
 
     let pad = u * 3.0;
-    let title = open.map(|g| format!("BUY / {}", g.label)).unwrap_or_else(|| "BUY".to_string());
+    let root_label = if free_armory { "ARMORY" } else { "BUY" };
+    let title = open
+        .map(|g| format!("{root_label} / {}", g.label))
+        .unwrap_or_else(|| root_label.to_string());
     p.text(x + pad, y + u * 2.0, scale, [0.92, 0.94, 0.98, 0.95], &title);
     // The purse, right-aligned in the header. Amber when a buy would not land,
     // because at that point the number is the only thing on the panel that is
     // still true.
-    let purse = format!("${}", mine.money);
-    let purse_colour = if mine.can_buy {
+    let can_buy = view.mode_self.is_none_or(|m| m.can_buy);
+    let purse = if let Some(mine) = view.mode_self {
+        format!("${}", mine.money)
+    } else {
+        "FREE".to_string()
+    };
+    let purse_colour = if can_buy {
         [0.62, 0.88, 0.68, 0.95]
     } else {
         [0.82, 0.72, 0.48, 0.8]
     };
     p.num_right(x + width - pad, y + u * 2.0, scale, purse_colour, &purse);
-    let notice = crate::buy_menu::notice(mine.can_buy, mine.buy_in, mine.in_buy_zone);
-    let status = if notice.is_empty() {
-        format!("CLOSES IN {}S", mine.buy_in.ceil() as i32)
+    let notice = if let Some(mine) = view.mode_self {
+        crate::buy_menu::notice(mine.can_buy, mine.buy_in, mine.in_buy_zone)
     } else {
-        notice.to_string()
+        ""
+    };
+    let status = if let Some(mine) = view.mode_self {
+        if notice.is_empty() {
+            format!("CLOSES IN {}S", mine.buy_in.ceil() as i32)
+        } else {
+            notice.to_string()
+        }
+    } else {
+        "FREE ARMORY - EQUIP ANY WEAPON".to_string()
     };
     p.text(
         x + pad,
@@ -3410,21 +3494,34 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
     for (position, &index) in group.rows.iter().enumerate() {
         let item = &info.catalog[index];
         let row = y + header + line * position as f32;
-        let owned = mine.bought.contains(&(index as i32));
-        let refundable = mine.sellable.contains(&(index as i32));
-        let is_upgrade = item.id == "armour" && mine.helmet_upgrade && !owned;
-        let upgrade_price = mine
-            .helmet_upgrade_price
+        let owned = if let Some(mine) = view.mode_self {
+            mine.bought.contains(&(index as i32))
+        } else {
+            item.kind == "weapon"
+                && view
+                    .you
+                    .and_then(|y| y.held.as_ref())
+                    .is_some_and(|held| held.contains(&item.slot))
+        };
+        let refundable = view
+            .mode_self
+            .is_some_and(|mine| mine.sellable.contains(&(index as i32)));
+        let is_upgrade = item.id == "armour"
+            && view.mode_self.is_some_and(|mine| mine.helmet_upgrade)
+            && !owned;
+        let upgrade_price = view
+            .mode_self
+            .and_then(|mine| mine.helmet_upgrade_price)
             .unwrap_or_else(|| if info.config.helmet_upgrade_price > 0 { info.config.helmet_upgrade_price } else { 350 });
         let effective_price = if is_upgrade { upgrade_price } else { item.price };
-        let afford = mine.money >= effective_price;
+        let afford = free_armory || view.mode_self.is_some_and(|mine| mine.money >= effective_price);
         // Four states, and they are four because they mean four things: paid
         // for and refundable, yours already, buyable, out of reach.
         let colour = if refundable {
             [0.90, 0.71, 0.40, 0.95]
         } else if owned {
             [0.55, 0.72, 0.60, 0.75]
-        } else if afford && mine.can_buy {
+        } else if afford && can_buy {
             [0.92, 0.94, 0.98, 0.95]
         } else {
             [0.62, 0.64, 0.70, 0.55]
@@ -3438,7 +3535,9 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
             item.name.clone()
         };
         p.text(x + pad + u * 7.0, row, scale, colour, &display_name);
-        let price = if refundable {
+        let price = if free_armory {
+            if owned { "EQUIPPED".to_string() } else { "FREE".to_string() }
+        } else if refundable {
             format!("SELL +${}", item.price)
         } else if owned {
             "OWNED".to_string()
@@ -5818,6 +5917,7 @@ mod tests {
             magnification: 1.0,
             speed: 0.0,
             move_speed: 22.0,
+            jump_peak: None,
             on_ground: true,
             crouching: false,
             playing: true,
@@ -6044,6 +6144,8 @@ mod tests {
                 faces: Vec::new(),
                 alt: false,
                 suppressed: false,
+                exits: Vec::new(),
+                exit_faces: Vec::new(),
             },
             "me",
         );

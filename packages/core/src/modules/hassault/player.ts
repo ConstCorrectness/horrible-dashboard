@@ -72,6 +72,8 @@ export const CROUCH_TRANSITION = 0.15;
  * expressed as `50/friction`. Ground settles in ~0.12 s, air in ~0.6 s. */
 export const GROUND_RESPONSE = 50 / 6;
 export const AIR_RESPONSE = 50 / 30;
+/** Reduced air drag while carrying overspeed momentum (bhop / shoot-jump) along wish direction. */
+export const OVER_SPEED_AIR_DRAG = 0.42;
 /** The floor under ground response, so a stop arrives instead of drifting.
  * `GROUND_STOP_SPEED` in `physics.py`, which has the reasoning. */
 export const GROUND_STOP_SPEED = 3;
@@ -531,6 +533,15 @@ export function step(world: World, player: PlayerState, input: MoveInput, dt: nu
   // apply active braking boost (3.2x) to rapidly halt momentum for tactical peek-shooting.
   if (player.onGround && !under && !ladder && wx * player.velX + wy * player.velY < -0.1) {
     response = GROUND_RESPONSE * 3.2;
+  } else if (
+    !player.onGround &&
+    !steppingOff &&
+    !under &&
+    !ladder &&
+    Math.hypot(player.velX, player.velY) > speedCap + 0.05 &&
+    wx * player.velX + wy * player.velY >= 0
+  ) {
+    response = AIR_RESPONSE * OVER_SPEED_AIR_DRAG;
   }
   response *= knifeBoost;
   const gapX = player.velX - wx * speedCap;

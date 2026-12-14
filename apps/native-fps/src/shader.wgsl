@@ -927,8 +927,218 @@ fn water_surface(in: VolumeOut) -> vec4<f32> {
     return vec4<f32>(apply_fog(expose(rgb), in.view_depth, camera.params.x), alpha);
 }
 
+fn decal_hash2(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453123);
+}
+
+fn decal_noise2(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = decal_hash2(i);
+    let b = decal_hash2(i + vec2<f32>(1.0, 0.0));
+    let c = decal_hash2(i + vec2<f32>(0.0, 1.0));
+    let d = decal_hash2(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
+/// Procedural Counter-Strike surface impact decals (`MODE_DECAL` = 3..8).
+/// `in.normal.xy` holds quad-local UV in `[-1, 1]^2`; `in.normal.z` holds the
+/// deterministic per-mark random seed in `[0, 1)`.
+fn decal_surface(in: VolumeOut) -> vec4<f32> {
+    let uv = in.normal.xy;
+    let seed = in.normal.z;
+    let r = length(uv);
+    let far_fog = fog_amount(in.view_depth, camera.params.x);
+    var rgb = vec3<f32>(0.1, 0.1, 0.1);
+    var alpha = 0.0;
+
+    if (in.mode < 3.5) {
+        // 3.0: Concrete / Plaster / Brick bullet crater
+        if (r < 0.94) {
+            let off = vec2<f32>(seed * 13.7, seed * 29.3);
+            let chip = decal_noise2(uv * 5.2 + off) * 0.65
+                + decal_noise2(uv * 11.5 - off * 0.7) * 0.35;
+            let rw = r + (chip - 0.5) * 0.11;
+            let core = 1.0 - smoothstep(0.18, 0.28, rw);
+            let spall = smoothstep(0.22, 0.31, rw)
+                * (1.0 - smoothstep(0.42, 0.58, rw))
+                * (0.72 + 0.28 * chip);
+            let scorch = smoothstep(0.20, 0.34, r)
+                * (1.0 - smoothstep(0.48, 0.82, r))
+                * 0.42;
+
+            let angle = atan2(uv.y, uv.x) + (decal_noise2(uv * 4.5 + off) - 0.5) * 0.38;
+            let spoke_a = pow(abs(cos(angle * 2.5 + seed * 6.283)), 18.0);
+            let spoke_b = pow(abs(cos(angle * 3.5 - seed * 4.1)), 24.0);
+            let crack = max(spoke_a, spoke_b * 0.85)
+                * smoothstep(0.22, 0.32, r)
+                * (1.0 - smoothstep(0.55, 0.91, r));
+
+            alpha = max(max(core, spall * 0.94), max(scorch, crack * 0.72));
+            alpha = alpha * (1.0 - smoothstep(0.84, 0.94, r));
+
+            let bevel = clamp((-uv.x * 0.65 - uv.y * 0.75) * 0.5 + 0.5, 0.0, 1.0);
+            let spall_luma = 0.635 + bevel * 0.175 + (chip - 0.5) * 0.095;
+            var luma = 0.18;
+            if (spall > 0.05) {
+                luma = mix(luma, spall_luma, clamp(spall * 1.25, 0.0, 1.0));
+            }
+            if (crack > 0.15) {
+                luma = mix(luma, 0.105, clamp(crack * 1.3, 0.0, 1.0));
+            }
+            if (core > 0.02) {
+                luma = mix(luma, 0.045, core);
+            }
+            // Linearized sRGB match for three's SRGBColorSpace DataTexture
+            let lin = pow(clamp(luma, 0.0, 1.0), 2.2);
+            rgb = vec3<f32>(lin, lin * 0.98, lin * 0.94) * in.color.rgb;
+        }
+    } else if (in.mode < 4.5) {
+        // 4.0: Sheet Metal / Steel bullet dent & silver bevel lip
+        if (r < 0.86) {
+            let off = vec2<f32>(seed * 17.1, seed * 9.7);
+            let rw = r + (decal_noise2(uv * 7.5 + off) - 0.5) * 0.035;
+            let core = 1.0 - smoothstep(0.18, 0.25, rw);
+            let lip = smoothstep(0.19, 0.26, rw) * (1.0 - smoothstep(0.36, 0.46, rw));
+            let halo = smoothstep(0.32, 0.40, rw) * (1.0 - smoothstep(0.46, 0.68, rw)) * 0.55;
+
+            alpha = max(core, max(lip * 0.96, halo)) * (1.0 - smoothstep(0.74, 0.86, r));
+
+            let spec = pow(clamp((-uv.x * 0.7 - uv.y * 0.7) * 0.5 + 0.5, 0.0, 1.0), 1.4);
+            let lip_col = pow(
+                vec3<f32>(0.588 + spec * 0.36, 0.627 + spec * 0.35, 0.682 + spec * 0.318),
+                vec3<f32>(2.2),
+            );
+            var col = vec3<f32>(0.022, 0.026, 0.033);
+            if (lip > 0.02) {
+                col = mix(col, lip_col, clamp(lip * 1.25, 0.0, 1.0));
+            }
+            if (core > 0.02) {
+                col = mix(col, vec3<f32>(0.004, 0.005, 0.008), core);
+            }
+            rgb = col * in.color.rgb;
+        }
+    } else if (in.mode < 5.5) {
+        // 5.0: Wooden Crate / Door splintered bullet gouge
+        if (r < 0.94) {
+            let off = vec2<f32>(seed * 11.3, seed * 23.9);
+            let grain = decal_noise2(vec2<f32>(uv.x * 3.5, uv.y * 18.0) + off);
+            let r_grain = length(vec2<f32>(uv.x * 0.72, uv.y * 1.18)) + (grain - 0.5) * 0.16;
+            let core = 1.0 - smoothstep(0.16, 0.25, length(vec2<f32>(uv.x * 0.92, uv.y * 1.06)));
+            let splinter = smoothstep(0.18, 0.27, r_grain)
+                * (1.0 - smoothstep(0.42, 0.68, r_grain))
+                * (0.65 + 0.35 * grain);
+            let streak = (1.0 - smoothstep(0.0, 0.22, abs(uv.y)))
+                * smoothstep(0.20, 0.32, abs(uv.x))
+                * (1.0 - smoothstep(0.48, 0.88, abs(uv.x)))
+                * smoothstep(0.44, 0.60, grain);
+
+            alpha = max(core, max(splinter * 0.95, streak * 0.82))
+                * (1.0 - smoothstep(0.84, 0.94, r));
+
+            let fb = 0.75 + 0.35 * grain;
+            var col = pow(vec3<f32>(0.768 * fb, 0.580 * fb, 0.360 * fb), vec3<f32>(2.2));
+            let char_ring = smoothstep(0.15, 0.22, r) * (1.0 - smoothstep(0.24, 0.33, r));
+            col = col * (1.0 - char_ring * 0.60);
+            if (core > 0.02) {
+                col = mix(col, vec3<f32>(0.008, 0.005, 0.003), core);
+            }
+            rgb = col * in.color.rgb;
+        }
+    } else if (in.mode < 6.5) {
+        // 6.0: Bulletproof / Window Glass spiderweb fracture
+        if (r < 0.95) {
+            let off = vec2<f32>(seed * 19.7, seed * 7.3);
+            let jitter = (decal_noise2(uv * 8.0 + off) - 0.5) * 0.22;
+            let hole = 1.0 - smoothstep(0.11, 0.17, r);
+            let frost = smoothstep(0.11, 0.18, r)
+                * (1.0 - smoothstep(0.28, 0.44, r + jitter * 0.25));
+            let angle = atan2(uv.y, uv.x);
+            let web1 = pow(abs(cos((angle + jitter * 0.4) * 4.5 + seed * 6.28)), 26.0);
+            let web2 = pow(abs(cos((angle - jitter * 0.3) * 7.0 - seed * 3.7)), 34.0);
+            let ring1 = (1.0 - smoothstep(0.0, 0.035, abs(r - 0.46 + jitter * 0.12))) * 0.65;
+            let ring2 = (1.0 - smoothstep(0.0, 0.030, abs(r - 0.68 + jitter * 0.14))) * 0.48;
+            let web = max(max(web1, web2 * 0.8), max(ring1, ring2))
+                * smoothstep(0.15, 0.24, r)
+                * (1.0 - smoothstep(0.68, 0.94, r));
+
+            alpha = max(hole * 0.92, max(frost * 0.90, web * 0.85))
+                * (1.0 - smoothstep(0.86, 0.95, r));
+            var col = vec3<f32>(0.75, 0.89, 0.98);
+            if (hole > 0.02) {
+                col = mix(col, vec3<f32>(0.012, 0.018, 0.025), hole);
+            }
+            rgb = col * in.color.rgb;
+        }
+    } else if (in.mode < 7.5) {
+        // 7.0: Knife slash tapered gouge
+        let len = abs(uv.y);
+        if (len < 0.88) {
+            let taper = sqrt(max(0.0, 1.0 - pow(len / 0.88, 2.0)));
+            let width_limit = max(0.001, 0.28 * taper);
+            let edge_jitter = (decal_noise2(uv * 10.0 + vec2<f32>(seed * 13.0, seed * 7.0)) - 0.5)
+                * 0.08 * taper;
+            let nd = (abs(uv.x) + edge_jitter) / width_limit;
+            if (nd <= 1.0) {
+                alpha = clamp(1.0 - nd * nd, 0.0, 1.0);
+                let luma = select(select(0.33, 0.73, nd < 0.88), 0.078, nd < 0.42);
+                let lin = pow(luma, 2.2);
+                rgb = vec3<f32>(lin) * in.color.rgb;
+            }
+        }
+    } else if (in.mode < 8.5) {
+        // 8.0: Knife stab deep diamond puncture
+        let diamond = abs(uv.x) + abs(uv.y);
+        if (diamond < 0.85 && r < 0.95) {
+            let core = diamond < 0.32;
+            let rim = !core && diamond < 0.62;
+            let fracture = (abs(uv.x) < 0.12 || abs(uv.y) < 0.12) && diamond < 0.78;
+            alpha = select(select(select(0.0, 0.55, fracture), 0.88, rim), 1.0, core);
+            if (diamond >= 0.75) {
+                alpha = alpha * clamp((0.85 - diamond) / 0.10, 0.0, 1.0);
+            }
+            let luma = select(select(0.35, 0.71, rim), 0.07, core);
+            let lin = pow(luma, 2.2);
+            rgb = vec3<f32>(lin) * in.color.rgb;
+        }
+    } else if (in.mode < 9.5) {
+        // 9.0: HE grenade / Molotov blast scorch crater
+        if (r < 0.94) {
+            let angle = atan2(uv.y, uv.x);
+            let rays = 0.5 + 0.5 * sin(angle * 7.0 + seed * 6.283) * cos(angle * 3.0 - 0.4)
+                + (decal_noise2(uv * 5.0 + vec2<f32>(seed * 9.0, -seed * 4.0)) - 0.5) * 0.45;
+            let rw = r - (rays - 0.5) * 0.22;
+            let core = 1.0 - smoothstep(0.18, 0.52, rw);
+            let soot = (1.0 - smoothstep(0.32, 0.88, rw)) * 0.65;
+            alpha = max(core * 0.92, soot) * (1.0 - smoothstep(0.80, 0.94, r));
+            let luma = 0.055 + (1.0 - core) * 0.10;
+            let lin = pow(luma, 2.2);
+            rgb = vec3<f32>(lin * 1.05, lin * 0.96, lin * 0.88);
+        }
+    } else {
+        // 10.0: Behind-target directional crimson hit spatter
+        if (r < 0.94) {
+            let off = vec2<f32>(seed * 11.3, seed * 7.1);
+            let n1 = decal_noise2(uv * 6.5 + off);
+            let n2 = decal_noise2(uv * 13.0 - off * 0.8);
+            let blob = 1.0 - smoothstep(0.16, 0.55, r + (n1 - 0.5) * 0.34);
+            let droplets = smoothstep(0.64, 0.78, n2) * (1.0 - smoothstep(0.45, 0.90, r));
+            alpha = max(blob * 0.86, droplets * 0.72) * (1.0 - smoothstep(0.82, 0.94, r));
+            let shade = 0.55 + n1 * 0.45;
+            rgb = vec3<f32>(pow(0.46 * shade, 2.2), pow(0.055 * shade, 2.2), pow(0.062 * shade, 2.2));
+        }
+    }
+
+    let final_alpha = in.color.a * alpha * (1.0 - far_fog);
+    return vec4<f32>(expose(rgb), final_alpha);
+}
+
 @fragment
 fn fs_volume(in: VolumeOut) -> @location(0) vec4<f32> {
+    if (in.mode > 2.5) {
+        return decal_surface(in);
+    }
     if (in.mode > 1.5) {
         return water_surface(in);
     }

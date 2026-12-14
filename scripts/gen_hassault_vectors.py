@@ -677,6 +677,22 @@ TRACE_CASES = [
         "max_distance": 100.0,
     },
     {
+        "name": "a pitched-down shot at a step riser stops on its vertical face",
+        "world": "steps",
+        "origin": [3.0, 8.0, 1.5],
+        "yaw": 0.0,
+        "pitch": -0.05,
+        "max_distance": 100.0,
+    },
+    {
+        "name": "a pitched-up shot into a step riser stops on its vertical face",
+        "world": "steps",
+        "origin": [3.0, 8.0, 1.0],
+        "yaw": 0.0,
+        "pitch": 0.05,
+        "max_distance": 100.0,
+    },
+    {
         "name": "a shot over a step clears it",
         "world": "steps",
         "origin": [3.0, 8.0, 6.0],

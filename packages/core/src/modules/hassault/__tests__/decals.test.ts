@@ -16,16 +16,25 @@ import {
   DECAL_LIFE,
   DECAL_MAX,
   DECAL_TILE,
+  DecalSurfaceGrid,
   FACE_NORMALS,
   MATERIAL_TINTS,
+  calibreScale,
   decalOpacity,
   decalShader,
+  drawBlastScorchTile,
+  drawBloodSpatterTile,
   drawDecalAtlas,
+  drawGlassImpactTile,
   drawImpactTile,
+  drawMetalImpactTile,
   drawSlashTile,
   drawStabTile,
+  drawWoodImpactTile,
+  resolveDecalStyle,
   surfaceMaterial,
 } from '../decals';
+import { surfaceKindToDecalCode } from '../world3d';
 import {
   FACE_NONE,
   FACE_NX,
@@ -286,6 +295,9 @@ describe('the decal atlas', () => {
       bullet: drawImpactTile(SIZE),
       knife_slash: drawSlashTile(SIZE),
       knife_stab: drawStabTile(SIZE),
+      bullet_metal: drawMetalImpactTile(SIZE),
+      bullet_wood: drawWoodImpactTile(SIZE),
+      bullet_glass: drawGlassImpactTile(SIZE),
     } as const;
     for (const [kind, tile] of Object.entries(tiles) as [keyof typeof tiles, Uint8Array][]) {
       const x0 = DECAL_TILE[kind] * SIZE;
@@ -320,5 +332,110 @@ describe('the decal shader patch', () => {
     expect(shader.vertexShader).toContain('vDecalAlpha = decalAttr.x;');
     expect(shader.fragmentShader).toContain('varying float vDecalAlpha;');
     expect(shader.fragmentShader).toContain('diffuseColor.a *= vDecalAlpha;');
+  });
+});
+
+describe('material-specific Counter-Strike bullet hole tiles', () => {
+  it('draws distinct empty-bordered metal, wood, and glass impact tiles', () => {
+    for (const draw of [drawMetalImpactTile, drawWoodImpactTile, drawGlassImpactTile]) {
+      const tile = draw(SIZE);
+      const alpha = (px: number, py: number) => tile[(py * SIZE + px) * 4 + 3];
+      expect(alpha(0, 0)).toBe(0);
+      expect(alpha(SIZE - 1, 0)).toBe(0);
+      expect(alpha(0, SIZE - 1)).toBe(0);
+      expect(alpha(SIZE - 1, SIZE - 1)).toBe(0);
+      expect(alpha(SIZE / 2, SIZE / 2)).toBeGreaterThan(200);
+      expect(Array.from(tile)).toEqual(Array.from(draw(SIZE)));
+    }
+  });
+
+  it('routes bullet marks to material-specific atlas tiles', () => {
+    expect(resolveDecalStyle('concrete', 'bullet').tile).toBe(DECAL_TILE.bullet);
+    expect(resolveDecalStyle('metal', 'bullet').tile).toBe(DECAL_TILE.bullet_metal);
+    expect(resolveDecalStyle('wood', 'bullet').tile).toBe(DECAL_TILE.bullet_wood);
+    expect(resolveDecalStyle('glass', 'bullet').tile).toBe(DECAL_TILE.bullet_glass);
+    expect(resolveDecalStyle('metal', 'knife_slash').tile).toBe(DECAL_TILE.knife_slash);
+  });
+
+  it('classifies GLB surface kinds into concrete, metal, wood, and glass codes', () => {
+    expect(surfaceKindToDecalCode('souk_crate')).toBe(2);
+    expect(surfaceKindToDecalCode('cedar')).toBe(2);
+    expect(surfaceKindToDecalCode('vault_steel')).toBe(1);
+    expect(surfaceKindToDecalCode('container')).toBe(1);
+    expect(surfaceKindToDecalCode('glass')).toBe(3);
+    expect(surfaceKindToDecalCode('sandstone')).toBe(0);
+    expect(surfaceKindToDecalCode('red_brick')).toBe(0);
+  });
+});
+
+describe('DecalSurfaceGrid 3D GLB surface snapping', () => {
+  it('snaps protruding and angled 3D GLB triangles while skipping invisible clip barriers', () => {
+    // Invisible clip wall at x=9.4 (code 255) in front of an angled wooden crate face
+    // crossing x=9.8 at y=5.0 (code 2 = wood), while the integer grid stopped at x=10.0.
+    const vertices = new Float32Array([
+      // Invisible clip wall at x=9.4
+      9.4, 4.0, 0.0,
+      9.4, 6.0, 0.0,
+      9.4, 6.0, 4.0,
+      9.4, 4.0, 4.0,
+      // Angled wooden crate face from (9.5, 4.0) to (10.1, 6.0) -> x=9.8 at y=5.0
+      9.5, 4.0, 0.0,
+      10.1, 6.0, 0.0,
+      10.1, 6.0, 4.0,
+      9.5, 4.0, 4.0,
+    ]);
+    const indices = new Uint32Array([0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7]);
+    const materials = new Uint8Array([255, 255, 2, 2]);
+    const grid = new DecalSurfaceGrid({
+      vertices,
+      indices,
+      triangles: 4,
+      materials,
+    });
+
+    const hit = grid.project([5.0, 5.0, 2.0], [10.0, 5.0, 2.0], FACE_NX, 'concrete');
+    expect(hit).not.toBeNull();
+    expect(hit!.material).toBe('wood');
+    expect(hit!.position[0]).toBeCloseTo(9.8, 4);
+    expect(hit!.position[1]).toBeCloseTo(5.0, 4);
+    // True 3D angled normal facing back toward shooter (-x, +y), not axis (-1, 0, 0)
+    expect(hit!.normal[0]).toBeLessThan(-0.9);
+    expect(Math.abs(hit!.normal[1])).toBeGreaterThan(0.25);
+    expect(Math.hypot(hit!.normal[0], hit!.normal[1], hit!.normal[2])).toBeCloseTo(1, 5);
+  });
+
+  it('never projects a body hit (FACE_NONE) onto a wall behind the target', () => {
+    const vertices = new Float32Array([
+      10.0, 4.0, 0.0,
+      10.0, 6.0, 0.0,
+      10.0, 6.0, 4.0,
+    ]);
+    const grid = new DecalSurfaceGrid({
+      vertices,
+      indices: new Uint32Array([0, 1, 2]),
+      triangles: 1,
+      materials: new Uint8Array([0]),
+    });
+    expect(grid.project([5.0, 5.0, 2.0], [9.5, 5.0, 2.0], FACE_NONE, 'concrete')).toBeNull();
+  });
+});
+
+describe('calibre scaling and blast/blood battle-scar tiles', () => {
+  it('scales heavy rounds larger than rifles and shotgun pellets', () => {
+    expect(calibreScale('sniper')).toBeGreaterThan(calibreScale('raider'));
+    expect(calibreScale('raider')).toBeGreaterThan(calibreScale('pistol'));
+    expect(calibreScale('pistol')).toBeGreaterThan(calibreScale('shotgun'));
+  });
+
+  it('fills atlas slots 6 and 7 with clean-rim blast scorch and blood spatter tiles', () => {
+    expect(DECAL_TILE.blast_scorch).toBe(6);
+    expect(DECAL_TILE.blood_spatter).toBe(7);
+    const scorch = drawBlastScorchTile(SIZE);
+    const blood = drawBloodSpatterTile(SIZE);
+    const half = SIZE / 2;
+    expect(scorch[(half * SIZE + half) * 4 + 3]).toBeGreaterThan(180);
+    expect(scorch[3]).toBe(0);
+    expect(blood[(half * SIZE + half) * 4]).toBeGreaterThan(blood[(half * SIZE + half) * 4 + 2]);
+    expect(blood[3]).toBe(0);
   });
 });

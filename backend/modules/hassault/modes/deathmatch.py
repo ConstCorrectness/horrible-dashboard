@@ -14,10 +14,29 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from .. import weapons
 from .base import GameMode
+from .defuse import BuyItem
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from ..match import MatchPlayer, MatchRoom
+    from ..match import Command, MatchPlayer, MatchRoom
+
+
+def _armory_rows() -> tuple[BuyItem, ...]:
+    """Every firearm from the weapon table at $0 for either team in Deathmatch."""
+    rows: list[BuyItem] = []
+    for category in ("secondary", "primary"):
+        for index, spec in enumerate(weapons.WEAPONS):
+            if spec.slot != category:
+                continue
+            rows.append(
+                BuyItem(spec.id, spec.name, "weapon", index, 0, "any", category)
+            )
+    return tuple(rows)
+
+
+#: Free armory catalogue for Deathmatch / Team Deathmatch (`B` menu).
+CATALOG: tuple[BuyItem, ...] = _armory_rows()
 
 
 class Deathmatch(GameMode):
@@ -54,7 +73,27 @@ class Deathmatch(GameMode):
             "scoreLabel": self.score_label,
             "v": self.version,
             "teams": self.teams,
+            "catalog": [item.to_dict() for item in CATALOG],
         }
+
+    def on_command(
+        self, room: MatchRoom, player: MatchPlayer, command: Command, now: float
+    ) -> None:
+        if not player.alive or not (0 <= command.buy < len(CATALOG)):
+            return
+        entry = CATALOG[command.buy]
+        spec = weapons.WEAPONS[entry.slot]
+        player.loadout[spec.slot] = entry.slot
+        if player.loadouts:
+            for side_loadout in player.loadouts.values():
+                side_loadout[spec.slot] = entry.slot
+        player.held = set(player.loadout.values())
+        player.weapon = entry.slot
+        player.ammo[entry.slot] = spec.mag
+        player.reserve[entry.slot] = spec.reserve
+        player.spray_index = 0
+        player.reload_until = -999.0
+        player.reloading_empty = False
 
     def outcome_for(self, room: MatchRoom, player: MatchPlayer) -> tuple[bool, bool]:
         """Who won, and who was best.

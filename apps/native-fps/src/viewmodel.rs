@@ -714,6 +714,15 @@ impl WeaponViewModel {
         }
     }
 
+    /// Override two-hand IK grip anchors for a concrete weapon prop (`raider`,
+    /// `lancer_s`, `hand_cannon`, etc.) whose procedural fallback class is one
+    /// of the five base models.
+    pub fn set_grip_weapon(&mut self, id: &str) {
+        if !id.is_empty() {
+            self.grips = arms::grips_for(id);
+        }
+    }
+
     /// Update whether the grenade pin is pulled and held cocked for throwing.
     pub fn set_pin_pulled(&mut self, pin_pulled: bool, lob: bool) {
         self.pin_pulled = pin_pulled;

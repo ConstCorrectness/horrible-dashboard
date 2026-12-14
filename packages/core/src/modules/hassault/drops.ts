@@ -7,9 +7,9 @@
  */
 import type * as THREE from 'three';
 
-import { computeLocalBox, loadWeaponModel } from './models/weapons';
+import { computeLocalBox, loadWeaponModel, WEAPON_MODEL_URLS } from './models/weapons';
 import type { ModeBomb, ModeDrop } from './net';
-import { visualId } from './weapon-visuals';
+import { visualId, weaponIdAt } from './weapon-visuals';
 
 const HOVER = 0.3;
 const PLANTED_FLOOR_OFFSET = 0.075;
@@ -269,7 +269,8 @@ export class DropPool {
       disposed: false,
     };
 
-    const modelId = visualId(slot);
+    const exactId = weaponIdAt(slot);
+    const modelId = exactId && exactId in WEAPON_MODEL_URLS ? exactId : visualId(slot);
     void loadWeaponModel(modelId)
       .then((asset) => {
         if (!asset || live.disposed) return;

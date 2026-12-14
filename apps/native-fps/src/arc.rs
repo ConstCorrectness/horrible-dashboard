@@ -99,7 +99,28 @@ pub fn throw_velocity(
     inherit: [f32; 3],
     physics: &ThrowPhysics,
 ) -> [f32; 3] {
-    let speed = physics.throw_speed * if lob { physics.lob_scale } else { 1.0 };
+    throw_velocity_scaled(yaw, pitch, lob, inherit, physics, None)
+}
+
+pub fn throw_velocity_scaled(
+    yaw: f32,
+    pitch: f32,
+    lob: bool,
+    inherit: [f32; 3],
+    physics: &ThrowPhysics,
+    power: Option<f32>,
+) -> [f32; 3] {
+    let scale = match power {
+        Some(p) => p.clamp(0.2, 2.35),
+        None => {
+            if lob {
+                physics.lob_scale
+            } else {
+                1.0
+            }
+        }
+    };
+    let speed = physics.throw_speed * scale;
     let cp = pitch.cos();
     [
         yaw.cos() * cp * speed + inherit[0] * physics.throw_inherit,
@@ -129,41 +150,47 @@ pub fn simulate_throw(
 ) -> ThrowArc {
     let mut points = Vec::with_capacity(ARC_SAMPLES + 2);
     points.push(origin);
-    let [mut x, mut y, mut z] = origin;
+    // Integrate in f64 so 240 substeps at high throw speeds don't accumulate
+    // f32 rounding drift past the shared server/browser conformance tolerance.
+    let mut x = origin[0] as f64;
+    let mut y = origin[1] as f64;
+    let mut z = origin[2] as f64;
     // Only the vertical velocity changes: this preview stops at first contact,
     // so there is no bounce to reflect the horizontal ones.
-    let [vx, vy] = [velocity[0], velocity[1]];
-    let mut vz = velocity[2];
+    let vx = velocity[0] as f64;
+    let vy = velocity[1] as f64;
+    let mut vz = velocity[2] as f64;
+    let h = physics.substep as f64;
+    let gravity = physics.gravity as f64;
     let substeps = ((seconds / physics.substep).ceil() as usize).max(1);
     // One sample every so many substeps, so the drawn line has `ARC_SAMPLES`
     // points however long the preview window is.
     let every = (substeps / ARC_SAMPLES).max(1);
 
     for step in 0..substeps {
-        let h = physics.substep;
-        vz -= physics.gravity * h;
+        vz -= gravity * h;
 
         let mut contact: Option<[f32; 3]> = None;
         let mut landed = false;
         // x, then y, then z — the order `step_grenade` resolves them in.
         let nx = x + vx * h;
-        if blocked(world, nx, y, z) {
-            contact = Some([x, y, z]);
+        if blocked(world, nx as f32, y as f32, z as f32) {
+            contact = Some([x as f32, y as f32, z as f32]);
         } else {
             x = nx;
         }
         if contact.is_none() {
             let ny = y + vy * h;
-            if blocked(world, x, ny, z) {
-                contact = Some([x, y, z]);
+            if blocked(world, x as f32, ny as f32, z as f32) {
+                contact = Some([x as f32, y as f32, z as f32]);
             } else {
                 y = ny;
             }
         }
         if contact.is_none() {
             let nz = z + vz * h;
-            if blocked(world, x, y, nz) {
-                contact = Some([x, y, z]);
+            if blocked(world, x as f32, y as f32, nz as f32) {
+                contact = Some([x as f32, y as f32, z as f32]);
                 // Falling when it stopped: the thing it met was the ground. Only
                 // then is a landing marker honest — a grenade that clipped a
                 // wall carries on somewhere this preview does not follow.
@@ -182,11 +209,11 @@ pub fn simulate_throw(
             };
         }
         if step % every == 0 {
-            points.push([x, y, z]);
+            points.push([x as f32, y as f32, z as f32]);
         }
     }
 
-    points.push([x, y, z]);
+    points.push([x as f32, y as f32, z as f32]);
     // Still in the air. Not a failure — see `ThrowArc::contact`.
     ThrowArc {
         points,

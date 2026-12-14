@@ -122,6 +122,10 @@ STEP_HEIGHT = 1.6
 # on the floor and 30 in the air, as `50/friction` — see the module docstring.
 GROUND_RESPONSE = 50.0 / 6.0
 AIR_RESPONSE = 50.0 / 30.0
+#: Reduced air drag when airborne horizontal speed exceeds `speed_cap` along the
+#: player's wish direction, so chained bhops and recoil trick-jumps carry their
+#: momentum cleanly across gaps while opposing air-strafe inputs retain full brake.
+OVER_SPEED_AIR_DRAG = 0.42
 
 #: The floor under ground response, in cubes/s: Source's `sv_stopspeed`.
 #:
@@ -730,6 +734,14 @@ def step(world: World, player: PlayerState, move: MoveInput, dt: float) -> None:
             and (wx * player.vel_x + wy * player.vel_y) < -0.1
         ):
             response = GROUND_RESPONSE * 3.2
+        elif (
+            not player.on_ground
+            and not stepping_off
+            and ladder is None
+            and math.hypot(player.vel_x, player.vel_y) > speed_cap + 0.05
+            and (wx * player.vel_x + wy * player.vel_y) >= 0.0
+        ):
+            response = AIR_RESPONSE * OVER_SPEED_AIR_DRAG
     if move.knife:
         response *= move.knife_boost
     gap_x = player.vel_x - wx * speed_cap

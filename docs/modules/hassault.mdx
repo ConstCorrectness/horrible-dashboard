@@ -2112,9 +2112,17 @@ Three things make it work rather than break:
   deliberately keeps it *off* the wire, because a client-supplied impulse is a
   client-supplied velocity.
 
-It needs no cap. It is held on the big slow weapons (shotgun 9.5, sniper 8.0) and
-near-zero on the fast ones, so an automatic at 700 rpm loses more to gravity between
-shots than each shot gives back — self-limiting, and pinned by a test that says so.
+It needs no cap. Every firearm now carries a calibrated `kickback` (`shotgun 11.5`,
+`sniper 9.5`, `scout 5.8`, `breacher 4.8`, `hand_cannon 4.0`, `raider 2.5`,
+`assault`/`lancer 2.2`, `lancer_s 1.9`, `smg 1.5`, `pistol 1.1`) multiplied by
+`AIR_KICK_BOOST = 1.35` when airborne (`!on_ground`) so grounded CS counter-strafing
+stays planted while mid-air shots convert recoil cleanly into trick-jump height and
+horizontal speed. Gravity still outpaces every automatic between shots (self-limiting,
+pinned by test), while `OVER_SPEED_AIR_DRAG = 0.42` lets chained bhops and recoil
+boosts carry their speed smoothly across wide gaps. Both browser (`Predictor.record`)
+and native (`Prediction::apply_kick`) predict and replay recoil impulses online so
+trick jumps have zero reconciliation rubber-banding, and the HUD movement pill flashes
+peak airborne speed and vertical apex gain (`PEAK 26.4 +5.2h`).
 
 The counterweight is **fall damage**: nothing a plain jump can produce costs
 health (`FALL_SAFE_SPEED` sits above `JUMP_SPEED`), but a recoil-launched climb has
@@ -2781,6 +2789,15 @@ The four shipped props, in full — a cube is ~36 cm, so each `--length` is the
 weapon's real length divided by that, which is the only reason they are
 consistent with each other:
 
+All twelve weapons (`knife`, `pistol`, `hand_cannon`, `smg`, `assault`, `raider`,
+`lancer`, `lancer_s`, `shotgun`, `breacher`, `scout`, `sniper`) ship dedicated
+PBR `.glb` props in `apps/web/public/` with matching two-hand IK grip anchors
+in `grips.json`. Weapons outside the base five (`build_hassault_arsenal.mjs`)
+reuse the 5 base animation classes (`WeaponSpec.model`) while resolving their
+own 3D `.glb` mesh and hand grips in 1P (`viewmodel.ts` / `viewmodel.rs`), 3P
+operator hands (`CharacterModel.ts`), floor drops (`drops.ts`), and the native
+showcase (`showcase.rs`).
+
 ```bash
 # pistol — Beretta 92, ~21.7 cm
 node scripts/build_hassault_weapon.mjs --model assets/horribleAssault/beretta-92 --length 0.6 --forward +z --out apps/web/public/hassault-weapon-pistol.glb
@@ -3337,10 +3354,22 @@ select, and defuse answers with what is owned rather than with the loadout.
 
 **The menu is CS's** (`buy-menu.ts`, `buy_menu.rs`): the catalogue outgrew one
 row of keys, so a number opens a group (pistols, primary, gear, grenades), a
-second buys a row in it, and `0` goes back. A side sees only its own rows.
-`economy-vectors.json` (`scripts/gen_hassault_economy_vectors.py`) pins both
-clients' groups to the server's table. The purse is always on the HUD in a buy
-mode, counting toward each change.
+second buys a row in it, and `0` goes back. Pressing `B` for a brief tap
+(`<= 280 ms`) toggles the menu open until `B`, `Escape`, or a completed purchase
+closes it, while holding `B` longer closes on key release. A side sees only
+its own rows in Defuse. `economy-vectors.json`
+(`scripts/gen_hassault_economy_vectors.py`) pins both clients' groups to the
+server's table. The purse is always on the HUD in a buy mode, counting toward
+each change.
+
+**Free Armory in Deathmatch** (`modes/deathmatch.py`): Deathmatch (`dm`) and
+Team Deathmatch (`tdm`) serve all 11 firearms from `weapons.WEAPONS` at `$0` in
+`welcome.mode.catalog` (while keeping `you.mode` `None`) so pressing `B` in
+Deathmatch equips any gun immediately and updates `player.loadouts` across
+respawns. In the standalone browser client (`apps/assault-web`), menu loadouts
+persist in `localStorage` (`hassault.standalone.loadout`) when no dashboard
+settings backend is attached, and offline Training (`training.ts`) exposes all
+weapons in `held` for scroll-wheel cycling alongside `1`/`2`/`3` loadout keys.
 
 **Bots buy.** They used to read a `buy_open` flag no mode had, so they never
 bought anything; they now ask the mode (`can_buy`, `catalog_index`).
@@ -6605,13 +6634,18 @@ marks on a wall in two seconds.
 
 In the browser the ring is **one `InstancedMesh`**, not 256 meshes. A mark is a
 slot: a matrix, a tint (`instanceColor`), and an opacity and atlas tile per
-instance, read by a small `onBeforeCompile` patch on `MeshBasicMaterial`. The
-three kinds (bullet, slash, stab) share one atlas, four 32 px tiles wide, so that
-every tile edge falls on a texel edge at every mip level. As separate meshes, the
-hidden marks still cost a matrix update each per frame, and every visible one was
-a draw call of its own. `decals.test.ts` runs the shader patch against three's
-own `MeshBasicMaterial` source, so a three upgrade that renames a chunk fails the
-suite instead of quietly drawing every mark opaque.
+instance, read by a small `onBeforeCompile` patch on `MeshBasicMaterial`. All 8
+power-of-two tiles of the 64 px atlas are populated (concrete, metal, wood, and
+glass bullet craters, knife slash/stab, HE/Molotov `blast_scorch` craters, and
+behind-target `blood_spatter` decals, mirrored by `MODE_DECAL` 3–10 in native
+`shader.wgsl`). Base `DECAL_SIZE = 0.28` scales per calibre (`calibreScale`:
+`1.30×` sniper/scout/hand cannon, `1.05×` rifles, `0.92×` pistol/SMG, `0.78×`
+shotgun pellets). Own single-pellet firearm shots predict and stamp their bullet
+hole with zero RTT on trigger pull (deduplicated against the incoming own `Fx::Shot`),
+and penetrating rounds (`weapons.raycast_wallbang_exit`) emit `exits`/`exitFaces`
+so wallbangs leave both entry and exit holes. Own firearm shots also eject spinning
+1P brass casings from the viewmodel receiver offset, and dying surfaces a CS-style
+post-death Damage Given / Taken combat breakdown (`you.combat`, never sent while alive).
 
 Orientation comes from the served face (above), through **six fixed quaternions
 indexed by that face — never `lookAt`**, whose axis convention differs between
@@ -10627,6 +10661,7 @@ Both the browser client (`packages/core/src/modules/hassault`) and the native Ru
 - **CS2 Tactical HUD, First-Person Teammate Spectating & 3D Objective Graphics**:
   - Kombai dark-slate (`#16181D`, `1px #262934` border) `TacticalTopBar`, `VitalityHud` (damage-lag HP bar, Kevlar/Helmet badge, `$Cash` + buy timer, emerald bhop speed pill), `WeaponDockHud` (weapon silhouette, `SILENCED` pill, per-round magazine strip, reload dial, CS slot stack), and `HitConfirmReticle`.
   - When eliminated in an online match, both clients switch to **First-Person Teammate Spectating** (`SpectatorHud.tsx` / `Hud::set_spectating`), placing the camera behind living teammates' eyes, hiding the spectated teammate's 3P mesh, showing their held weapon, and cycling teammates via `LMB` / `RMB` / `Space`.
+  - **LMB Hold-to-Charge Utility Throws & 3D Held Operator Weapons**: Base `THROW_SPEED` (`38.0`) pairs with an LMB hold wind-up (`1.15x → 2.25x` over `550ms`, up to `MAX_THROW_POWER = 2.35`) in both clients (`utility.ts` / `utility.rs`) with a live expanding trajectory preview (`arc.ts` / `arc.rs`), while RMB keeps a steady `0.42x` underhand lob. Third-person operator `RightHand` sockets compensate for Mixamo's centimetre armature scale (`invHandScale` in `CharacterModel.ts`) and swap in the full 3D GLB weapon models (`WEAPON_MODEL_URLS`).
   - `DropPool` (`drops.ts`) and `items::push_mode_objects` (`items.rs`) render **3D planted & defused C4** grounded on the bombsite floor with accelerating countdown LED cadence (`plantedBlinkHz` / `planted_blink_hz`), expanding red floor pulse rings, dynamic site illumination, 3D GLB floor weapons, transient combat `PointLight`s, spinning brass shell casings, body-hit spatter, and grounded operator contact shadows.
 
 ### Replays are bounded

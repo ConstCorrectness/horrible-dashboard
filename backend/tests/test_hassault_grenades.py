@@ -1307,3 +1307,60 @@ def test_the_flash_curve_matches_the_shared_fixture():
             assert player.flash_hold == pytest.approx(want["hold"], abs=tol)
             assert player.flash_fade == pytest.approx(want["fade"], abs=tol)
             assert player.flash == pytest.approx(want["alpha"], abs=tol)
+
+
+def test_charged_overhand_throw_carries_much_further_across_open_ground():
+    """Holding LMB charges `throwPower` up to 2.25, sending utility across long
+    lanes without tunnelling through a 1-cube wall."""
+    from backend.modules.hassault.match import parse_command
+
+    cmd = parse_command(
+        {
+            "seq": 1,
+            "forward": 0,
+            "strafe": 0,
+            "yaw": 0.0,
+            "pitch": 0.35,
+            "dt": 1 / 60,
+            "throw": True,
+            "nade": SLOT["smoke"],
+            "throwPower": 2.25,
+        }
+    )
+    assert cmd.throw_power == pytest.approx(2.25)
+
+    v_base = grenades.throw_velocity(0.0, 0.35, False, power=1.0)
+    v_charged = grenades.throw_velocity(0.0, 0.35, False, power=cmd.throw_power)
+    assert v_charged[0] == pytest.approx(v_base[0] * 2.25)
+
+    world = flat_world(192, floor=0, ceil=48)
+    n_base = grenades.Grenade(
+        id="b",
+        spec=grenades.BY_ID["smoke"],
+        owner="a",
+        team=0,
+        x=10.0,
+        y=32.0,
+        z=4.5,
+        vx=v_base[0],
+        vy=v_base[1],
+        vz=v_base[2],
+        fuse=10.0,
+    )
+    n_charged = grenades.Grenade(
+        id="c",
+        spec=grenades.BY_ID["smoke"],
+        owner="a",
+        team=0,
+        x=10.0,
+        y=32.0,
+        z=4.5,
+        vx=v_charged[0],
+        vy=v_charged[1],
+        vz=v_charged[2],
+        fuse=10.0,
+    )
+    for _ in range(180):
+        grenades.step_grenade(world, n_base, 1 / 60)
+        grenades.step_grenade(world, n_charged, 1 / 60)
+    assert (n_charged.x - 10.0) > (n_base.x - 10.0) * 2.5

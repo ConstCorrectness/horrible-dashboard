@@ -12,7 +12,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { TacticalSpec } from '../api';
 import type { SelfState } from '../net';
-import { GrenadeController, THROW_COOLDOWN_MS } from '../utility';
+import {
+  GrenadeController,
+  OVERHAND_MAX_POWER,
+  OVERHAND_MIN_POWER,
+  THROW_CHARGE_MS,
+  THROW_COOLDOWN_MS,
+} from '../utility';
 
 function spec(id: string, carried: number, type: TacticalSpec['type'] = 'he'): TacticalSpec {
   return {
@@ -120,6 +126,26 @@ describe('throwing is edge-triggered', () => {
     expect(underhand.throw).toBe(true);
     expect(underhand.lob).toBe(true);
     expect(underhand.power).toBe(0.42);
+  });
+
+  it('winds up overhand throw power while LMB is held down', () => {
+    const c = controller();
+    c.equip(1); // flash (2 carried)
+    expect(c.pullPin(false, undefined, 1000)).toBe(true);
+    expect(c.currentPower(1000)).toBeCloseTo(OVERHAND_MIN_POWER, 3);
+    c.releasePin(1000);
+    const tap = c.frame(1000, null);
+    expect(tap.throw).toBe(true);
+    expect(tap.power).toBeCloseTo(OVERHAND_MIN_POWER, 3);
+
+    c.equip(1);
+    expect(c.pullPin(false, undefined, 2500)).toBe(true);
+    expect(c.currentPower(2500 + THROW_CHARGE_MS)).toBeCloseTo(OVERHAND_MAX_POWER, 3);
+    c.releasePin(2500 + THROW_CHARGE_MS + 100);
+    const held = c.frame(2500 + THROW_CHARGE_MS + 100, null);
+    expect(held.throw).toBe(true);
+    expect(held.power).toBeCloseTo(OVERHAND_MAX_POWER, 3);
+    expect(held.power!).toBeGreaterThan(tap.power! * 1.8);
   });
 });
 

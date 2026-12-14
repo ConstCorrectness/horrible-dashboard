@@ -137,7 +137,13 @@ def test_a_shot_says_which_weapon_and_a_footstep_does_not():
     special-case a value the wire had no reason to carry."""
     world = flat_world(64, floor=0, ceil=16)
     shot = Noise(
-        kind="shot", source="them", x=24.0, y=20.0, z=0.0, loudness=90.0, weapon="sniper"
+        kind="shot",
+        source="them",
+        x=24.0,
+        y=20.0,
+        z=0.0,
+        loudness=90.0,
+        weapon="sniper",
     )
     step = Noise(kind="step", source="them", x=24.0, y=20.0, z=0.0, loudness=60.0)
     out = noise.envelope(world, (20.0, 20.0, 4.5), "me", [shot, step])
@@ -528,3 +534,41 @@ def test_a_hit_from_exactly_underfoot_records_no_bearing():
         victim, attacker, 10.0, False, weapons.WEAPONS[weapons.DEFAULT_WEAPON], 1000.0
     )
     assert victim.pending_hurt == []
+
+
+def test_airborne_jump_shoot_boosts_vertical_height_and_horizontal_carry():
+    """Shooting downward while airborne applies `AIR_KICK_BOOST` and gains noticeably
+    more height than a plain jump, while `OVER_SPEED_AIR_DRAG` preserves horizontal
+    trick-jump speed above `MOVE_SPEED`."""
+    shotgun = weapons.WEAPON_BY_ID["shotgun"]
+    grounded_kick = weapons.kick_vector(shotgun, 0.0, -math.pi / 2, airborne=False)
+    air_kick = weapons.kick_vector(shotgun, 0.0, -math.pi / 2, airborne=True)
+    assert air_kick[2] == pytest.approx(
+        grounded_kick[2] * weapons.AIR_KICK_BOOST, rel=1e-5
+    )
+
+    world = physics.flat_world(64, floor=0, ceil=32)
+    plain = physics.PlayerState(x=8.0, y=8.0, z=0.0, on_ground=True)
+    boosted = physics.PlayerState(x=8.0, y=8.0, z=0.0, on_ground=True)
+    plain_peak = 0.0
+    boosted_peak = 0.0
+    for tick in range(90):
+        inp = physics.MoveInput(forward=1.0, jump=(tick == 0))
+        physics.step(world, plain, inp, 1 / 60)
+        physics.step(world, boosted, inp, 1 / 60)
+        if tick == 1:
+            kx, ky, kz = weapons.kick_vector(
+                shotgun, 0.0, -math.pi / 2, airborne=not boosted.on_ground
+            )
+            physics.apply_impulse(boosted, kx, ky, kz)
+        plain_peak = max(plain_peak, plain.z)
+        boosted_peak = max(boosted_peak, boosted.z)
+    assert boosted_peak > plain_peak + 3.0
+
+    # Over-speed air carry retains > 22 c/s after 0.35s of forward air flight.
+    flyer = physics.PlayerState(
+        x=8.0, y=8.0, z=4.0, vel_x=28.0, vel_y=0.0, vel_z=12.0, on_ground=False
+    )
+    for _ in range(21):
+        physics.step(world, flyer, physics.MoveInput(forward=1.0), 1 / 60)
+    assert flyer.vel_x > 24.0

@@ -505,6 +505,7 @@ export interface VitalityHudProps {
   onGround: boolean;
   frozen?: boolean;
   buyKeyLabel?: string;
+  jumpPeak?: { speed: number; gain: number } | null;
 }
 
 export function VitalityHud({
@@ -514,6 +515,7 @@ export function VitalityHud({
   onGround,
   frozen = false,
   buyKeyLabel = 'B',
+  jumpPeak = null,
 }: VitalityHudProps) {
   const hp = Math.max(0, Math.round(you?.hp ?? 100));
   const armour = Math.max(0, Math.round(you?.armour ?? 0));
@@ -767,6 +769,19 @@ export function VitalityHud({
         )}
         {!onGround && !frozen && (
           <span style={{ fontSize: 9, opacity: 0.65 }}>· AIR</span>
+        )}
+        {jumpPeak && (
+          <span
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              color: 'rgb(121, 192, 255)',
+              letterSpacing: '0.06em',
+            }}
+          >
+            · PEAK {jumpPeak.speed.toFixed(1)}
+            {jumpPeak.gain >= 2.0 ? ` +${jumpPeak.gain.toFixed(1)}h` : ''}
+          </span>
         )}
       </div>
     </div>
@@ -1258,5 +1273,122 @@ export function HitConfirmReticle({
         />
       ))}
     </svg>
+  );
+}
+
+/**
+ * Counter-Strike post-death combat damage breakdown (`84 in 3 hits given / 112 in 1 hit taken`).
+ * Only rendered when dead so live enemy health is never leaked mid-fight.
+ */
+export function CombatBreakdownCard({
+  combat,
+  alive,
+}: {
+  combat: SelfState['combat'];
+  alive: boolean;
+}) {
+  if (alive || !combat || (combat.given.length === 0 && combat.taken.length === 0)) {
+    return null;
+  }
+  return (
+    <div
+      data-testid="combat-breakdown"
+      style={{
+        position: 'absolute',
+        left: 16,
+        bottom: 92,
+        minWidth: 260,
+        maxWidth: 340,
+        padding: '8px 12px',
+        borderRadius: 6,
+        background: SURFACE,
+        border: `1px solid ${BORDER}`,
+        boxShadow: INSET_SHADOW,
+        fontFamily: FONT_MONO,
+        fontSize: 11,
+        pointerEvents: 'none',
+        zIndex: 15,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 6,
+      }}
+    >
+      {combat.given.length > 0 && (
+        <div>
+          <div
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              letterSpacing: '0.14em',
+              color: 'rgb(126, 231, 135)',
+              marginBottom: 3,
+            }}
+          >
+            DAMAGE GIVEN
+          </div>
+          {combat.given.map((row) => (
+            <div
+              key={`g-${row.name}`}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 10,
+                color: 'rgba(255, 255, 255, 0.88)',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {row.name}
+              </span>
+              <span style={{ color: 'rgb(126, 231, 135)', whiteSpace: 'nowrap' }}>
+                {row.damage} in {row.hits}
+                {row.head > 0 ? ` (${row.head} HS)` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      {combat.taken.length > 0 && (
+        <div
+          style={
+            combat.given.length > 0
+              ? { borderTop: `1px solid ${BORDER}`, paddingTop: 5 }
+              : undefined
+          }
+        >
+          <div
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              letterSpacing: '0.14em',
+              color: 'rgb(248, 81, 73)',
+              marginBottom: 3,
+            }}
+          >
+            DAMAGE TAKEN
+          </div>
+          {combat.taken.map((row) => (
+            <div
+              key={`t-${row.name}`}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                gap: 10,
+                color: 'rgba(255, 255, 255, 0.88)',
+                fontVariantNumeric: 'tabular-nums',
+              }}
+            >
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {row.name}
+              </span>
+              <span style={{ color: 'rgb(248, 81, 73)', whiteSpace: 'nowrap' }}>
+                {row.damage} in {row.hits}
+                {row.head > 0 ? ` (${row.head} HS)` : ''}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

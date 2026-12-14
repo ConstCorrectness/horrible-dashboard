@@ -35,6 +35,8 @@ export const NO_SHOT: ShotIntent = {
 
 /** Recoil push while crouched, from AC's `attackphysics`. */
 export const CROUCH_KICK_SCALE = 0.75;
+/** Airborne recoil transfer multiplier for skill-based jump-shoot trick jumps. */
+export const AIR_KICK_BOOST = 1.35;
 
 /** Attack interval for knife quick slash (left-click). */
 export const KNIFE_SLASH_INTERVAL = 0.32;
@@ -45,7 +47,7 @@ export const KNIFE_STAB_INTERVAL = 0.75;
  * The impulse a shot applies to the **shooter**, in cubes per second.
  *
  * Opposite the aim, which is the entire mechanic: aim at the floor and the push is
- * upward, so a jump plus a well-timed shotgun blast reaches ledges a jump cannot.
+ * upward, so a jump plus a well-timed blast reaches ledges a jump cannot.
  * Mirrors `kick_vector` in `backend/modules/hassault/weapons.py` and is computed
  * from the *served* `kickback` number, so the client cannot disagree with the
  * server about how far it just got shoved.
@@ -55,9 +57,11 @@ export function kickVector(
   yaw: number,
   pitch: number,
   crouching = false,
+  airborne = false,
 ): Vec3 {
   if (!weapon || weapon.kickback <= 0) return { x: 0, y: 0, z: 0 };
-  const push = weapon.kickback * (crouching ? CROUCH_KICK_SCALE : 1);
+  const push =
+    weapon.kickback * (crouching ? CROUCH_KICK_SCALE : 1) * (airborne ? AIR_KICK_BOOST : 1);
   const cp = Math.cos(pitch);
   return {
     x: -cp * Math.cos(yaw) * push,

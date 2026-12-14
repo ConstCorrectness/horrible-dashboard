@@ -599,3 +599,67 @@ def test_the_objective_counter_rides_beside_kills_and_not_inside_the_mode_blob()
     you = room.private_view_for(player)
     assert you["objectives"] == 3
     assert you["mode"] is None
+
+
+def test_deathmatch_armory_lists_all_firearms_free_and_equips_them():
+    """Deathmatch (`dm` / `tdm`) exposes all 11 firearms at $0 in its welcome
+    catalogue while keeping `you.mode` None, so any firearm can be equipped via B
+    and carried across respawns."""
+    from backend.modules.hassault.modes.deathmatch import CATALOG
+
+    room = make_room(Deathmatch())
+    player = room.add("p", None, team=0)
+    welcome = room.state_payload()
+    rows = welcome["mode"]["catalog"]
+    assert len(rows) == len(CATALOG)
+    firearm_ids = {w.id for w in weapons.WEAPONS if w.slot in ("primary", "secondary")}
+    assert {r["id"] for r in rows} == firearm_ids
+    assert all(r["price"] == 0 and r["side"] == "any" for r in rows)
+    assert room.private_view_for(player)["mode"] is None
+
+    lancer_idx = next(i for i, item in enumerate(CATALOG) if item.id == "lancer")
+    cannon_idx = next(i for i, item in enumerate(CATALOG) if item.id == "hand_cannon")
+    lancer_slot = CATALOG[lancer_idx].slot
+    cannon_slot = CATALOG[cannon_idx].slot
+
+    room.mode.on_command(
+        room,
+        player,
+        Command(
+            seq=1,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.0,
+            pitch=0.0,
+            dt=0.016,
+            buy=lancer_idx,
+        ),
+        10.0,
+    )
+    assert player.weapon == lancer_slot
+    assert lancer_slot in player.held
+    assert player.ammo[lancer_slot] == weapons.WEAPONS[lancer_slot].mag
+
+    room.mode.on_command(
+        room,
+        player,
+        Command(
+            seq=2,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.0,
+            pitch=0.0,
+            dt=0.016,
+            buy=cannon_idx,
+        ),
+        11.0,
+    )
+    assert player.weapon == cannon_slot
+    assert cannon_slot in player.held
+    # Persists through respawn and side changes.
+    player.reset_loadout()
+    assert lancer_slot in player.held
+    assert cannon_slot in player.held
+    assert player.weapon == lancer_slot

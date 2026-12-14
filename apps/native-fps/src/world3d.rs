@@ -103,6 +103,8 @@ pub struct World3D {
     /// Collision geometry in game space (x, y, z as height).
     pub col_vertices: Vec<Point<Real>>,
     pub col_indices: Vec<[u32; 3]>,
+    /// Per-collider-triangle decal surface code: 0=concrete, 1=metal, 2=wood, 3=glass, 255=invisible clip.
+    pub col_materials: Vec<u8>,
     pub spawns: Vec<SpawnPoint>,
     pub items: Vec<ItemRow>,
     pub waterlevel: f32,
@@ -124,6 +126,30 @@ impl World3D {
     }
 }
 
+/// Map a `MaterialKind` onto the 4-way Counter-Strike impact decal surface code
+/// (0=concrete, 1=metal, 2=wood, 3=glass), matching `surfaceKindToDecalCode` in `world3d.ts`.
+pub fn material_kind_to_decal_code(kind: MaterialKind) -> u8 {
+    match kind {
+        MaterialKind::VaultSteel
+        | MaterialKind::Hazard
+        | MaterialKind::Container
+        | MaterialKind::Gold
+        | MaterialKind::RustIron
+        | MaterialKind::Corrugated
+        | MaterialKind::PaintedMetal
+        | MaterialKind::TreadPlate
+        | MaterialKind::BrushedSteel => 1,
+        MaterialKind::Wood
+        | MaterialKind::Crate
+        | MaterialKind::Cedar
+        | MaterialKind::SoukCrate
+        | MaterialKind::PolishedWood
+        | MaterialKind::Burlap => 2,
+        MaterialKind::Glass | MaterialKind::Glaze => 3,
+        _ => 0,
+    }
+}
+
 struct FacilityBuilder {
     render_positions: Vec<f32>,
     render_normals: Vec<f32>,
@@ -132,6 +158,7 @@ struct FacilityBuilder {
     render_materials: Vec<f32>,
     col_vertices: Vec<Point<Real>>,
     col_indices: Vec<[u32; 3]>,
+    col_materials: Vec<u8>,
 }
 
 impl FacilityBuilder {
@@ -144,6 +171,7 @@ impl FacilityBuilder {
             render_materials: Vec::new(),
             col_vertices: Vec::new(),
             col_indices: Vec::new(),
+            col_materials: Vec::new(),
         }
     }
 
@@ -198,6 +226,7 @@ impl FacilityBuilder {
             self.col_vertices.push(point![p1[0], p1[1], p1[2]]);
             self.col_vertices.push(point![p2[0], p2[1], p2[2]]);
             self.col_indices.push([base_idx, base_idx + 1, base_idx + 2]);
+            self.col_materials.push(material_kind_to_decal_code(material));
         }
     }
 
@@ -597,6 +626,7 @@ pub fn create_procedural_facility_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -3.5,
@@ -711,6 +741,7 @@ pub fn create_procedural_junk_flea_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -5.0,
@@ -1066,6 +1097,7 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -1519,6 +1551,7 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -1665,6 +1698,7 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -1817,6 +1851,7 @@ pub fn create_procedural_dust2_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -1976,6 +2011,7 @@ pub fn create_procedural_inferno_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -2136,6 +2172,7 @@ pub fn create_procedural_mirage_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -2278,6 +2315,7 @@ pub fn create_procedural_nuke_3d(info: MapInfo) -> World3D {
         triangles,
         col_vertices: b.col_vertices,
         col_indices: b.col_indices,
+        col_materials: b.col_materials,
         spawns,
         items,
         waterlevel: -100.0,
@@ -2386,6 +2424,7 @@ fn walk_glb_node(
     render_bounce: &mut Vec<[f32; 3]>,
     col_vertices: &mut Vec<Point<Real>>,
     col_indices: &mut Vec<[u32; 3]>,
+    col_materials: &mut Vec<u8>,
     windows: &mut std::collections::HashMap<String, BreakableWindow>,
 ) {
     let world = parent * local_node_matrix(node);
@@ -2583,6 +2622,11 @@ fn walk_glb_node(
                     col_vertices.push(Point::new(g_p2[0], g_p2[1], g_p2[2]));
                     col_vertices.push(Point::new(g_p1[0], g_p1[1], g_p1[2]));
                     col_indices.push([base_idx, base_idx + 1, base_idx + 2]);
+                    col_materials.push(if is_invisible {
+                        255
+                    } else {
+                        material_kind_to_decal_code(mat_kind)
+                    });
                 }
             }
         }
@@ -2629,6 +2673,7 @@ fn walk_glb_node(
             render_bounce,
             col_vertices,
             col_indices,
+            col_materials,
             windows,
         );
     }
@@ -2688,6 +2733,7 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
     let bounce = read_bounce(bytes);
     let mut col_vertices = Vec::new();
     let mut col_indices = Vec::new();
+    let mut col_materials = Vec::new();
     let mut windows = std::collections::HashMap::new();
 
     for scene in document.scenes() {
@@ -2706,6 +2752,7 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
                 &mut render_bounce,
                 &mut col_vertices,
                 &mut col_indices,
+                &mut col_materials,
                 &mut windows,
             );
         }
@@ -3043,6 +3090,7 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
         triangles,
         col_vertices,
         col_indices,
+        col_materials,
         spawns,
         items,
         waterlevel: if info.name == "hd_facility" { -10.5 } else if info.name == "hd_junkflea" { -15.0 } else { -100.0 },

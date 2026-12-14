@@ -23,8 +23,8 @@ use crate::renderer::Vertex;
 
 /// Matte gun metal and polymer trim, matching `bodies.rs` so the two body paths
 /// do not draw visibly different weapons while both exist.
-const GUN_METAL: [f32; 3] = [0.15, 0.15, 0.17];
-const GUN_TRIM: [f32; 3] = [0.35, 0.35, 0.38];
+const GUN_METAL: [f32; 3] = [0.24, 0.25, 0.28];
+const GUN_TRIM: [f32; 3] = [0.44, 0.45, 0.49];
 
 /// Where the prop sits relative to the hand, **in cubes**, and how big it is.
 ///

@@ -31,7 +31,7 @@
 //! eliminating the difference, it is about converging on it without the player
 //! seeing the correction.
 
-use crate::physics::{step, MoveInput, PlayerState, KNIFE_SPEED_BOOST};
+use crate::physics::{apply_impulse, step, MoveInput, PlayerState, KNIFE_SPEED_BOOST};
 use crate::protocol::MoveState;
 use crate::world::World;
 
@@ -47,6 +47,8 @@ struct Unacked {
     dt: f32,
     yaw: f32,
     pitch: f32,
+    /// Predicted weapon recoil impulse applied after `step` on this command.
+    kick: [f32; 3],
 }
 
 /// How many unacknowledged commands to keep.
@@ -195,12 +197,34 @@ impl Prediction {
             dt,
             yaw,
             pitch,
+            kick: [0.0; 3],
         });
         // `state` is `settled` plus whatever error is still being eased away, and
         // it has to be true after *every* mutation of `settled` — not just after
         // `reconcile` and `ease`. Leaving it stale here happened to look right in
         // the app only because `ease` runs on the next line; anything that
         // predicted without easing saw a position that had not moved.
+        self.apply_error();
+    }
+
+    /// Apply and record a predicted weapon recoil impulse for the command `seq`
+    /// that just stepped. Mirrors `Predictor.record`'s post-step kick in `net.ts`
+    /// so online trick jumps boost immediately without 100ms reconciliation snaps.
+    pub fn apply_kick(&mut self, seq: u64, kick: [f32; 3]) {
+        if !self.live || self.frozen {
+            return;
+        }
+        if kick[0] == 0.0 && kick[1] == 0.0 && kick[2] == 0.0 {
+            return;
+        }
+        apply_impulse(&mut self.settled, kick[0], kick[1], kick[2]);
+        if let Some(entry) = self.unacked.iter_mut().rev().find(|c| c.seq == seq) {
+            entry.kick = [
+                entry.kick[0] + kick[0],
+                entry.kick[1] + kick[1],
+                entry.kick[2] + kick[2],
+            ];
+        }
         self.apply_error();
     }
 
@@ -313,6 +337,8 @@ impl Prediction {
             if self.frozen {
                 replayed.vel_x = 0.0;
                 replayed.vel_y = 0.0;
+            } else if c.kick[0] != 0.0 || c.kick[1] != 0.0 || c.kick[2] != 0.0 {
+                apply_impulse(&mut replayed, c.kick[0], c.kick[1], c.kick[2]);
             }
             if c.switch >= 0 {
                 held = c.switch;
@@ -839,5 +865,47 @@ mod tests {
         assert!(!p.is_frozen());
         p.predict(&world, 16, forward(), 1.0 / 60.0, 0.0, 0.0, -1);
         assert!(p.settled.x > start.x);
+    }
+
+    #[test]
+    fn online_kickback_is_predicted_immediately_and_replayed_without_snap() {
+        let world = room(32);
+        let mut p = Prediction::default();
+        p.reset(8.0, 8.0, 0.0, 0.0, -std::f32::consts::FRAC_PI_2);
+
+        let dt = 1.0 / 60.0;
+        let kick = [0.0, 0.0, 15.525];
+        p.predict(
+            &world,
+            1,
+            MoveInput::default(),
+            dt,
+            0.0,
+            -std::f32::consts::FRAC_PI_2,
+            -1,
+        );
+        p.apply_kick(1, kick);
+        p.predict(
+            &world,
+            2,
+            MoveInput::default(),
+            dt,
+            0.0,
+            -std::f32::consts::FRAC_PI_2,
+            -1,
+        );
+        let predicted_z = p.settled.z;
+        assert!(predicted_z > 0.2, "expected upward launch from predicted kick");
+
+        // Reconcile against seq 0 (neither command acked yet): replaying both
+        // unacked commands with seq 1's kick lands at the exact predicted z.
+        let base_move = MoveState {
+            pos: Some([8.0, 8.0, 0.0]),
+            vel: [0.0, 0.0, 0.0],
+            ..Default::default()
+        };
+        p.reconcile(&world, 0, 8.0, 8.0, 0.0, true, 3, Some(&base_move));
+        assert!((p.settled.z - predicted_z).abs() < 1e-4);
+        assert!(p.error[2].abs() < 1e-4);
     }
 }

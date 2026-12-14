@@ -58,10 +58,14 @@ from backend.modules.hassault.physics import GRAVITY, World
 THROW_FORWARD = 1.3
 THROW_DROP = 0.35
 
-#: Speed of a normal throw, in cubes per second. Tuned against this game's own
-#: gravity (55) rather than copied: at this speed a flat throw travels about 30
-#: cubes before it has fallen a body height, which is a room and a half.
-THROW_SPEED = 34.0
+#: Speed of an uncharged base throw, in cubes per second. Holding LMB winds up
+#: `throw_power` up to `MAX_THROW_POWER` (2.25x -> ~85.5 cubes/s, clearing full
+#: map lanes and bombsites under `GRAVITY = 55`).
+THROW_SPEED = 38.0
+
+#: Maximum `throw_power` multiplier accepted from a wind-up throw. Kept so per-substep
+#: travel (`THROW_SPEED * MAX_THROW_POWER * SUBSTEP`) stays strictly under one cube cell.
+MAX_THROW_POWER = 2.35
 
 #: Fraction of `THROW_SPEED` an underhand lob leaves at. The short throw is what
 #: makes a smoke placeable at your own feet, and it is one flag rather than a
@@ -418,7 +422,7 @@ def throw_velocity(
     exception (`THROW_INHERIT_UP`): a jump-throw gets more than the jump.
     """
     scale = power if power is not None else (LOB_SCALE if lob else 1.0)
-    speed = THROW_SPEED * max(0.2, min(1.5, scale))
+    speed = THROW_SPEED * max(0.2, min(MAX_THROW_POWER, scale))
     cp = math.cos(pitch)
     dx = math.cos(yaw) * cp
     dy = math.sin(yaw) * cp

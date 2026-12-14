@@ -52,6 +52,17 @@ export const NO_THROW: ThrowIntent = { throw: false, nade: -1, lob: false };
  */
 export const THROW_COOLDOWN_MS = 900;
 
+/** Minimum overhand LMB tap power, full wind-up LMB hold power, and charge window (ms). */
+export const OVERHAND_MIN_POWER = 1.15;
+export const OVERHAND_MAX_POWER = 2.25;
+export const THROW_CHARGE_MS = 550;
+
+export function chargedOverhandPower(heldMs: number): number {
+  const t = Math.max(0, Math.min(1, heldMs / THROW_CHARGE_MS));
+  const eased = 1 - (1 - t) * (1 - t);
+  return Number((OVERHAND_MIN_POWER + (OVERHAND_MAX_POWER - OVERHAND_MIN_POWER) * eased).toFixed(4));
+}
+
 export class GrenadeController {
   /** The served catalogue, in slot order. Empty until `/tacticals` answers. */
   private specs: TacticalSpec[] = [];
@@ -81,6 +92,7 @@ export class GrenadeController {
   private pinPulledState = false;
   private pullLobState = false;
   private pullPowerState: number | undefined = undefined;
+  private pullStartedAt: number | null = null;
 
   setSpecs(specs: TacticalSpec[]): void {
     this.specs = specs;
@@ -152,6 +164,7 @@ export class GrenadeController {
       this.pinPulledState = false;
       this.pullLobState = false;
       this.pullPowerState = undefined;
+      this.pullStartedAt = null;
     }
     this.slot = slot;
     this.equippedSlot = slot;
@@ -169,32 +182,49 @@ export class GrenadeController {
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
+    this.pullStartedAt = null;
   }
 
   /**
    * Pull the grenade pin and hold it ready until `releasePin()` is called.
    *
-   * Returns `true` if a grenade is equipped and has carry count remaining.
+   * When `!lob && power === undefined && nowMs !== undefined`, holding LMB
+   * winds up throw power smoothly from `OVERHAND_MIN_POWER` to `OVERHAND_MAX_POWER`.
    */
-  pullPin(lob = false, power?: number): boolean {
+  pullPin(lob = false, power?: number, nowMs?: number): boolean {
     if (this.equippedSlot < 0 || this.countOf(this.slot) <= 0) return false;
     this.pinPulledState = true;
     this.pullLobState = lob;
     this.pullPowerState = power;
+    this.pullStartedAt = !lob && power === undefined && nowMs !== undefined ? nowMs : null;
     return true;
+  }
+
+  /**
+   * Current effective throw power (live wind-up while holding LMB, fixed power
+   * for explicit toss/lob, or `undefined` when uncharged/idle).
+   */
+  currentPower(nowMs?: number): number | undefined {
+    if (!this.pinPulledState) return undefined;
+    if (this.pullPowerState !== undefined) return this.pullPowerState;
+    if (!this.pullLobState && this.pullStartedAt !== null && nowMs !== undefined) {
+      return chargedOverhandPower(nowMs - this.pullStartedAt);
+    }
+    return undefined;
   }
 
   /**
    * Release the held grenade, queueing the throw for the current frame.
    */
-  releasePin(): void {
+  releasePin(nowMs?: number): void {
     if (!this.pinPulledState) return;
     this.wantThrow = true;
     this.wantLob = this.pullLobState;
-    this.throwPower = this.pullPowerState;
+    this.throwPower = this.currentPower(nowMs);
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
+    this.pullStartedAt = null;
   }
 
   /**
@@ -234,6 +264,7 @@ export class GrenadeController {
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
+    this.pullStartedAt = null;
     this.wantThrow = true;
     this.wantLob = lob;
     this.throwPower = power;
@@ -265,6 +296,7 @@ export class GrenadeController {
       this.pinPulledState = false;
       this.pullLobState = false;
       this.pullPowerState = undefined;
+      this.pullStartedAt = null;
     }
 
     if (!wanted) return NO_THROW;
@@ -315,5 +347,6 @@ export class GrenadeController {
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
+    this.pullStartedAt = null;
   }
 }

@@ -560,6 +560,7 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
         magnification: 1.0,
         speed: 14.2,
         move_speed: 16.0,
+        jump_peak: None,
         yaw: 0.4,
         on_ground: true,
         crouching: false,

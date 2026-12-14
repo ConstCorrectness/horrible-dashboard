@@ -276,4 +276,19 @@ describe('TrainingRange self state', () => {
     expect(self.mag).toBe(20);
     expect(self.ammo).toBe(20);
   });
+
+  it('exposes every served weapon in held for wheel cycling even when slots are configured', () => {
+    const r = range([
+      spec({ id: 'knife' }),
+      spec({ id: 'pistol' }),
+      spec({ id: 'assault' }),
+      spec({ id: 'raider' }),
+    ]);
+    r.setLoadout({ primary: 2, secondary: 1, melee: 0 });
+    const self = r.selfState();
+    expect(self.slots).toEqual({ primary: 2, secondary: 1, melee: 0 });
+    expect(self.held).toEqual([0, 1, 2, 3]);
+    r.select(3);
+    expect(r.selfState().weapon).toBe(3);
+  });
 });

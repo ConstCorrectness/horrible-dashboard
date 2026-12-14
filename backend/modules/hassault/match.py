@@ -514,6 +514,11 @@ class MatchPlayer:
     recent_damagers: list[tuple[str, str, int, float, float]] = field(
         default_factory=list
     )
+    #: Per-life combat damage ledger (`opponent_id -> [name, dmg, hits, headshots]`),
+    #: reset on respawn and surfaced in `private_view` ONLY while dead so live enemy
+    #: health is never leaked mid-fight.
+    life_given: dict[str, list[Any]] = field(default_factory=dict)
+    life_taken: dict[str, list[Any]] = field(default_factory=dict)
     #: Damage this player has actually landed, in hit points. **Applied** damage,
     #: not rolled: a 90-damage sniper round into a body with 20 left counts 20.
     #: Overkill would make the number a description of the weapon rather than of
@@ -741,6 +746,8 @@ class MatchPlayer:
         # is killed on the site comes back and finishes from where they left off.
         self.action_progress = 0.0
         self.action_kind = ""
+        self.life_given.clear()
+        self.life_taken.clear()
 
     @property
     def protected(self) -> bool:
@@ -890,6 +897,40 @@ class MatchPlayer:
             "flashFadeTotal": round(self.flash_fade_total, 3),
             "flashed": flashed,
             "flashAssists": flash_assists,
+            **(
+                {
+                    "combat": {
+                        "given": [
+                            {
+                                "name": row[0],
+                                "damage": round(row[1]),
+                                "hits": row[2],
+                                "head": row[3],
+                            }
+                            for row in sorted(
+                                self.life_given.values(),
+                                key=lambda r: r[1],
+                                reverse=True,
+                            )[:4]
+                        ],
+                        "taken": [
+                            {
+                                "name": row[0],
+                                "damage": round(row[1]),
+                                "hits": row[2],
+                                "head": row[3],
+                            }
+                            for row in sorted(
+                                self.life_taken.values(),
+                                key=lambda r: r[1],
+                                reverse=True,
+                            )[:4]
+                        ],
+                    }
+                }
+                if not self.alive and (self.life_given or self.life_taken)
+                else {}
+            ),
         }
 
 
@@ -2445,7 +2486,13 @@ class MatchRoom:
         # The **commanded** angles, not the sprayed ones: the shove is about
         # where the player was pointing, and threading a recoil offset into it
         # would make the shoot-jump drift as a burst went on.
-        kick = weapons.kick_vector(weapon, command.yaw, command.pitch, crouching)
+        kick = weapons.kick_vector(
+            weapon,
+            command.yaw,
+            command.pitch,
+            crouching,
+            airborne=not player.state.on_ground,
+        )
         if self.settings.recoil_push > 0.0:
             dx, dy, dz = weapons.aim_vector(command.yaw, command.pitch)
             push = self.settings.recoil_push * (
@@ -2569,6 +2616,9 @@ class MatchRoom:
             "hit": bool(result.hits),
             "alt": bool(command.alt_fire),
         }
+        if result.exits:
+            shot_fx["exits"] = [[round(v, 2) for v in pt] for pt in result.exits]
+            shot_fx["exitFaces"] = list(result.exit_faces)
         if noise_mult < 1.0 and not is_knife:
             shot_fx["suppressed"] = True
         self._emit(shot_fx)
@@ -2638,6 +2688,34 @@ class MatchRoom:
             victim.recent_damagers.append(
                 (attacker.id, attacker.name, attacker.team, landed, now)
             )
+            given_row = attacker.life_given.get(victim.id)
+            if given_row is None:
+                attacker.life_given[victim.id] = [
+                    victim.name,
+                    landed,
+                    1,
+                    1 if head else 0,
+                ]
+            else:
+                given_row[0] = victim.name
+                given_row[1] += landed
+                given_row[2] += 1
+                if head:
+                    given_row[3] += 1
+            taken_row = victim.life_taken.get(attacker.id)
+            if taken_row is None:
+                victim.life_taken[attacker.id] = [
+                    attacker.name,
+                    landed,
+                    1,
+                    1 if head else 0,
+                ]
+            else:
+                taken_row[0] = attacker.name
+                taken_row[1] += landed
+                taken_row[2] += 1
+                if head:
+                    taken_row[3] += 1
         killed = victim.health <= 0
         if len(attacker.pending_hits) < MAX_PENDING_HITS:
             hit = {
@@ -3793,7 +3871,7 @@ def parse_command(raw: Any) -> Command | None:
                         else raw.get("throw_power")
                     ),
                     0.2,
-                    1.5,
+                    grenades.MAX_THROW_POWER,
                 )
             )
             if raw.get("throwPower") is not None or raw.get("throw_power") is not None

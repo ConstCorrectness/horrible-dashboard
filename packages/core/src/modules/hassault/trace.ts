@@ -129,6 +129,13 @@ export function raycastWorldFace(
     const tExit = Math.min(tMaxX, tMaxY, maxDistance);
     const floor = world.floorAt(cx, cy);
     const ceil = world.ceilAt(cx, cy);
+    const zEnter = oz + t * dz;
+    if (zEnter < floor || zEnter > ceil || floor >= ceil) {
+      // Entering a cell whose [floor, ceil] gap does not contain the ray — a
+      // crate, a step riser, or a low soffit — stops the shot against the
+      // vertical face it came in by.
+      return { distance: t, face: entered };
+    }
     // The ray is linear in z, so the crossing solves directly.
     if (dz < 0) {
       const tHit = (floor - oz) / dz;
@@ -137,11 +144,6 @@ export function raycastWorldFace(
     } else if (dz > 0) {
       const tHit = (ceil - oz) / dz;
       if (t <= tHit && tHit <= tExit) return { distance: tHit, face: FACE_NZ };
-    } else if (oz < floor || oz > ceil) {
-      // Dead level, and this cell's gap does not contain the ray — a step, or a
-      // low ceiling. There is no floor or ceiling *crossing* to name, but the ray
-      // did stop against the side of that step, through the face it came in by.
-      return { distance: t, face: entered };
     }
     if (tExit >= maxDistance) return { distance: maxDistance, face: FACE_NONE };
     if (tMaxX < tMaxY) {

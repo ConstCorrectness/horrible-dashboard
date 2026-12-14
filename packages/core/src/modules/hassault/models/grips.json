@@ -180,6 +180,159 @@
       "supportRadius": 0.075,
       "primaryRadius": 0.06
     },
+    "hand_cannon": {
+      "primary": [
+        0.0,
+        0.16,
+        -0.05
+      ],
+      "support": [
+        -0.04,
+        0.1,
+        -0.08
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": 0.35,
+      "primaryAim": [
+        0.0,
+        0.25,
+        -1.0
+      ],
+      "primaryUp": [
+        0.0,
+        1.0,
+        0.1
+      ],
+      "primaryCurl": [
+        1.2,
+        0.38,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "supportAim": [
+        0.8,
+        0.1,
+        -0.6
+      ],
+      "supportUp": [
+        0.0,
+        0.8,
+        -0.6
+      ],
+      "supportCurl": [
+        1.2,
+        0.95,
+        0.95,
+        0.95,
+        0.95
+      ],
+      "primaryRadius": 0.065,
+      "supportRadius": 0.065
+    },
+    "smg": {
+      "primary": [
+        0.0,
+        0.22,
+        -0.5
+      ],
+      "support": [
+        0.0,
+        0.38,
+        -1.24
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.1,
+      "primaryRadius": 0.065,
+      "supportRadius": 0.075
+    },
+    "raider": {
+      "primary": [
+        0.0,
+        0.24,
+        -0.6
+      ],
+      "support": [
+        0.0,
+        0.4,
+        -1.46
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.12,
+      "primaryRadius": 0.068,
+      "supportRadius": 0.082
+    },
+    "lancer": {
+      "primary": [
+        0.0,
+        0.24,
+        -0.58
+      ],
+      "support": [
+        0.0,
+        0.38,
+        -1.42
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.12,
+      "primaryRadius": 0.068,
+      "supportRadius": 0.08
+    },
+    "lancer_s": {
+      "primary": [
+        0.0,
+        0.24,
+        -0.58
+      ],
+      "support": [
+        0.0,
+        0.42,
+        -1.48
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.12,
+      "primaryRadius": 0.068,
+      "supportRadius": 0.082
+    },
+    "scout": {
+      "primary": [
+        0.01,
+        0.22,
+        -0.6
+      ],
+      "support": [
+        0.0,
+        0.34,
+        -1.42
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.1,
+      "primaryRadius": 0.062,
+      "supportRadius": 0.075
+    },
+    "breacher": {
+      "primary": [
+        0.0,
+        0.24,
+        -0.56
+      ],
+      "support": [
+        0.0,
+        0.35,
+        -1.52
+      ],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.08,
+      "supportCurl": [
+        1.2,
+        0.95,
+        0.95,
+        0.95,
+        0.95
+      ],
+      "primaryRadius": 0.065,
+      "supportRadius": 0.08
+    },
     "knife": {
       "primary": [
         0.0,

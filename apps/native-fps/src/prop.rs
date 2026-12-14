@@ -64,6 +64,34 @@ pub const WEAPON_GLBS: &[(&str, &[u8])] = &[
         "sniper",
         include_bytes!("../../web/public/hassault-weapon-sniper.glb"),
     ),
+    (
+        "hand_cannon",
+        include_bytes!("../../web/public/hassault-weapon-hand-cannon.glb"),
+    ),
+    (
+        "smg",
+        include_bytes!("../../web/public/hassault-weapon-smg.glb"),
+    ),
+    (
+        "raider",
+        include_bytes!("../../web/public/hassault-weapon-raider.glb"),
+    ),
+    (
+        "lancer",
+        include_bytes!("../../web/public/hassault-weapon-lancer.glb"),
+    ),
+    (
+        "lancer_s",
+        include_bytes!("../../web/public/hassault-weapon-lancer-s.glb"),
+    ),
+    (
+        "scout",
+        include_bytes!("../../web/public/hassault-weapon-scout.glb"),
+    ),
+    (
+        "breacher",
+        include_bytes!("../../web/public/hassault-weapon-breacher.glb"),
+    ),
 ];
 
 /// Special rare knife archetype GLBs with custom geometry and baked rarity finishes.

@@ -22,7 +22,6 @@ import type * as THREE from 'three';
 
 import type { PlayerRow } from '../net';
 import type { CharacterModel } from './CharacterModel';
-import { visualSlot } from '../weapon-visuals';
 import { solveTwoBone } from '../arms';
 import { fadeFor, isOneShot, isUpperBody, selectLocomotion, type OperatorClip } from './clips';
 import { createGait, stepGait, type GaitOutput } from './locomotion';
@@ -141,8 +140,8 @@ export class CharacterAnimator {
     if (!(dt > 0) || Number.isNaN(dt)) dt = 1 / 60;
 
     this.model.decayMuzzleFlash(dt);
-    // A wire index, drawn as the base model it borrows (`weapon-visuals.ts`).
-    this.model.setWeapon(visualSlot(row.weapon ?? 2));
+    // Wire index maps directly to the 12 weapon props (`CharacterModel.ts`).
+    this.model.setWeapon(row.weapon ?? 2);
     this.model.setOpacity(row.stale ? 0.35 : 1);
 
     const alive = row.alive !== false;

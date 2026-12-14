@@ -296,6 +296,7 @@ fn both_clients_remember_the_same_number_of_marks_for_the_same_time() {
         ("DECAL_FADE", "DECAL_FADE"),
         ("DECAL_LIFT", "DECAL_LIFT"),
         ("DECAL_SIZE", "DECAL_SIZE"),
+        ("DECAL_SNAP_WINDOW", "DECAL_SNAP_WINDOW"),
     ] {
         assert_eq!(
             rust_f32(DECALS_RS, rust_name),

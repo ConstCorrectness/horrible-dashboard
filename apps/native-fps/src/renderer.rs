@@ -122,6 +122,8 @@ pub const MODE_FLAT: f32 = 1.0;
 /// Volume shading: the water's surface — waves, fresnel and the map's
 /// environment (`water_surface` in `shader.wgsl`).
 pub const MODE_WATER: f32 = 2.0;
+/// Volume shading base for procedural Counter-Strike surface decals (`3.0..8.0` in `shader.wgsl`).
+pub const MODE_DECAL: f32 = 3.0;
 /// The water clock wraps here: every wave's frequency divides 8 s, so the
 /// surface is the same at 0 and 64 s and the wrap does not show.
 pub const WATER_CLOCK_WRAP: f32 = 64.0;

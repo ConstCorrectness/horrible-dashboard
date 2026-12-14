@@ -89,6 +89,10 @@ export interface RangeShot {
   faces: number[];
   hits: TargetHit[];
   wallbang?: boolean;
+  /** Exit points where penetrating rounds punched out the back of thin cover. */
+  exits?: Vec[];
+  /** Outward face indices parallel to `exits`. */
+  exitFaces?: number[];
 }
 
 interface Target {
@@ -448,8 +452,7 @@ export class TrainingRange {
   }
 
   select(slot: number): void {
-    const held = this.slots ? Object.values(this.slots).includes(slot) : true;
-    if (slot >= 0 && slot < this.weapons.length && slot !== this.slot && held) {
+    if (slot >= 0 && slot < this.weapons.length && slot !== this.slot) {
       this.slot = slot;
       // A switch cancels a reload, exactly as it does server-side: otherwise the
       // timer keeps running on a weapon you are no longer holding and fills it
@@ -576,6 +579,8 @@ export class TrainingRange {
     });
     const ends: Vec[] = [];
     const faces: number[] = [];
+    const exits: Vec[] = [];
+    const exitFaces: number[] = [];
     const hits: TargetHit[] = [];
     let hadWallbang = false;
     // The served penetration depth, cubes: how far past a surface a body can
@@ -592,6 +597,51 @@ export class TrainingRange {
         [pdx, pdy, pdz],
         weapon.range,
       );
+
+      if (penetration > 0 && face !== FACE_NONE) {
+        const step = 0.08;
+        let prevCx = Math.floor(origin[0] + pdx * (wall + 0.02));
+        let prevCy = Math.floor(origin[1] + pdy * (wall + 0.02));
+        let prevZ = origin[2] + pdz * (wall + 0.02);
+        for (let t = wall + step; t <= wall + penetration; t += step) {
+          const px = origin[0] + pdx * t;
+          const py = origin[1] + pdy * t;
+          const pz = origin[2] + pdz * t;
+          const cx = Math.floor(px);
+          const cy = Math.floor(py);
+          if (!world.isSolid(cx, cy)) {
+            const floor = world.floorAt(cx, cy);
+            const ceil = world.ceilAt(cx, cy);
+            if (floor < ceil && pz >= floor && pz <= ceil) {
+              const exitFace =
+                cx !== prevCx
+                  ? cx > prevCx
+                    ? 0
+                    : 1
+                  : cy !== prevCy
+                    ? cy > prevCy
+                      ? 2
+                      : 3
+                    : pz > prevZ
+                      ? 4
+                      : pz < prevZ
+                        ? 5
+                        : face ^ 1;
+              const exitT = Math.max(wall + 0.04, t - step * 0.5);
+              exits.push([
+                origin[0] + pdx * exitT,
+                origin[1] + pdy * exitT,
+                origin[2] + pdz * exitT,
+              ]);
+              exitFaces.push(exitFace);
+              break;
+            }
+          }
+          prevCx = cx;
+          prevCy = cy;
+          prevZ = pz;
+        }
+      }
 
       let best: { distance: number; target: Target } | null = null;
       for (const target of this.targets) {
@@ -680,6 +730,7 @@ export class TrainingRange {
       faces,
       hits,
       wallbang: hadWallbang,
+      ...(exits.length > 0 ? { exits, exitFaces } : {}),
     };
   }
 
@@ -714,10 +765,13 @@ export class TrainingRange {
       kills: 0,
       deaths: 0,
       mag: weapon?.mag ?? 0,
-      // The same two fields a match sends, so the number keys and the wheel
-      // behave identically in Train.
+      // All served weapons stay cyclable via mouse wheel (`held`), while
+      // `1/2/3` quick keys map cleanly to `slots`.
       ...(this.slots
-        ? { held: [this.slots.primary, this.slots.secondary, this.slots.melee], slots: this.slots }
+        ? {
+            held: this.weapons.map((_, i) => i),
+            slots: this.slots,
+          }
         : {}),
       hits,
       picked: this.drainPickups(),

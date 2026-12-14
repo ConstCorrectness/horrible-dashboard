@@ -252,24 +252,53 @@ impl Showcase {
 
 /// The prop to show for a weapon the server lists.
 ///
-/// The models are keyed by class — `knife`, `pistol`, `assault`, `shotgun`,
-/// `sniper` — and a weapon names its class in `model`, falling back to its id.
-/// A class with no model of its own is shown as the nearest one that has: a
-/// stage with nothing on it tells the player less than a rifle standing in for
-/// a submachine gun.
+/// Resolves concrete weapon ids (`hand_cannon`, `smg`, `raider`, `lancer`,
+/// `lancer_s`, `scout`, `breacher`) first, falling back to the base model class
+/// (`knife`, `pistol`, `assault`, `shotgun`, `sniper`).
 pub fn prop_for(model: &str, id: &str) -> &'static str {
-    let name = if model.is_empty() { id } else { model }.to_ascii_lowercase();
-    if name.contains("knife") {
-        "knife"
-    } else if name.contains("sniper") || name.contains("scout") {
-        "sniper"
-    } else if name.contains("shotgun") || name.contains("breacher") {
-        "shotgun"
-    } else if name.contains("pistol") || name.contains("cannon") {
-        "pistol"
-    } else {
-        "assault"
+    for candidate in [id, model] {
+        let c = candidate.to_ascii_lowercase();
+        if c.is_empty() {
+            continue;
+        }
+        if c == "lancer_s" || c == "lancer-s" {
+            return "lancer_s";
+        }
+        if c == "lancer" {
+            return "lancer";
+        }
+        if c == "raider" {
+            return "raider";
+        }
+        if c == "hand_cannon" || c.contains("deagle") || c.contains("cannon") {
+            return "hand_cannon";
+        }
+        if c == "smg" || c.starts_with("mp") || c.contains("viper") {
+            return "smg";
+        }
+        if c == "scout" {
+            return "scout";
+        }
+        if c == "breacher" {
+            return "breacher";
+        }
+        if c.contains("knife") {
+            return "knife";
+        }
+        if c.contains("sniper") || c == "awp" {
+            return "sniper";
+        }
+        if c.contains("shotgun") || c == "nova" {
+            return "shotgun";
+        }
+        if c.contains("pistol") {
+            return "pistol";
+        }
+        if c == "assault" {
+            return "assault";
+        }
     }
+    "assault"
 }
 
 #[cfg(test)]
@@ -421,11 +450,15 @@ mod tests {
         for (model, id, want) in [
             ("knife", "knife", "knife"),
             ("", "pistol", "pistol"),
-            ("hand_cannon", "deagle", "pistol"),
+            ("hand_cannon", "deagle", "hand_cannon"),
             ("sniper", "awp", "sniper"),
-            ("scout", "scout", "sniper"),
+            ("scout", "scout", "scout"),
             ("shotgun", "nova", "shotgun"),
-            ("smg", "mp9", "assault"),
+            ("smg", "mp9", "smg"),
+            ("assault", "raider", "raider"),
+            ("assault", "lancer", "lancer"),
+            ("assault", "lancer_s", "lancer_s"),
+            ("shotgun", "breacher", "breacher"),
             ("", "something_new", "assault"),
         ] {
             let prop = prop_for(model, id);
