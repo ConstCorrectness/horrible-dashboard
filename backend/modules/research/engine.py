@@ -77,10 +77,10 @@ def resolve_models(run: dict[str, Any]) -> tuple[ModelChoice, ModelChoice]:
                 "no model configured — set research.model or configure the agent"
             )
         model = config.model
+    from backend.modules.agent.routes import _endpoint_for
+
     info = P.provider_for(provider_kind)
-    endpoint = info.default_endpoint
-    if config and config.provider == provider_kind and config.endpoint:
-        endpoint = config.endpoint
+    endpoint = _endpoint_for(info, config)
     lead = ModelChoice(info=info, endpoint=endpoint, model=model)
 
     sub_model = str(get_value("research.subagentModel", "") or "") or model

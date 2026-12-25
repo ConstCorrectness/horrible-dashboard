@@ -78,7 +78,9 @@ def fit(name: str) -> list[str]:
         floor under its footprint, so a spawn beside a stall table started on
         the table, and in Train (no grid, a capsule on the mesh) inside it.
         """
-        spawn = MapEntity(type=PLAYERSTART, name="playerstart", x=cell[0], y=cell[1], z=0)
+        spawn = MapEntity(
+            type=PLAYERSTART, name="playerstart", x=cell[0], y=cell[1], z=0
+        )
         state = physics.spawn_at(sim, spawn)
         if state.z > sim.floor_at(*cell) + 1:
             return False

@@ -14,21 +14,24 @@ Renders high-definition studio showcases of all 6 knife models with their respec
 import os
 import sys
 import math
-from pathlib import Path
 
 try:
     import bpy
     import mathutils
     from mathutils import Vector, Euler
 except ImportError:
-    print("Error: Run this script inside Blender: blender -b -P tools/blender/render_knives_showcase.py")
+    print(
+        "Error: Run this script inside Blender: blender -b -P tools/blender/render_knives_showcase.py"
+    )
     sys.exit(1)
 
 # Import knife generator
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_all_knives
 
-ARTIFACT_DIR = "/home/horrible/.gemini/antigravity-cli/brain/03b8c088-d353-4034-8c44-f2f6f75b57e6"
+ARTIFACT_DIR = (
+    "/home/horrible/.gemini/antigravity-cli/brain/03b8c088-d353-4034-8c44-f2f6f75b57e6"
+)
 os.makedirs(ARTIFACT_DIR, exist_ok=True)
 
 
@@ -51,7 +54,9 @@ def setup_studio_environment():
     key_data.size = 0.6
     key_obj = bpy.data.objects.new(name="Key_Light", object_data=key_data)
     key_obj.location = (0.35, -0.30, 0.35)
-    key_obj.rotation_euler = Euler((math.radians(45), math.radians(15), math.radians(45)), 'XYZ')
+    key_obj.rotation_euler = Euler(
+        (math.radians(45), math.radians(15), math.radians(45)), "XYZ"
+    )
     bpy.context.scene.collection.objects.link(key_obj)
 
     # Rim Light (Cool azure metallic highlight)
@@ -61,7 +66,9 @@ def setup_studio_environment():
     rim_data.size = 0.7
     rim_obj = bpy.data.objects.new(name="Rim_Light", object_data=rim_data)
     rim_obj.location = (-0.35, 0.30, 0.25)
-    rim_obj.rotation_euler = Euler((math.radians(-35), math.radians(-20), math.radians(-135)), 'XYZ')
+    rim_obj.rotation_euler = Euler(
+        (math.radians(-35), math.radians(-20), math.radians(-135)), "XYZ"
+    )
     bpy.context.scene.collection.objects.link(rim_obj)
 
     # Top Fill Light (Gentle downward specular glow)
@@ -71,13 +78,15 @@ def setup_studio_environment():
     fill_data.size = 0.8
     fill_obj = bpy.data.objects.new(name="Fill_Light", object_data=fill_data)
     fill_obj.location = (0.0, 0.0, 0.45)
-    fill_obj.rotation_euler = Euler((0, 0, 0), 'XYZ')
+    fill_obj.rotation_euler = Euler((0, 0, 0), "XYZ")
     bpy.context.scene.collection.objects.link(fill_obj)
 
     # Dark Carbon Pedestal / Reflective Studio Floor
     mat_floor = bpy.data.materials.new(name="Mat_Floor")
     mat_floor.use_nodes = True
-    bsdf_floor = next((n for n in mat_floor.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    bsdf_floor = next(
+        (n for n in mat_floor.node_tree.nodes if n.type == "BSDF_PRINCIPLED"), None
+    )
     if bsdf_floor:
         bsdf_floor.inputs["Base Color"].default_value = (0.02, 0.022, 0.028, 1.0)
         bsdf_floor.inputs["Metallic"].default_value = 0.88
@@ -90,7 +99,12 @@ def setup_studio_environment():
 
     # Render settings: EEVEE Next with high sampling
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items else "BLENDER_EEVEE"
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE_NEXT"
+        in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+        else "BLENDER_EEVEE"
+    )
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
     scene.render.image_settings.file_format = "PNG"
@@ -127,32 +141,116 @@ def main():
     setup_studio_environment()
 
     # Recreate procedural textures and materials
-    t_fade = generate_all_knives.create_texture_image("Tex_Fade", 256, 256, generate_all_knives.tex_fade)
-    t_marble = generate_all_knives.create_texture_image("Tex_Marble_Fade", 256, 256, generate_all_knives.tex_marble_fade)
-    t_case = generate_all_knives.create_texture_image("Tex_Case_Hardened", 256, 256, generate_all_knives.tex_case_hardened)
-    t_crimson = generate_all_knives.create_texture_image("Tex_Crimson_Web", 256, 256, generate_all_knives.tex_crimson_web)
-    t_lore = generate_all_knives.create_texture_image("Tex_Lore", 256, 256, generate_all_knives.tex_lore_gold)
+    t_fade = generate_all_knives.create_texture_image(
+        "Tex_Fade", 256, 256, generate_all_knives.tex_fade
+    )
+    t_marble = generate_all_knives.create_texture_image(
+        "Tex_Marble_Fade", 256, 256, generate_all_knives.tex_marble_fade
+    )
+    t_case = generate_all_knives.create_texture_image(
+        "Tex_Case_Hardened", 256, 256, generate_all_knives.tex_case_hardened
+    )
+    t_crimson = generate_all_knives.create_texture_image(
+        "Tex_Crimson_Web", 256, 256, generate_all_knives.tex_crimson_web
+    )
+    t_lore = generate_all_knives.create_texture_image(
+        "Tex_Lore", 256, 256, generate_all_knives.tex_lore_gold
+    )
 
-    mat_steel = generate_all_knives.create_pbr_material("Mat_Steel", (0.85, 0.86, 0.88), metallic=0.96, roughness=0.20)
-    mat_edge = generate_all_knives.create_pbr_material("Mat_Edge", (0.95, 0.96, 0.98), metallic=0.98, roughness=0.10)
-    mat_grip = generate_all_knives.create_pbr_material("Mat_Grip", (0.12, 0.13, 0.15), metallic=0.10, roughness=0.65)
-    mat_guard = generate_all_knives.create_pbr_material("Mat_Guard", (0.12, 0.13, 0.15), metallic=0.75, roughness=0.35)
-    mat_pommel = generate_all_knives.create_pbr_material("Mat_Pommel", (0.45, 0.46, 0.48), metallic=0.90, roughness=0.30)
+    mat_steel = generate_all_knives.create_pbr_material(
+        "Mat_Steel", (0.85, 0.86, 0.88), metallic=0.96, roughness=0.20
+    )
+    mat_edge = generate_all_knives.create_pbr_material(
+        "Mat_Edge", (0.95, 0.96, 0.98), metallic=0.98, roughness=0.10
+    )
+    mat_grip = generate_all_knives.create_pbr_material(
+        "Mat_Grip", (0.12, 0.13, 0.15), metallic=0.10, roughness=0.65
+    )
+    mat_guard = generate_all_knives.create_pbr_material(
+        "Mat_Guard", (0.12, 0.13, 0.15), metallic=0.75, roughness=0.35
+    )
+    mat_pommel = generate_all_knives.create_pbr_material(
+        "Mat_Pommel", (0.45, 0.46, 0.48), metallic=0.90, roughness=0.30
+    )
 
-    mat_fade = generate_all_knives.create_pbr_material("Mat_Skin_Fade", (0.9, 0.5, 0.5), metallic=0.98, roughness=0.15, tex_img=t_fade)
-    mat_marble = generate_all_knives.create_pbr_material("Mat_Skin_Marble", (0.8, 0.5, 0.5), metallic=0.98, roughness=0.15, tex_img=t_marble)
-    mat_case = generate_all_knives.create_pbr_material("Mat_Skin_CaseHardened", (0.4, 0.6, 0.9), metallic=0.95, roughness=0.18, tex_img=t_case)
-    mat_crimson = generate_all_knives.create_pbr_material("Mat_Skin_Crimson", (0.8, 0.1, 0.1), metallic=0.85, roughness=0.22, tex_img=t_crimson)
-    mat_lore = generate_all_knives.create_pbr_material("Mat_Skin_Lore", (0.98, 0.82, 0.20), metallic=0.98, roughness=0.12, tex_img=t_lore)
-    mat_paracord = generate_all_knives.create_pbr_material("Mat_Paracord", (0.14, 0.16, 0.14), metallic=0.10, roughness=0.85)
+    mat_fade = generate_all_knives.create_pbr_material(
+        "Mat_Skin_Fade", (0.9, 0.5, 0.5), metallic=0.98, roughness=0.15, tex_img=t_fade
+    )
+    mat_marble = generate_all_knives.create_pbr_material(
+        "Mat_Skin_Marble",
+        (0.8, 0.5, 0.5),
+        metallic=0.98,
+        roughness=0.15,
+        tex_img=t_marble,
+    )
+    mat_case = generate_all_knives.create_pbr_material(
+        "Mat_Skin_CaseHardened",
+        (0.4, 0.6, 0.9),
+        metallic=0.95,
+        roughness=0.18,
+        tex_img=t_case,
+    )
+    mat_crimson = generate_all_knives.create_pbr_material(
+        "Mat_Skin_Crimson",
+        (0.8, 0.1, 0.1),
+        metallic=0.85,
+        roughness=0.22,
+        tex_img=t_crimson,
+    )
+    mat_lore = generate_all_knives.create_pbr_material(
+        "Mat_Skin_Lore",
+        (0.98, 0.82, 0.20),
+        metallic=0.98,
+        roughness=0.12,
+        tex_img=t_lore,
+    )
+    mat_paracord = generate_all_knives.create_pbr_material(
+        "Mat_Paracord", (0.14, 0.16, 0.14), metallic=0.10, roughness=0.85
+    )
 
     single_shots = [
-        ("Default Tactical Tanto Knife", "showcase_knife_default_vanilla.png", lambda: generate_all_knives.build_default_knife(mat_steel, mat_edge, mat_grip, mat_guard, mat_pommel)),
-        ("Karambit | Fade", "showcase_knife_karambit_fade.png", lambda: generate_all_knives.build_karambit(mat_fade, mat_edge, mat_grip, mat_pommel)),
-        ("Butterfly Knife | Marble Fade", "showcase_knife_butterfly_marble.png", lambda: generate_all_knives.build_butterfly(mat_marble, mat_edge, mat_grip, mat_guard)),
-        ("M9 Bayonet | Lore", "showcase_knife_bayonet_lore.png", lambda: generate_all_knives.build_bayonet(mat_lore, mat_edge, mat_grip, mat_guard, mat_pommel)),
-        ("Skeleton Knife | Crimson Web", "showcase_knife_skeleton_crimson.png", lambda: generate_all_knives.build_skeleton_knife(mat_crimson, mat_edge, mat_paracord, mat_guard)),
-        ("Huntsman Knife | Case Hardened", "showcase_knife_huntsman_case_hardened.png", lambda: generate_all_knives.build_huntsman(mat_case, mat_edge, mat_grip, mat_pommel)),
+        (
+            "Default Tactical Tanto Knife",
+            "showcase_knife_default_vanilla.png",
+            lambda: generate_all_knives.build_default_knife(
+                mat_steel, mat_edge, mat_grip, mat_guard, mat_pommel
+            ),
+        ),
+        (
+            "Karambit | Fade",
+            "showcase_knife_karambit_fade.png",
+            lambda: generate_all_knives.build_karambit(
+                mat_fade, mat_edge, mat_grip, mat_pommel
+            ),
+        ),
+        (
+            "Butterfly Knife | Marble Fade",
+            "showcase_knife_butterfly_marble.png",
+            lambda: generate_all_knives.build_butterfly(
+                mat_marble, mat_edge, mat_grip, mat_guard
+            ),
+        ),
+        (
+            "M9 Bayonet | Lore",
+            "showcase_knife_bayonet_lore.png",
+            lambda: generate_all_knives.build_bayonet(
+                mat_lore, mat_edge, mat_grip, mat_guard, mat_pommel
+            ),
+        ),
+        (
+            "Skeleton Knife | Crimson Web",
+            "showcase_knife_skeleton_crimson.png",
+            lambda: generate_all_knives.build_skeleton_knife(
+                mat_crimson, mat_edge, mat_paracord, mat_guard
+            ),
+        ),
+        (
+            "Huntsman Knife | Case Hardened",
+            "showcase_knife_huntsman_case_hardened.png",
+            lambda: generate_all_knives.build_huntsman(
+                mat_case, mat_edge, mat_grip, mat_pommel
+            ),
+        ),
     ]
 
     print("=== [2/2] Rendering Individual Knife Showcases ===")
@@ -167,11 +265,15 @@ def main():
         print(f"\nBuilding & Positioning {title}...")
         knife = build_fn()
         # Rotate so the broad flat side faces the camera with a dynamic angle
-        knife.rotation_euler = Euler((math.radians(12.0), math.radians(25.0), math.radians(72.0)), 'XYZ')
+        knife.rotation_euler = Euler(
+            (math.radians(12.0), math.radians(25.0), math.radians(72.0)), "XYZ"
+        )
         knife.location = Vector((0.0, 0.01, 0.01))
 
         # Position camera looking directly at the broad face from a 3/4 perspective
-        render_camera_shot("Cam_Studio", (0.02, -0.36, 0.14), (0.0, 0.01, 0.01), filename)
+        render_camera_shot(
+            "Cam_Studio", (0.02, -0.36, 0.14), (0.0, 0.01, 0.01), filename
+        )
 
     # --- Master Armory Lineup ---
     print("\n=== Building Master Armory Lineup (All 6 Knives) ===")
@@ -182,19 +284,56 @@ def main():
         bpy.data.collections.remove(col)
 
     knives_configs = [
-        (generate_all_knives.build_default_knife(mat_steel, mat_edge, mat_grip, mat_guard, mat_pommel), -0.32),
-        (generate_all_knives.build_karambit(mat_fade, mat_edge, mat_grip, mat_pommel), -0.19),
-        (generate_all_knives.build_butterfly(mat_marble, mat_edge, mat_grip, mat_guard), -0.06),
-        (generate_all_knives.build_bayonet(mat_lore, mat_edge, mat_grip, mat_guard, mat_pommel), 0.07),
-        (generate_all_knives.build_skeleton_knife(mat_crimson, mat_edge, mat_paracord, mat_guard), 0.20),
-        (generate_all_knives.build_huntsman(mat_case, mat_edge, mat_grip, mat_pommel), 0.33),
+        (
+            generate_all_knives.build_default_knife(
+                mat_steel, mat_edge, mat_grip, mat_guard, mat_pommel
+            ),
+            -0.32,
+        ),
+        (
+            generate_all_knives.build_karambit(
+                mat_fade, mat_edge, mat_grip, mat_pommel
+            ),
+            -0.19,
+        ),
+        (
+            generate_all_knives.build_butterfly(
+                mat_marble, mat_edge, mat_grip, mat_guard
+            ),
+            -0.06,
+        ),
+        (
+            generate_all_knives.build_bayonet(
+                mat_lore, mat_edge, mat_grip, mat_guard, mat_pommel
+            ),
+            0.07,
+        ),
+        (
+            generate_all_knives.build_skeleton_knife(
+                mat_crimson, mat_edge, mat_paracord, mat_guard
+            ),
+            0.20,
+        ),
+        (
+            generate_all_knives.build_huntsman(
+                mat_case, mat_edge, mat_grip, mat_pommel
+            ),
+            0.33,
+        ),
     ]
 
     for k_obj, x_pos in knives_configs:
         k_obj.location = Vector((x_pos, 0.0, 0.005))
-        k_obj.rotation_euler = Euler((math.radians(15.0), math.radians(18.0), math.radians(70.0)), 'XYZ')
+        k_obj.rotation_euler = Euler(
+            (math.radians(15.0), math.radians(18.0), math.radians(70.0)), "XYZ"
+        )
 
-    render_camera_shot("Cam_Armory", (0.0, -0.76, 0.28), (0.0, 0.0, 0.01), "showcase_knife_collection_hero.png")
+    render_camera_shot(
+        "Cam_Armory",
+        (0.0, -0.76, 0.28),
+        (0.0, 0.0, 0.01),
+        "showcase_knife_collection_hero.png",
+    )
 
     print("\nAll Knife Showcases Rendered Successfully!")
 

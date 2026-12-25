@@ -275,7 +275,10 @@ impl BenchRun {
                 .iter()
                 .map(|&phase| {
                     let v: Vec<f64> = self.samples.iter().map(|s| s.phases.get(phase)).collect();
-                    (phase.name(), (percentile(&v, 99.0) * 1000.0).round() / 1000.0)
+                    (
+                        phase.name(),
+                        (percentile(&v, 99.0) * 1000.0).round() / 1000.0,
+                    )
                 })
                 .collect(),
             framings: self

@@ -160,7 +160,11 @@ export function ChatBox(props: ChatBoxProps) {
             onKeyDown={onKeyDown}
             onBlur={props.onClose}
             aria-label={props.channel === 'team' ? 'Message your team' : 'Message everyone'}
-            placeholder={props.channel === 'team' ? 'Message your team…' : 'Message everyone…'}
+            placeholder={
+              props.channel === 'team'
+                ? 'Message your team… (!song <name> for DJ)'
+                : 'Message everyone… (!song <name> for DJ)'
+            }
             autoComplete="off"
             spellCheck
             dir="auto"

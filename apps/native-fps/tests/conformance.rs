@@ -28,10 +28,10 @@ use std::path::PathBuf;
 
 use hassault_native::api::{apply_spray, Entity, MapInfo, ThrowPhysics, WeaponSpec};
 use hassault_native::arc;
-use hassault_native::summary::{MatchTally, Summary};
 use hassault_native::physics::{
     apply_impulse, spawn_at, step, MoveInput, PlayerState, Spawn, KNIFE_SPEED_BOOST,
 };
+use hassault_native::summary::{MatchTally, Summary};
 use hassault_native::trace::{
     aim_vector, damage_at, falloff_start, ray_hits_body_sized, raycast_world_face, BODY_HEIGHT,
 };
@@ -172,6 +172,7 @@ fn movement_matches_the_server_and_the_browser_client() {
                     sprint: false,
                     knife: b(raw, "knife", false),
                     knife_boost: f(raw, "knife_boost", KNIFE_SPEED_BOOST),
+                    noclip: false,
                 },
                 f(raw, "dt", 0.0),
             );
@@ -325,7 +326,11 @@ fn shot_geometry_matches_the_server_and_the_browser_client() {
             origin,
             direction,
             vec3(&case["feet"]),
-            f(case, "radius", hassault_native::api::HitboxSpec::default().radius),
+            f(
+                case,
+                "radius",
+                hassault_native::api::HitboxSpec::default().radius,
+            ),
             f(case, "height", BODY_HEIGHT),
         );
         match case["expect"].as_f64() {
@@ -505,14 +510,16 @@ fn throw_previews_match_the_server_and_the_browser_client() {
     // one place a test may read them: the values the generator ran with.
     let physics = ThrowPhysics {
         gravity: 55.0,
-        throw_speed: 38.0,
+        throw_speed: 68.0,
         lob_scale: 0.42,
-        throw_inherit: 0.6,
-        throw_inherit_up: 1.25,
+        medium_scale: 0.72,
+        throw_inherit: 0.75,
+        throw_inherit_up: 1.65,
+        throw_jump_forward: 0.55,
         throw_forward: 1.3,
         throw_drop: 0.35,
         rest_speed: 1.2,
-        substep: 1.0 / 120.0,
+        substep: 1.0 / 160.0,
         max_substeps: 64,
     };
 
@@ -621,7 +628,10 @@ fn the_flash_curve_matches_the_server_and_the_browser_client() {
             let loose = 1e-3_f32;
             assert!((state.hold - w("hold")).abs() < loose, "step {i}: hold");
             assert!((state.fade - w("fade")).abs() < loose, "step {i}: fade");
-            assert!((state.alpha() - w("alpha")).abs() < loose, "step {i}: alpha");
+            assert!(
+                (state.alpha() - w("alpha")).abs() < loose,
+                "step {i}: alpha"
+            );
         }
     }
 }
@@ -1001,7 +1011,11 @@ fn the_render_clock_runs_on_the_shared_constants() {
     ] {
         assert_eq!(c[key].as_f64(), Some(ours), "{key}");
     }
-    assert_eq!(c.as_object().unwrap().len(), 11, "a constant this port does not pin");
+    assert_eq!(
+        c.as_object().unwrap().len(),
+        11,
+        "a constant this port does not pin"
+    );
 }
 
 #[test]
@@ -1037,9 +1051,18 @@ fn the_render_clock_matches_the_reference() {
                 let at = p["at"].as_f64().unwrap();
                 let rt = clock.render_time(at).unwrap();
                 let d = clock.delay(at).unwrap();
-                let (want_rt, want_d) = (p["renderTime"].as_f64().unwrap(), p["delay"].as_f64().unwrap());
-                assert!((rt - want_rt).abs() < tol, "{name} @ {at}: render {rt} vs {want_rt}");
-                assert!((d - want_d).abs() < tol, "{name} @ {at}: delay {d} vs {want_d}");
+                let (want_rt, want_d) = (
+                    p["renderTime"].as_f64().unwrap(),
+                    p["delay"].as_f64().unwrap(),
+                );
+                assert!(
+                    (rt - want_rt).abs() < tol,
+                    "{name} @ {at}: render {rt} vs {want_rt}"
+                );
+                assert!(
+                    (d - want_d).abs() < tol,
+                    "{name} @ {at}: delay {d} vs {want_d}"
+                );
             }
         }
         assert_eq!(next, probes.len(), "{name}: probes not reached");

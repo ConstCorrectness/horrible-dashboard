@@ -687,7 +687,9 @@ def knuckle_guard(mats):
             row.append(bm.verts.new((lift, y, z)))
         rows.append(row)
     top = rows
-    bottom = [[bm.verts.new((v.co.x - 0.008, v.co.y, v.co.z)) for v in row] for row in rows]
+    bottom = [
+        [bm.verts.new((v.co.x - 0.008, v.co.y, v.co.z)) for v in row] for row in rows
+    ]
     for grid, flip in ((top, False), (bottom, True)):
         for i in range(len(grid) - 1):
             for k in range(len(zs) - 1):
@@ -697,7 +699,9 @@ def knuckle_guard(mats):
     last = len(ys) - 1
     for k in range(len(zs) - 1):
         bm.faces.new([top[0][k + 1], top[0][k], bottom[0][k], bottom[0][k + 1]])
-        bm.faces.new([top[last][k], top[last][k + 1], bottom[last][k + 1], bottom[last][k]])
+        bm.faces.new(
+            [top[last][k], top[last][k + 1], bottom[last][k + 1], bottom[last][k]]
+        )
     for i in range(len(ys) - 1):
         bm.faces.new([top[i + 1][0], top[i][0], bottom[i][0], bottom[i + 1][0]])
         bm.faces.new([top[i][-1], top[i + 1][-1], bottom[i + 1][-1], bottom[i][-1]])
@@ -948,7 +952,9 @@ def render_preview(path, rig):
         for view, loc in views.items():
             cam.location = loc
             cam.rotation_euler = (target - loc).to_track_quat("-Z", "Z").to_euler()
-            scene.render.filepath = str(stem.with_name(f"{stem.stem}-{view}-{int(curl)}.png"))
+            scene.render.filepath = str(
+                stem.with_name(f"{stem.stem}-{view}-{int(curl)}.png")
+            )
             bpy.ops.render.render(write_still=True)
     print(f"Previews beside {path}")
 

@@ -230,7 +230,7 @@ class AgentPolicy:
                 )
 
         from backend.modules.agent import providers as P
-        from backend.modules.agent.routes import _load_config
+        from backend.modules.agent.routes import _endpoint_for, _load_config
 
         config = _load_config()
         if config is None:
@@ -242,7 +242,7 @@ class AgentPolicy:
                 )
             return None
         info = P.provider_for(config.provider)
-        endpoint = config.endpoint or info.default_endpoint
+        endpoint = _endpoint_for(info, config)
         async with httpx.AsyncClient(timeout=45.0) as client:
 
             async def chat(

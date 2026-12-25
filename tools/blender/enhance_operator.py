@@ -179,12 +179,21 @@ def core(points, around, bin_size, bridge=3):
         filled = counts >= floor
         a = b = at
         while True:
-            step = next((k for k in range(1, bridge + 2) if a - k >= 0 and filled[a - k]), None)
+            step = next(
+                (k for k in range(1, bridge + 2) if a - k >= 0 and filled[a - k]), None
+            )
             if step is None:
                 break
             a -= step
         while True:
-            step = next((k for k in range(1, bridge + 2) if b + k < len(counts) and filled[b + k]), None)
+            step = next(
+                (
+                    k
+                    for k in range(1, bridge + 2)
+                    if b + k < len(counts) and filled[b + k]
+                ),
+                None,
+            )
             if step is None:
                 break
             b += step

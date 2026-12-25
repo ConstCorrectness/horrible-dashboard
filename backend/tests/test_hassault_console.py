@@ -240,7 +240,7 @@ async def test_give_fills_the_magazine_and_the_reserve(
 
 
 @pytest.mark.anyio
-@pytest.mark.parametrize("query", ["ak47", "carbine", "subgun", "99", "-1"])
+@pytest.mark.parametrize("query", ["bazooka", "carbine", "subgun", "99", "-1"])
 async def test_give_refuses_a_weapon_that_does_not_exist(
     fresh_registry: ConsoleRegistry, room_with_player, query
 ) -> None:
@@ -289,7 +289,8 @@ def test_resolve_slot_accepts_the_three_things_a_person_types() -> None:
     assert weapons.resolve_slot("sniper") == 4
     assert weapons.resolve_slot("Sniper Rifle") == 4
     assert weapons.resolve_slot("4") == 4
-    assert weapons.resolve_slot("ak47") is None
+    assert weapons.resolve_slot("ak47") == 12
+    assert weapons.resolve_slot("bazooka") is None
     assert weapons.resolve_slot(str(len(weapons.WEAPONS))) is None
     assert weapons.resolve_slot("") is None
 

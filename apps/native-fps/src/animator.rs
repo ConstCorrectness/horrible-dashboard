@@ -421,7 +421,8 @@ impl Actor {
         let weight = gait.weight as f32;
         let heading = row.yaw + gait.hip_yaw as f32;
         // Cube (x, y) is render (x, z).
-        let ground = |angle: f32| to_model.transform_vector3(Vec3::new(angle.cos(), 0.0, angle.sin()));
+        let ground =
+            |angle: f32| to_model.transform_vector3(Vec3::new(angle.cos(), 0.0, angle.sin()));
         let forward = ground(heading);
         let side = ground(heading + std::f32::consts::FRAC_PI_2);
 
@@ -468,7 +469,13 @@ impl Actor {
             // Thigh onto the solved knee, then shin onto the ankle: two
             // shortest-arc turns, which leave each bone's own twist as the
             // clip had it.
-            swing(pose, op, &[chain.up], knee_at - hip, (knee - hip).normalize());
+            swing(
+                pose,
+                op,
+                &[chain.up],
+                knee_at - hip,
+                (knee - hip).normalize(),
+            );
             let knee_at = pose.global_position(chain.knee);
             swing(
                 pose,
@@ -927,7 +934,11 @@ mod tests {
     /// How far the head is cocked to one side: the height of its ear-to-ear
     /// axis, which is zero on a level head.
     fn head_tilt(squad: &Squad, r: &PlayerRow) -> f32 {
-        let rig = if r.team == 1 { &squad.rig_t } else { &squad.rig };
+        let rig = if r.team == 1 {
+            &squad.rig_t
+        } else {
+            &squad.rig
+        };
         let pose = &squad.actors[&r.id].pose;
         let (forward, up) = rig.head_axes.expect("head axes");
         let head = pose.global_rotation(*rig.neck.last().expect("head"));
@@ -936,7 +947,11 @@ mod tests {
 
     /// Which way the barrel and the face point, in world space.
     fn aim_of(squad: &Squad, r: &PlayerRow) -> (Vec3, Vec3) {
-        let rig = if r.team == 1 { &squad.rig_t } else { &squad.rig };
+        let rig = if r.team == 1 {
+            &squad.rig_t
+        } else {
+            &squad.rig
+        };
         let pose = &squad.actors[&r.id].pose;
         let model = model_matrix(r);
         let hand = pose.global_rotation(rig.hand.expect("hand"));
@@ -984,7 +999,8 @@ mod tests {
                             // crossfade or a stride is exactly when the old
                             // fixed lean drifted off.
                             let (barrel, face) = aim_of(&squad, &r);
-                            let at = format!("team {team}, {name}, pitch {pitch}, yaw {yaw}, frame {i}");
+                            let at =
+                                format!("team {team}, {name}, pitch {pitch}, yaw {yaw}, frame {i}");
                             assert!(off_the_look(barrel, &r) < 3.0, "{at}: barrel {barrel}");
                             assert!(off_the_look(face, &r) < 3.0, "{at}: face {face}");
                             assert!(head_tilt(&squad, &r) < 0.05, "{at}: head cocked");

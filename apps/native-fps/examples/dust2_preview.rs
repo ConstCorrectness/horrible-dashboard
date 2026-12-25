@@ -25,7 +25,10 @@ const OUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let path = args.first().cloned().unwrap_or_else(|| "dust2_preview.png".into());
+    let path = args
+        .first()
+        .cloned()
+        .unwrap_or_else(|| "dust2_preview.png".into());
     let num = |i: usize, default: f32| args.get(i).and_then(|v| v.parse().ok()).unwrap_or(default);
     let camera = Camera {
         x: num(1, 110.0),
@@ -43,7 +46,12 @@ fn main() {
 /// `PREVIEW_SHARPEN=0.3`, `PREVIEW_FXAA=1`, `PREVIEW_DITHER=1`. All off unset,
 /// which is `display_once`.
 fn preview_look() -> hassault_native::post::PostLook {
-    let num = |key: &str| std::env::var(key).ok().and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0);
+    let num = |key: &str| {
+        std::env::var(key)
+            .ok()
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(0.0)
+    };
     let flag = |key: &str| std::env::var(key).map(|v| v == "1").unwrap_or(false);
     hassault_native::post::PostLook {
         bloom: num("PREVIEW_BLOOM"),
@@ -94,10 +102,17 @@ async fn run(path: &str, camera: Camera) {
     let map_name = map_name.as_str();
 
     let m3d = world.to_mesh_data();
-    println!("loaded map {}: {} collision vertices", map_name, world.col_vertices.len());
+    println!(
+        "loaded map {}: {} collision vertices",
+        map_name,
+        world.col_vertices.len()
+    );
 
     let verts = mesh_vertices(&m3d);
-    println!("generated {} render vertices with PBR attributes", verts.len());
+    println!(
+        "generated {} render vertices with PBR attributes",
+        verts.len()
+    );
 
     let instance = wgpu::Instance::default();
     let adapter = instance
@@ -137,10 +152,10 @@ async fn run(path: &str, camera: Camera) {
     let mut camera_uniform = [0.0f32; 40];
     camera_uniform[0..16].copy_from_slice(vp.as_ref());
     camera_uniform[16] = atmosphere.fog_density;
-    camera_uniform[17] = 2.0;    // detail (sun + fill + hemisphere)
-    camera_uniform[18] = 0.0;    // height
-    camera_uniform[19] = 1.0;    // receives shadow
-    camera_uniform[20] = 1.0;    // reveal progress (1.0 = fully visible)
+    camera_uniform[17] = 2.0; // detail (sun + fill + hemisphere)
+    camera_uniform[18] = 0.0; // height
+    camera_uniform[19] = 1.0; // receives shadow
+    camera_uniform[20] = 1.0; // reveal progress (1.0 = fully visible)
     camera_uniform[21] = 0.0;
     camera_uniform[22] = 0.0;
     camera_uniform[23] = 1000.0; // reveal radius
@@ -180,13 +195,24 @@ async fn run(path: &str, camera: Camera) {
         &world_buffer,
         verts.len() as u32,
         (
-            glam::Vec3::new(world.bounds.min[0], world.bounds.min[1], world.bounds.min[2]),
-            glam::Vec3::new(world.bounds.max[0], world.bounds.max[1], world.bounds.max[2]),
+            glam::Vec3::new(
+                world.bounds.min[0],
+                world.bounds.min[1],
+                world.bounds.min[2],
+            ),
+            glam::Vec3::new(
+                world.bounds.max[0],
+                world.bounds.max[1],
+                world.bounds.max[2],
+            ),
         ),
         atmosphere.sun_direction(),
         // `PREVIEW_SHADOW=4096` for the High preset's edge; 2048 unset.
         hassault_native::shadow::ShadowQuality {
-            size: std::env::var("PREVIEW_SHADOW").ok().and_then(|v| v.parse().ok()).unwrap_or(2048),
+            size: std::env::var("PREVIEW_SHADOW")
+                .ok()
+                .and_then(|v| v.parse().ok())
+                .unwrap_or(2048),
             ..Default::default()
         },
     );

@@ -172,6 +172,7 @@ MAX_NOISE_PER_TICK = 48
 #: rather than the whole pouch, short enough that a smoke-then-flash entry is
 #: still a thing you can do.
 THROW_COOLDOWN = 0.9
+PRACTICE_THROW_COOLDOWN = 0.35
 
 #: Grenades allowed in the air per room, and zones alive at once. Both are the
 #: same kind of bound as `MAX_FX_PER_TICK`: the packet carries all of them, and
@@ -368,6 +369,10 @@ class Command:
     lob: bool = False
     """Fractional throw power: 1.0 overhand, 0.72 medium, 0.42 underhand."""
     throw_power: float | None = None
+    """Frame-exact atomic jump+throw combo (guarantees `JUMP_SPEED` inheritance)."""
+    jump_throw: bool = False
+    """Practice-only fly toggle; ignored unless the room is in practice/cheats."""
+    noclip: bool = False
     """Hold the action key: plant, defuse, take a flag, return one.
 
     **One flag, not three.** All of those are "hold the action key where I am
@@ -483,6 +488,8 @@ class MatchPlayer:
     #: `Defuse._sellable` instead, which checks that what was sold is still held.
     purchased: set[int] = field(default_factory=set)
     paid_prices: dict[int, int] = field(default_factory=dict)
+    #: Whether this player is allowed to fly through geometry (`player.noclip`).
+    noclip: bool = False
     #: Objectives completed: flags captured, bombs planted or defused.
     #:
     #: On `MatchPlayer` rather than in a dict the mode keeps, for the reason
@@ -616,6 +623,7 @@ class MatchPlayer:
     #: same reason: commands arrive batched, and a wall clock would let a
     #: stuttering client throw faster than a smooth one.
     last_throw_at: float = -999.0
+    last_throw: dict[str, Any] | None = None
     #: The flashbang this player is under: how white at its height, and how
     #: much of its hold and fade is left, in seconds of room time. Per-player
     #: rather than a broadcast effect — see `grenades.flash_effect`. `flash`
@@ -944,6 +952,22 @@ class RoomSettings:
     knife_speed_boost: float = physics.KNIFE_SPEED_BOOST
     recoil_scale: float = 1.0
     recoil_push: float = 0.0
+    practice: bool = False
+    infinite_ammo: bool = False
+    infinite_nades: bool = False
+    grenade_trajectory: bool = False
+    show_lineup_guides: bool = False
+    show_hitboxes: bool = False
+
+    def to_bool_map(self) -> dict[str, bool]:
+        return {
+            "practice": self.practice,
+            "infinite_ammo": self.infinite_ammo,
+            "infinite_nades": self.infinite_nades,
+            "grenade_trajectory": self.grenade_trajectory,
+            "show_lineup_guides": self.show_lineup_guides,
+            "show_hitboxes": self.show_hitboxes,
+        }
 
 
 @dataclass
@@ -1030,6 +1054,7 @@ class MatchRoom:
         self.scores: list[int] = [0, 0]
         self.mode: GameMode = mode if mode is not None else modes.build()
         self.settings: RoomSettings = RoomSettings()
+        self.host_id: str = ""
         self._round_kills: int = 0
         #: Flag stands and bomb sites, already resolved onto the floor. Optional
         #: and empty by default for the same reason `items` is: a room built out
@@ -1080,6 +1105,8 @@ class MatchRoom:
         self.rng = random.Random(room_id)
         #: `server.bots.freeze`: bots produce no input while set (see `_think`).
         self.bots_frozen = False
+        #: `server.cheats`: allow cheat CVars (noclip, god, etc.) in non-ranked rooms.
+        self.cheats_enabled = False
         from backend.modules.hassault.replay import ReplayRecorder
 
         # `None` when the server hosting the room keeps no replays — the public
@@ -1196,7 +1223,9 @@ class MatchRoom:
         opponents = len(others) or (1 if player.faced_opponents else 0)
         human_opponents = sum(1 for p in others if not p.is_bot)
         won, mvp = self.mode.outcome_for(self, player)
-        recordable = results.is_recordable(
+        recordable = getattr(
+            self.mode, "id", ""
+        ) != "practice" and results.is_recordable(
             {
                 "opponents": opponents,
                 "kills": player.kills,
@@ -1394,25 +1423,64 @@ class MatchRoom:
                     if frozen:
                         player.state.vel_x = 0.0
                         player.state.vel_y = 0.0
-                    physics.step(
-                        self.world,
-                        player.state,
-                        MoveInput(
-                            forward=0.0 if frozen else command.forward,
-                            strafe=0.0 if frozen else command.strafe,
-                            jump=False if frozen else command.jump,
-                            crouch=command.crouch,
-                            walk=command.walk,
-                            yaw=command.yaw,
-                            pitch=command.pitch,
-                            dt=dt,
-                            seq=command.seq,
-                            knife=(player.weapon == 0),
-                            knife_boost=self.settings.knife_speed_boost,
-                            subtick=command.subtick,
-                        ),
-                        dt,
-                    )
+                    if (command.noclip or player.noclip) and (
+                        self.settings.practice
+                        or self.cheats_enabled
+                        or (not getattr(self, "ranked", False) and player.noclip)
+                    ):
+                        # Authoritative noclip: fly freely along aim vector without collisions
+                        # in practice, cheat-enabled, or non-ranked rooms where player.noclip is set.
+                        cp = math.cos(command.pitch)
+                        fx = math.cos(command.yaw) * cp
+                        fy = math.sin(command.yaw) * cp
+                        fz = math.sin(command.pitch)
+                        sx = -math.sin(command.yaw)
+                        sy = math.cos(command.yaw)
+                        speed = physics.MOVE_SPEED * 1.8
+                        player.state.x += (
+                            (fx * command.forward + sx * command.strafe) * speed * dt
+                        )
+                        player.state.y += (
+                            (fy * command.forward + sy * command.strafe) * speed * dt
+                        )
+                        player.state.z += (
+                            (
+                                fz * command.forward
+                                + (
+                                    1.0
+                                    if command.jump
+                                    else (-1.0 if command.crouch else 0.0)
+                                )
+                            )
+                            * speed
+                            * dt
+                        )
+                        player.state.vel_x = 0.0
+                        player.state.vel_y = 0.0
+                        player.state.vel_z = 0.0
+                        player.state.on_ground = False
+                    else:
+                        physics.step(
+                            self.world,
+                            player.state,
+                            MoveInput(
+                                forward=0.0 if frozen else command.forward,
+                                strafe=0.0 if frozen else command.strafe,
+                                jump=False
+                                if frozen
+                                else (command.jump or command.jump_throw),
+                                crouch=command.crouch,
+                                walk=command.walk,
+                                yaw=command.yaw,
+                                pitch=command.pitch,
+                                dt=dt,
+                                seq=command.seq,
+                                knife=(player.weapon == 0),
+                                knife_boost=self.settings.knife_speed_boost,
+                                subtick=command.subtick,
+                            ),
+                            dt,
+                        )
                     self._movement_consequences(player, before, was_airborne, now)
                     self._handle_combat(player, command, now, now_ms)
                 self._handle_ping(player, command, now)
@@ -2224,7 +2292,7 @@ class MatchRoom:
             self._begin_reload(player)
         if command.fire:
             self._fire(player, command, now, now_ms)
-        if command.throw:
+        if command.throw or command.jump_throw:
             self._throw(player, command)
 
     def _throw(self, player: MatchPlayer, command: Command) -> None:
@@ -2240,11 +2308,14 @@ class MatchRoom:
         spec = grenades.spec_at(slot)
         if spec is None:
             return
-        if player.sim_time - player.last_throw_at < THROW_COOLDOWN:
+        cooldown = (
+            PRACTICE_THROW_COOLDOWN if self.settings.infinite_nades else THROW_COOLDOWN
+        )
+        if player.sim_time - player.last_throw_at < cooldown:
             return
         if len(self.nades) >= MAX_LIVE_GRENADES:
             return
-        if not player.nades.take(slot):
+        if not self.settings.infinite_nades and not player.nades.take(slot):
             return
         player.last_throw_at = player.sim_time
         # Throwing forfeits spawn protection, exactly as firing does: a grenade
@@ -2266,10 +2337,30 @@ class MatchRoom:
             (state.vel_x, state.vel_y, state.vel_z),
             power=command.throw_power,
         )
+        player.last_throw = {
+            "slot": slot,
+            "origin": origin,
+            "velocity": velocity,
+            "yaw": command.yaw,
+            "pitch": command.pitch,
+            "lob": command.lob,
+            "power": command.throw_power,
+            "jump_throw": command.jump_throw,
+        }
+        self._spawn_grenade(player, spec, origin, velocity)
+
+    def _spawn_grenade(
+        self,
+        player: MatchPlayer,
+        spec: grenades.GrenadeSpec,
+        origin: tuple[float, float, float],
+        velocity: tuple[float, float, float],
+    ) -> None:
         self._nade_seq += 1
+        nade_id = f"{self.id}-n{self._nade_seq}"
         self.nades.append(
             grenades.Grenade(
-                id=f"{self.id}-n{self._nade_seq}",
+                id=nade_id,
                 spec=spec,
                 owner=player.id,
                 team=player.team,
@@ -2283,6 +2374,53 @@ class MatchRoom:
             )
         )
         self._noise(player, "throw", noise.JUMP_LOUDNESS * 0.8)
+        if self.settings.practice or self.settings.grenade_trajectory:
+            sim = grenades.simulate_throw_path(self.world, origin, velocity, spec)
+            self._emit(
+                {
+                    "kind": "nade_throw",
+                    "id": nade_id,
+                    "owner": player.id,
+                    "nadeKind": spec.kind,
+                    "origin": [
+                        round(origin[0], 2),
+                        round(origin[1], 2),
+                        round(origin[2], 2),
+                    ],
+                    "land": [
+                        round(sim.end_pos[0], 2),
+                        round(sim.end_pos[1], 2),
+                        round(sim.end_pos[2], 2),
+                    ],
+                    "bounces": [
+                        {
+                            "x": round(b.x, 2),
+                            "y": round(b.y, 2),
+                            "z": round(b.z, 2),
+                            "kind": b.kind,
+                        }
+                        for b in sim.bounces
+                    ],
+                }
+            )
+
+    def rethrow_last(self, player: MatchPlayer) -> bool:
+        """Re-throw `player`'s last recorded grenade from its exact origin and velocity."""
+        rec = player.last_throw
+        if rec is None:
+            return False
+        spec = grenades.spec_at(int(rec["slot"]))
+        if spec is None or len(self.nades) >= MAX_LIVE_GRENADES:
+            return False
+        self._spawn_grenade(player, spec, rec["origin"], rec["velocity"])
+        return True
+
+    def clear_utility(self) -> int:
+        """Clear all active flying grenades and smoke/fire zones in the room."""
+        cleared = len(self.nades) + len(self.zones)
+        self.nades.clear()
+        self.zones.clear()
+        return cleared
 
     def _handle_ping(self, player: MatchPlayer, command: Command, now: float) -> None:
         """Process a tactical ping / callout from player command.
@@ -2382,7 +2520,7 @@ class MatchRoom:
         )
         if player.sim_time - player.last_fire_at < fire_interval:
             return
-        if weapon.mag > 0:
+        if weapon.mag > 0 and not self.settings.infinite_ammo:
             if player.ammo.get(player.weapon, 0) <= 0:
                 # Out: start the reload rather than doing nothing, so holding the
                 # trigger through an empty magazine behaves the way it does in
@@ -3142,6 +3280,12 @@ class MatchRoom:
             raise ValueError("snapshot sentinel collided with payload data")
         return head, mid, tail
 
+    def room_settings_payload(self) -> dict[str, Any]:
+        return {
+            "settings": self.settings.to_bool_map(),
+            "hostId": self.host_id,
+        }
+
     def state_payload(self) -> dict[str, Any]:
         now = time.monotonic()
         return {
@@ -3164,6 +3308,7 @@ class MatchRoom:
             # fabric changes at all, because `fabric.handle_join` sends this
             # payload verbatim as a guest's welcome.
             "mode": self.mode.welcome_state(self),
+            "roomSettings": self.room_settings_payload(),
             # Who looks like what (`cosmetics.py`), once. Later changes arrive as
             # `joined` and `cosmetics` events; never in a snapshot.
             "cosmetics": self.cosmetics_payload(),
@@ -3838,6 +3983,8 @@ def parse_command(raw: Any) -> Command | None:
         # only the simulation knows — see `weapons.clamp_zoom`.
         scoped=max(0, int(_num(raw.get("scoped")))),
         throw=bool(raw.get("throw")),
+        jump_throw=bool(raw.get("jumpThrow") or raw.get("jump_throw")),
+        noclip=bool(raw.get("noclip")),
         use=bool(raw.get("use")),
         # Floored to `-1` for anything absent or nonsensical, so a bad value buys
         # nothing rather than picking an entry. The *upper* bound is deliberately

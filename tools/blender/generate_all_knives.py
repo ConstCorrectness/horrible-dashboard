@@ -448,7 +448,9 @@ def _fill(loops, spacing):
         y += spacing
     from mathutils.geometry import delaunay_2d_cdt
 
-    verts, _e, tris, *_ = delaunay_2d_cdt([Vector(c) for c in coords], edges, faces, 2, 1e-7)
+    verts, _e, tris, *_ = delaunay_2d_cdt(
+        [Vector(c) for c in coords], edges, faces, 2, 1e-7
+    )
     bm = bmesh.new()
     vs = [bm.verts.new((0.0, v[0], v[1])) for v in verts]
     for t in tris:
@@ -486,11 +488,18 @@ def slab(
     # for the fill to silently drop most of the shape.
     clean = []
     for p in outline:
-        if clean and abs(clean[-1][0] - p[0]) < 1e-7 and abs(clean[-1][1] - p[1]) < 1e-7:
+        if (
+            clean
+            and abs(clean[-1][0] - p[0]) < 1e-7
+            and abs(clean[-1][1] - p[1]) < 1e-7
+        ):
             clean[-1] = (p[0], p[1], clean[-1][2] or p[2])
             continue
         clean.append(p)
-    if abs(clean[0][0] - clean[-1][0]) < 1e-7 and abs(clean[0][1] - clean[-1][1]) < 1e-7:
+    if (
+        abs(clean[0][0] - clean[-1][0]) < 1e-7
+        and abs(clean[0][1] - clean[-1][1]) < 1e-7
+    ):
         clean.pop()
     outline = clean
     loops = [[(p[0], p[1]) for p in outline]] + [list(h) for h in holes]

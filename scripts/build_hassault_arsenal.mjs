@@ -766,6 +766,208 @@ async function buildBreacher(mats) {
   await exportGlb(b.toScene('BreacherShotgun'), join(PUBLIC_DIR, 'hassault-weapon-breacher.glb'));
 }
 
+// ---------------------------------------------------------------------------
+// 8. AK-47 (Classic 7.62×39mm) — `hassault-weapon-ak47.glb`
+// ---------------------------------------------------------------------------
+async function buildAk47(mats) {
+  const b = new PartBuilder();
+  // Iconic sloped laminated walnut stock & stamped steel buttplate (z: +0.06..-0.64)
+  b.box(0.09, 0.24, 0.05, mats.darkSteel, { pos: [0, 0.25, 0.04] }, [2, 4, 2]);
+  b.box(0.094, 0.21, 0.68, mats.walnut, { pos: [0, 0.28, -0.31], rot: [0.1, 0, 0] }, [3, 4, 8]);
+  // Wooden pistol grip (primary grip [0, 0.28, -0.58])
+  b.box(0.082, 0.30, 0.13, mats.walnut, { pos: [0, 0.16, -0.59], rot: [0.28, 0, 0] }, [2, 4, 3]);
+  b.box(0.032, 0.018, 0.14, mats.darkSteel, { pos: [0, 0.24, -0.71] });
+  // Stamped steel receiver & ribbed dust cover (z: -0.60..-1.34)
+  b.box(0.115, 0.19, 0.74, mats.darkSteel, { pos: [0, 0.38, -0.97] }, [3, 3, 8]);
+  b.box(0.102, 0.065, 0.66, mats.silverSteel, { pos: [0, 0.495, -0.94] }, [3, 2, 8]);
+  for (let r = 0; r < 4; r++) {
+    b.box(0.108, 0.012, 0.035, mats.darkSteel, { pos: [0, 0.528, -0.72 - r * 0.13] }, [2, 1, 1]);
+  }
+  // Right-side bolt carrier charging handle
+  b.box(0.05, 0.025, 0.075, mats.silverSteel, { pos: [0.075, 0.41, -1.04] });
+  // Classic curved 30-rd ribbed steel banana magazine
+  b.curvedMag({
+    width: 0.072,
+    depth: 0.165,
+    length: 0.58,
+    curveRad: 0.58,
+    startZ: -1.16,
+    startY: 0.29,
+    mat: mats.darkSteel,
+    ribs: 5,
+  });
+  // Lower & upper walnut handguard (support grip [0, 0.36, -1.58])
+  b.box(0.112, 0.125, 0.50, mats.walnut, { pos: [0, 0.35, -1.58] }, [3, 3, 6]);
+  b.box(0.095, 0.075, 0.46, mats.walnut, { pos: [0, 0.465, -1.58] }, [3, 2, 6]);
+  // Rear tangent leaf sight block
+  b.box(0.078, 0.06, 0.16, mats.darkSteel, { pos: [0, 0.515, -1.26] });
+  // Gas tube + barrel extending cleanly to -2.56 with iconic slant muzzle brake
+  b.cylZ(0.026, 0.028, 0.72, mats.darkSteel, { pos: [0, 0.475, -1.86] }, 16, 6);
+  b.cylZ(0.028, 0.030, 1.18, mats.darkSteel, { pos: [0, 0.395, -1.94] }, 20, 10);
+  // Gas block
+  b.box(0.068, 0.12, 0.08, mats.darkSteel, { pos: [0, 0.435, -2.14] });
+  // Under-barrel cleaning rod
+  b.cylZ(0.008, 0.008, 0.80, mats.silverSteel, { pos: [0, 0.352, -2.02] }, 8, 4);
+  // Front sight hood at -2.38
+  b.box(0.045, 0.14, 0.07, mats.darkSteel, { pos: [0, 0.47, -2.38] });
+  // Slanted muzzle brake
+  b.cylZ(0.033, 0.033, 0.10, mats.darkSteel, { pos: [0, 0.395, -2.54], rot: [0.22, 0, 0] }, 18, 4);
+
+  await exportGlb(b.toScene('Ak47Rifle'), join(PUBLIC_DIR, 'hassault-weapon-ak47.glb'));
+}
+
+// ---------------------------------------------------------------------------
+// 9. P90 (Bullpup 50-rd PDW) — `hassault-weapon-p90.glb`
+// ---------------------------------------------------------------------------
+async function buildP90(mats) {
+  const b = new PartBuilder();
+  // Compact bullpup polymer body (z: +0.02..-1.32)
+  b.box(0.135, 0.38, 0.10, mats.polymer, { pos: [0, 0.28, -0.02] }, [3, 6, 3]);
+  b.box(0.13, 0.32, 0.96, mats.olivePolymer, { pos: [0, 0.31, -0.54] }, [3, 5, 10]);
+  // Ergonomic forward thumbhole bridge & grip
+  b.box(0.105, 0.24, 0.18, mats.polymer, { pos: [0, 0.18, -0.78], rot: [0.22, 0, 0] }, [2, 4, 3]);
+  b.box(0.115, 0.26, 0.16, mats.olivePolymer, { pos: [0, 0.20, -1.04], rot: [-0.25, 0, 0] }, [2, 4, 3]);
+  // Signature horizontal top-mounted 50-round translucent-tinted magazine
+  b.box(0.125, 0.072, 0.72, mats.silverSteel, { pos: [0, 0.495, -0.52] }, [3, 2, 8]);
+  b.box(0.129, 0.025, 0.06, mats.brass, { pos: [0, 0.495, -0.82] });
+  // Elevated integrated optic bridge & reflex housing
+  b.box(0.088, 0.14, 0.34, mats.darkSteel, { pos: [0, 0.56, -0.96] }, [2, 3, 5]);
+  b.box(0.055, 0.048, 0.02, mats.lens, { pos: [0, 0.57, -1.12] });
+  // Side tactical rails
+  b.box(0.02, 0.032, 0.22, mats.darkSteel, { pos: [0.078, 0.42, -1.08] });
+  b.box(0.02, 0.032, 0.22, mats.darkSteel, { pos: [-0.078, 0.42, -1.08] });
+  // Stubby recessed bullpup barrel + conical muzzle booster extending to -1.56
+  b.cylZ(0.028, 0.030, 0.44, mats.darkSteel, { pos: [0, 0.38, -1.30] }, 20, 6);
+  b.cylZ(0.038, 0.026, 0.10, mats.silverSteel, { pos: [0, 0.38, -1.52] }, 20, 4);
+
+  await exportGlb(b.toScene('P90Pdw'), join(PUBLIC_DIR, 'hassault-weapon-p90.glb'));
+}
+
+// ---------------------------------------------------------------------------
+// 10. FAMAS F1 (Bullpup Carry-Handle Rifle) — `hassault-weapon-famas.glb`
+// ---------------------------------------------------------------------------
+async function buildFamas(mats) {
+  const b = new PartBuilder();
+  // Bullpup polymer buttstock & rear receiver (z: +0.02..-0.80)
+  b.box(0.115, 0.34, 0.09, mats.polymer, { pos: [0, 0.27, -0.02] }, [3, 5, 3]);
+  b.box(0.11, 0.24, 0.88, mats.polymer, { pos: [0, 0.34, -0.48] }, [3, 4, 8]);
+  // Straight 25-round steel magazine tucked behind pistol grip
+  b.box(0.072, 0.44, 0.16, mats.darkSteel, { pos: [0, 0.08, -0.30] }, [2, 5, 3]);
+  // Pistol grip (primary grip [0, 0.26, -0.82])
+  b.box(0.082, 0.28, 0.13, mats.polymer, { pos: [0, 0.16, -0.82], rot: [0.2, 0, 0] }, [2, 4, 3]);
+  b.box(0.04, 0.02, 0.18, mats.polymer, { pos: [0, 0.23, -0.96] });
+  // Signature tall hollow carry handle spanning receiver
+  b.box(0.076, 0.055, 1.02, mats.polymer, { pos: [0, 0.62, -0.78] }, [2, 2, 10]);
+  b.box(0.068, 0.18, 0.09, mats.polymer, { pos: [0, 0.53, -0.34], rot: [-0.28, 0, 0] });
+  b.box(0.068, 0.18, 0.09, mats.polymer, { pos: [0, 0.53, -1.24], rot: [0.28, 0, 0] });
+  b.box(0.045, 0.10, 0.06, mats.darkSteel, { pos: [0, 0.54, -0.78] });
+  // Forend + folded side bipod legs (support grip [0, 0.32, -1.32])
+  b.box(0.105, 0.16, 0.58, mats.olivePolymer, { pos: [0, 0.34, -1.16] }, [3, 3, 6]);
+  b.cylZ(0.015, 0.015, 0.72, mats.silverSteel, { pos: [0.068, 0.42, -1.42] }, 10, 4);
+  b.cylZ(0.015, 0.015, 0.72, mats.silverSteel, { pos: [-0.068, 0.42, -1.42] }, 10, 4);
+  // Slim French barrel + birdcage flash hider to -2.28
+  b.cylZ(0.024, 0.026, 0.86, mats.darkSteel, { pos: [0, 0.38, -1.82] }, 20, 8);
+  b.cylZ(0.032, 0.030, 0.12, mats.darkSteel, { pos: [0, 0.38, -2.24] }, 18, 4);
+
+  await exportGlb(b.toScene('FamasF1'), join(PUBLIC_DIR, 'hassault-weapon-famas.glb'));
+}
+
+// ---------------------------------------------------------------------------
+// 11. Galil AR (Skeleton-Stock Assault Rifle) — `hassault-weapon-galil.glb`
+// ---------------------------------------------------------------------------
+async function buildGalil(mats) {
+  const b = new PartBuilder();
+  // Tubular folding skeleton stock (z: +0.04..-0.60)
+  b.box(0.095, 0.30, 0.06, mats.darkSteel, { pos: [0, 0.27, 0.02] }, [2, 5, 2]);
+  b.cylZ(0.016, 0.016, 0.62, mats.silverSteel, { pos: [0, 0.39, -0.29] }, 12, 4);
+  b.cylZ(0.014, 0.014, 0.60, mats.silverSteel, { pos: [0, 0.18, -0.29], rot: [-0.14, 0, 0] }, 12, 4);
+  // Pistol grip (primary grip [0, 0.26, -0.58])
+  b.box(0.084, 0.30, 0.13, mats.polymer, { pos: [0, 0.16, -0.59], rot: [0.24, 0, 0] }, [2, 4, 3]);
+  // Milled steel receiver (z: -0.60..-1.30)
+  b.box(0.118, 0.185, 0.70, mats.darkSteel, { pos: [0, 0.38, -0.95] }, [3, 3, 8]);
+  b.box(0.096, 0.055, 0.62, mats.darkSteel, { pos: [0, 0.49, -0.95] }, [2, 2, 6]);
+  // Upturned charging handle
+  b.cylY(0.014, 0.014, 0.075, mats.silverSteel, { pos: [0.072, 0.45, -1.02] }, 10);
+  // Long curved 35-rd steel magazine
+  b.curvedMag({
+    width: 0.068,
+    depth: 0.155,
+    length: 0.64,
+    curveRad: 0.46,
+    startZ: -1.12,
+    startY: 0.29,
+    mat: mats.darkSteel,
+    ribs: 3,
+  });
+  // Vented olive tactical handguard (support grip [0, 0.36, -1.56])
+  b.box(0.118, 0.135, 0.56, mats.olivePolymer, { pos: [0, 0.365, -1.54] }, [3, 3, 6]);
+  b.box(0.122, 0.03, 0.44, mats.darkSteel, { pos: [0, 0.425, -1.54] });
+  // Barrel, gas tube & muzzle brake extending to -2.48
+  b.cylZ(0.022, 0.024, 0.68, mats.darkSteel, { pos: [0, 0.465, -1.84] }, 14, 6);
+  b.cylZ(0.026, 0.028, 1.12, mats.darkSteel, { pos: [0, 0.385, -1.90] }, 20, 10);
+  b.box(0.044, 0.12, 0.06, mats.darkSteel, { pos: [0, 0.46, -2.28] });
+  b.cylZ(0.032, 0.032, 0.10, mats.silverSteel, { pos: [0, 0.385, -2.45] }, 18, 4);
+
+  await exportGlb(b.toScene('GalilAr'), join(PUBLIC_DIR, 'hassault-weapon-galil.glb'));
+}
+
+// ---------------------------------------------------------------------------
+// 12. USP-S (Tactical Suppressed Sidearm) — `hassault-weapon-usp-s.glb`
+// ---------------------------------------------------------------------------
+async function buildUspS(mats) {
+  const b = new PartBuilder();
+  // Polymer lower frame & angled grip (primary grip [0, 0.18, -0.09])
+  b.box(0.072, 0.25, 0.115, mats.polymer, { pos: [0, 0.13, -0.08], rot: [0.22, 0, 0] }, [2, 4, 3]);
+  b.box(0.068, 0.06, 0.36, mats.polymer, { pos: [0, 0.27, -0.22] }, [2, 2, 5]);
+  b.box(0.028, 0.015, 0.11, mats.polymer, { pos: [0, 0.20, -0.21] });
+  // Angular HK USP steel slide
+  b.box(0.074, 0.095, 0.42, mats.darkSteel, { pos: [0, 0.34, -0.22] }, [3, 3, 6]);
+  // Raised tritium suppressor-height sights
+  b.box(0.052, 0.032, 0.024, mats.silverSteel, { pos: [0, 0.40, -0.05] });
+  b.box(0.022, 0.032, 0.024, mats.silverSteel, { pos: [0, 0.40, -0.40] });
+  // Threaded barrel & long matte knurled suppressor extending cleanly to -0.86
+  b.cylZ(0.019, 0.019, 0.10, mats.silverSteel, { pos: [0, 0.34, -0.46] }, 16, 4);
+  b.cylZ(0.035, 0.035, 0.38, mats.suppressor, { pos: [0, 0.34, -0.68] }, 24, 8);
+  b.cylZ(0.036, 0.036, 0.03, mats.darkSteel, { pos: [0, 0.34, -0.86] }, 24, 2);
+
+  await exportGlb(b.toScene('UspSuppressed'), join(PUBLIC_DIR, 'hassault-weapon-usp-s.glb'));
+}
+
+// ---------------------------------------------------------------------------
+// 13. M249 SAW (Squad Automatic Weapon LMG) — `hassault-weapon-m249.glb`
+// ---------------------------------------------------------------------------
+async function buildM249(mats) {
+  const b = new PartBuilder();
+  // Heavy skeletal LMG stock & shoulder brace (z: +0.06..-0.60)
+  b.box(0.115, 0.34, 0.08, mats.polymer, { pos: [0, 0.27, 0.02] }, [3, 5, 3]);
+  b.box(0.10, 0.14, 0.58, mats.polymer, { pos: [0, 0.33, -0.28] }, [3, 3, 6]);
+  b.cylZ(0.018, 0.018, 0.48, mats.darkSteel, { pos: [0, 0.20, -0.26], rot: [-0.14, 0, 0] }, 12, 4);
+  // Pistol grip (primary grip [0, 0.25, -0.58])
+  b.box(0.088, 0.30, 0.14, mats.polymer, { pos: [0, 0.16, -0.58], rot: [0.24, 0, 0] }, [2, 4, 3]);
+  // Heavy boxy receiver & hinged top feed tray cover (z: -0.56..-1.40)
+  b.box(0.16, 0.24, 0.84, mats.darkSteel, { pos: [0, 0.39, -0.98] }, [4, 4, 10]);
+  b.picatinny(-0.62, -1.30, 0.525, 0.085, mats.darkSteel);
+  // Brass belt feed strip hanging from left feed tray
+  b.box(0.03, 0.075, 0.14, mats.brass, { pos: [-0.095, 0.38, -1.04], rot: [0, 0, 0.35] });
+  // Signature olive 100-round box drum magazine underneath receiver
+  b.box(0.185, 0.32, 0.26, mats.olivePolymer, { pos: [0, 0.14, -1.08] }, [4, 5, 5]);
+  b.box(0.15, 0.05, 0.22, mats.darkSteel, { pos: [0, 0.30, -1.08] });
+  // Ventilated heat shroud & heavy carry handle (support grip [0, 0.34, -1.62])
+  b.box(0.145, 0.16, 0.56, mats.darkSteel, { pos: [0, 0.40, -1.64] }, [3, 3, 7]);
+  b.box(0.13, 0.06, 0.48, mats.polymer, { pos: [0, 0.29, -1.60] });
+  b.box(0.042, 0.12, 0.14, mats.polymer, { pos: [0.05, 0.56, -1.48], rot: [0, 0, -0.25] });
+  // Folded under-barrel bipod legs
+  b.cylZ(0.018, 0.018, 0.56, mats.darkSteel, { pos: [0.058, 0.26, -1.96] }, 10, 4);
+  b.cylZ(0.018, 0.018, 0.56, mats.darkSteel, { pos: [-0.058, 0.26, -1.96] }, 10, 4);
+  // Long heavy SAW barrel + gas regulator + birdcage flash hider to -2.66
+  b.cylZ(0.032, 0.036, 1.18, mats.darkSteel, { pos: [0, 0.41, -2.06] }, 22, 10);
+  b.cylZ(0.026, 0.026, 0.48, mats.silverSteel, { pos: [0, 0.33, -1.98] }, 14, 4);
+  b.box(0.052, 0.14, 0.07, mats.darkSteel, { pos: [0, 0.49, -2.42] });
+  b.cylZ(0.038, 0.036, 0.12, mats.silverSteel, { pos: [0, 0.41, -2.62] }, 20, 4);
+
+  await exportGlb(b.toScene('M249Saw'), join(PUBLIC_DIR, 'hassault-weapon-m249.glb'));
+}
+
 async function main() {
   const mats = await makeMaterials();
   await buildHandCannon(mats);
@@ -775,7 +977,13 @@ async function main() {
   await buildLancerSilenced(mats);
   await buildScout(mats);
   await buildBreacher(mats);
-  console.log('hassault: all 7 dedicated weapon GLBs built successfully.');
+  await buildAk47(mats);
+  await buildP90(mats);
+  await buildFamas(mats);
+  await buildGalil(mats);
+  await buildUspS(mats);
+  await buildM249(mats);
+  console.log('hassault: all 13 dedicated weapon GLBs built successfully.');
 }
 
 main().catch((err) => {

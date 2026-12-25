@@ -281,11 +281,29 @@ class Weapon:
     """Fraction of horizontal velocity damped on a non-lethal bullet hit
     (CS-style tagging). Unhit movement is untouched."""
     tagging: float = 0.25
+    """Buy menu group (`secondary`, `smg`, `rifle`, `heavy`). Derived from
+    `slot` / `id` if left empty."""
+    buy_category: str = ""
 
     @property
     def visual(self) -> str:
         """The id the clients draw this weapon as."""
         return self.model or self.id
+
+    @property
+    def category(self) -> str:
+        """Buy menu category (`secondary`, `smg`, `rifle`, `heavy`, or `melee`)."""
+        if self.buy_category:
+            return self.buy_category
+        if self.slot == "melee":
+            return "melee"
+        if self.slot == "secondary":
+            return "secondary"
+        if self.id in ("smg", "p90"):
+            return "smg"
+        if self.id in ("shotgun", "breacher", "scout", "sniper", "m249"):
+            return "heavy"
+        return "rifle"
 
     @property
     def interval(self) -> float:
@@ -341,6 +359,7 @@ class Weapon:
             # The roster. `model` is always concrete on the wire, so a client
             # draws `weapon.model` and never has to know the fallback rule.
             "slot": self.slot,
+            "category": self.category,
             "model": self.visual,
             "side": self.side,
             "price": self.price,
@@ -627,6 +646,11 @@ VIPER_SPRAY = _scaled_spray(ASSAULT_SPRAY, 0.6, 0.62, 30)
 RAIDER_SPRAY = _scaled_spray(ASSAULT_SPRAY, 1.3, 1.25, 30)
 LANCER_SPRAY = _scaled_spray(ASSAULT_SPRAY, -0.9, 0.95, 30)
 LANCER_S_SPRAY = _scaled_spray(ASSAULT_SPRAY, -0.75, 0.85, 20)
+AK47_SPRAY = _scaled_spray(ASSAULT_SPRAY, 1.25, 1.22, 30)
+P90_SPRAY = _scaled_spray(ASSAULT_SPRAY, 0.68, 0.58, 50)
+FAMAS_SPRAY = _scaled_spray(ASSAULT_SPRAY, -0.82, 0.88, 25)
+GALIL_SPRAY = _scaled_spray(ASSAULT_SPRAY, 0.95, 1.0, 35)
+M249_SPRAY = _scaled_spray(ASSAULT_SPRAY, 1.15, 1.08, 100)
 
 
 WEAPONS: tuple[Weapon, ...] = (
@@ -961,6 +985,183 @@ WEAPONS: tuple[Weapon, ...] = (
         armor_pen=0.35,
         tagging=0.25,
     ),
+    # ---- expanded arsenal: AK-47, P90, FAMAS F1, Galil AR, USP-S, M249 SAW ----
+    Weapon(
+        id="ak47",
+        name="AK-47",
+        damage=36,
+        head_multiplier=4.0,
+        rpm=600,
+        mag=30,
+        reserve=90,
+        reload_time=2.4,
+        spread=0.023,
+        pellets=1,
+        range=200.0,
+        falloff_start=72.0,
+        auto=True,
+        kickback=2.6,
+        spray=AK47_SPRAY,
+        residual_spread=0.0045,
+        first_shot_spread=0.0014,
+        move_inaccuracy=0.065,
+        air_inaccuracy=0.18,
+        crouch_scale=0.72,
+        model="assault",
+        side="t",
+        price=2700,
+        penetration=0.85,
+        armor_pen=0.775,
+        tagging=0.28,
+        buy_category="rifle",
+    ),
+    Weapon(
+        id="p90",
+        name="P90",
+        damage=21,
+        head_multiplier=3.2,
+        rpm=857,
+        mag=50,
+        reserve=100,
+        reload_time=2.8,
+        spread=0.025,
+        pellets=1,
+        range=125.0,
+        falloff_start=32.0,
+        auto=True,
+        kickback=1.3,
+        spray=P90_SPRAY,
+        residual_spread=0.008,
+        first_shot_spread=0.006,
+        move_inaccuracy=0.012,
+        air_inaccuracy=0.10,
+        crouch_scale=0.85,
+        model="assault",
+        side="any",
+        price=2350,
+        kill_reward=300,
+        armor_pen=0.69,
+        tagging=0.22,
+        buy_category="smg",
+    ),
+    Weapon(
+        id="famas",
+        name="FAMAS F1",
+        damage=28,
+        head_multiplier=3.6,
+        rpm=750,
+        mag=25,
+        reserve=100,
+        reload_time=2.3,
+        spread=0.021,
+        pellets=1,
+        range=190.0,
+        falloff_start=72.0,
+        auto=True,
+        kickback=2.0,
+        spray=FAMAS_SPRAY,
+        residual_spread=0.0045,
+        first_shot_spread=0.0018,
+        move_inaccuracy=0.052,
+        air_inaccuracy=0.16,
+        crouch_scale=0.76,
+        model="assault",
+        side="ct",
+        price=2050,
+        penetration=0.75,
+        armor_pen=0.70,
+        tagging=0.24,
+        buy_category="rifle",
+    ),
+    Weapon(
+        id="galil",
+        name="Galil AR",
+        damage=30,
+        head_multiplier=3.6,
+        rpm=666,
+        mag=35,
+        reserve=105,
+        reload_time=2.5,
+        spread=0.023,
+        pellets=1,
+        range=190.0,
+        falloff_start=70.0,
+        auto=True,
+        kickback=2.1,
+        spray=GALIL_SPRAY,
+        residual_spread=0.005,
+        first_shot_spread=0.0020,
+        move_inaccuracy=0.058,
+        air_inaccuracy=0.17,
+        crouch_scale=0.76,
+        model="assault",
+        side="t",
+        price=1800,
+        penetration=0.75,
+        armor_pen=0.72,
+        tagging=0.24,
+        buy_category="rifle",
+    ),
+    Weapon(
+        id="usp_s",
+        name="USP-S",
+        damage=32,
+        head_multiplier=4.0,
+        rpm=352,
+        mag=12,
+        reserve=24,
+        reload_time=1.7,
+        spread=0.010,
+        pellets=1,
+        range=140.0,
+        falloff_start=58.0,
+        auto=False,
+        kickback=1.0,
+        first_shot_spread=0.0025,
+        move_inaccuracy=0.022,
+        air_inaccuracy=0.09,
+        crouch_scale=0.82,
+        per_shot_inaccuracy=0.018,
+        recovery_time=0.28,
+        slot="secondary",
+        model="pistol",
+        side="any",
+        price=200,
+        armor_pen=0.505,
+        suppressed=True,
+        tagging=0.18,
+        buy_category="secondary",
+    ),
+    Weapon(
+        id="m249",
+        name="M249 SAW",
+        damage=32,
+        head_multiplier=3.5,
+        rpm=750,
+        mag=100,
+        reserve=200,
+        reload_time=4.2,
+        spread=0.028,
+        pellets=1,
+        range=200.0,
+        falloff_start=75.0,
+        auto=True,
+        kickback=2.4,
+        spray=M249_SPRAY,
+        residual_spread=0.007,
+        first_shot_spread=0.0035,
+        move_inaccuracy=0.085,
+        air_inaccuracy=0.22,
+        crouch_scale=0.72,
+        model="assault",
+        side="any",
+        price=5200,
+        kill_reward=300,
+        penetration=1.10,
+        armor_pen=0.80,
+        tagging=0.32,
+        buy_category="heavy",
+    ),
 )
 
 WEAPON_BY_ID = {w.id: w for w in WEAPONS}
@@ -1065,6 +1266,18 @@ def resolve_slot(query: str) -> int | None:
     clean = query.strip().lower()
     if not clean:
         return None
+    aliases = {
+        "ak": "ak47",
+        "ak-47": "ak47",
+        "m4": "assault",
+        "m4a1": "assault",
+        "deagle": "hand_cannon",
+        "awp": "sniper",
+        "usp": "usp_s",
+        "saw": "m249",
+        "lmg": "m249",
+    }
+    clean = aliases.get(clean, clean)
     for index, weapon in enumerate(WEAPONS):
         if clean in (weapon.id.lower(), weapon.name.lower()):
             return index

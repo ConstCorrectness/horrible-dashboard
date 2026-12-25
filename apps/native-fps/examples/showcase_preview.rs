@@ -50,7 +50,10 @@ async fn run(path: &str) {
         let prop = Prop::from_slice(bytes).unwrap_or_else(|e| panic!("{id}: {e}"));
         let (min, max) = prop.bounds();
         let extent = max - min;
-        println!("{id}: {:.2} x {:.2} x {:.2} cubes", extent.x, extent.y, extent.z);
+        println!(
+            "{id}: {:.2} x {:.2} x {:.2} cubes",
+            extent.x, extent.y, extent.z
+        );
         stage.add_prop(&device, &queue, id, &prop);
     }
     stage.add_operators(&device, &queue, Squad::load().expect("operators"));
@@ -114,11 +117,15 @@ async fn run(path: &str) {
             luma / covered.max(1) as f64,
         );
 
-        let (ox, oy) = (index as u32 % columns * TILE_W, index as u32 / columns * TILE_H);
+        let (ox, oy) = (
+            index as u32 % columns * TILE_W,
+            index as u32 / columns * TILE_H,
+        );
         for row in 0..h {
             let from = (row * w * 4) as usize;
             let to = (((oy + row) * width + ox) * 4) as usize;
-            sheet[to..to + (w * 4) as usize].copy_from_slice(&pixels[from..from + (w * 4) as usize]);
+            sheet[to..to + (w * 4) as usize]
+                .copy_from_slice(&pixels[from..from + (w * 4) as usize]);
         }
     }
 

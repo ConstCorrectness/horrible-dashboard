@@ -1704,9 +1704,9 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
     spawns: {
       cla: [
         { x: 111, y: 228, z: 0, yaw: 270, team: 0 },
-        { x: 138, y: 228, z: 0, yaw: 270, team: 0 },
+        { x: 138, y: 228, z: 2, yaw: 270, team: 0 },
         { x: 111, y: 216, z: 0, yaw: 270, team: 0 },
-        { x: 138, y: 216, z: 0, yaw: 270, team: 0 },
+        { x: 138, y: 216, z: 2, yaw: 270, team: 0 },
       ],
       rvsf: [
         { x: 99, y: 30, z: 3, yaw: 90, team: 1 },
@@ -1716,9 +1716,9 @@ export const MAP_CONFIGS: Record<string, MapConfig> = {
       ],
       all: [
         { x: 111, y: 228, z: 0, yaw: 270, team: 0 },
-        { x: 138, y: 228, z: 0, yaw: 270, team: 0 },
+        { x: 138, y: 228, z: 2, yaw: 270, team: 0 },
         { x: 111, y: 216, z: 0, yaw: 270, team: 0 },
-        { x: 138, y: 216, z: 0, yaw: 270, team: 0 },
+        { x: 138, y: 216, z: 2, yaw: 270, team: 0 },
         { x: 99, y: 30, z: 3, yaw: 90, team: 1 },
         { x: 111, y: 30, z: 0, yaw: 90, team: 1 },
         { x: 99, y: 42, z: 0, yaw: 90, team: 1 },

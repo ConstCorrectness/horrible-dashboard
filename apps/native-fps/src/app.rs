@@ -40,15 +40,14 @@ use winit::window::{CursorGrabMode, Window, WindowId};
 use hassault_native::animator::Squad;
 use hassault_native::api::LintFinding;
 use hassault_native::api::{
-    HitboxSpec, ItemsResponse, NodeApi, TacticalSpec, ThrowPhysics, WeaponSpec,
+    HitboxSpec, ItemsResponse, LineupSpec, NodeApi, TacticalSpec, ThrowPhysics, WeaponSpec,
 };
-use hassault_native::arc::{self, ThrowArc};
+use hassault_native::arc::{self, ThrowArc, ThrowBounceSpec};
 use hassault_native::audio::GameAudio;
 use hassault_native::bench::{BenchRun, FrameRing, Sample, FRAME_RING};
 use hassault_native::bodies;
-use hassault_native::camera::{
-    aim_punch_trauma, blast_trauma, damage_trauma, fire_trauma, Camera, Shake,
-};
+use hassault_native::camera::Camera;
+use hassault_native::camera::{aim_punch_trauma, blast_trauma, damage_trauma, fire_trauma, Shake};
 use hassault_native::chat::{ChatChannel, ChatState};
 use hassault_native::console::{self, ClientCvars, Console, Definitions, Dispatch};
 use hassault_native::cosmetics::Cosmetics;
@@ -153,6 +152,16 @@ pub enum Ended {
     Refused(String),
     /// The connection dropped.
     Closed(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ClipboardTarget {
+    CrosshairPaste,
+    CrosshairCopy,
+    ConsolePaste,
+    ConsoleCopy,
+    ChatPaste,
+    ChatCopy,
 }
 
 pub struct App {
@@ -356,6 +365,14 @@ pub struct App {
     /// Train is where the grenade trajectory may draw. Never ranked, never a
     /// friend's node.
     own_room: bool,
+    /// Host-controlled room practice / trajectory / infinite utility flags.
+    room_settings: HashMap<String, bool>,
+    /// Authoritative noclip flight toggle (enabled in offline Train & Practice rooms).
+    noclip: bool,
+    /// Tactical grenade lineups fetched for the active map.
+    lineups: Vec<LineupSpec>,
+    /// Latest server-confirmed practice throw landing spot + instant, for Landing Cam PiP.
+    last_nade_throw: Option<([f32; 3], Instant)>,
     /// Whether a grenade was in hand on the previous frame. See the stow above.
     nade_held: bool,
     /// The spray index the camera has been kicked to: the last snapshot's,
@@ -468,10 +485,19 @@ pub struct App {
     buy_group: Option<usize>,
     /// The STORE page's requests, on a thread of their own (`spawn_store_worker`).
     store_jobs: Option<StoreJobs>,
-    /// A clipboard read or write in flight for the crosshair page: a child
-    /// process on a worker thread, polled each frame so none waits on it.
-    /// `paste` says which, since both report text.
-    clipboard: Option<(std::sync::mpsc::Receiver<Result<String, String>>, bool)>,
+    /// A clipboard read or write in flight: a child process on a worker thread,
+    /// polled each frame so none waits on it.
+    clipboard: Option<(std::sync::mpsc::Receiver<Result<String, String>>, ClipboardTarget)>,
+    /// Smoothed & throttled display RTT (ms) so the console header never flickers.
+    display_rtt: Option<f32>,
+    display_rtt_at: Option<Instant>,
+    /// Active team tactical pings from the latest snapshot.
+    pings: Vec<hassault_native::protocol::PingRow>,
+    /// Z Callout Wheel hold state (`None` when closed, or selected kind).
+    callout_wheel: Option<&'static str>,
+    ping_down_at: Option<Instant>,
+    ping_delta: [f32; 2],
+    pending_ping: Option<(String, [f32; 3])>,
     /// The private half of the last snapshot — health, ammo, the reload clock.
     /// `None` in Train, which has no server to have said any of it.
     you: Option<SelfState>,
@@ -734,6 +760,10 @@ impl App {
             throw_physics,
             throw_arc: None,
             own_room: false,
+            room_settings: HashMap::new(),
+            noclip: false,
+            lineups: Vec::new(),
+            last_nade_throw: None,
             nade_held: false,
             match_spray_index: 0,
             own_shots: OwnShots::default(),
@@ -774,6 +804,13 @@ impl App {
             buy_group: None,
             store_jobs: None,
             clipboard: None,
+            display_rtt: None,
+            display_rtt_at: None,
+            pings: Vec::new(),
+            callout_wheel: None,
+            ping_down_at: None,
+            ping_delta: [0.0; 2],
+            pending_ping: None,
             you: None,
             flash: hassault_native::flashbang::FlashState::default(),
             hud: Hud::default(),
@@ -1154,7 +1191,11 @@ impl App {
 
     /// Watch `demo` instead of playing: the map is already loaded with no
     /// server. With `video`, play it into that file and come back.
-    pub fn start_replay(&mut self, demo: hassault_native::demo::DemoData, video: Option<std::path::PathBuf>) {
+    pub fn start_replay(
+        &mut self,
+        demo: hassault_native::demo::DemoData,
+        video: Option<std::path::PathBuf>,
+    ) {
         self.replay = Some(hassault_native::replay::Replay::new(demo));
         self.export = video.map(|video| ExportRun {
             video,
@@ -1253,13 +1294,27 @@ impl App {
         };
         if run.encoder.is_none() {
             let Some(ffmpeg) = find_ffmpeg() else {
-                return self.end_export(Err("NO FFMPEG ON THE PATH - NOTHING EXPORTED".into()), event_loop);
+                return self.end_export(
+                    Err("NO FFMPEG ON THE PATH - NOTHING EXPORTED".into()),
+                    event_loop,
+                );
             };
-            let layout = if frame.bgra { Layout::Bgra } else { Layout::Rgba };
-            match Exporter::start(&ffmpeg, frame.width, frame.height, layout, run.video.clone()) {
+            let layout = if frame.bgra {
+                Layout::Bgra
+            } else {
+                Layout::Rgba
+            };
+            match Exporter::start(
+                &ffmpeg,
+                frame.width,
+                frame.height,
+                layout,
+                run.video.clone(),
+            ) {
                 Ok(encoder) => run.encoder = Some(encoder),
                 Err(e) => {
-                    return self.end_export(Err(format!("COULD NOT START FFMPEG - {e}")), event_loop)
+                    return self
+                        .end_export(Err(format!("COULD NOT START FFMPEG - {e}")), event_loop)
                 }
             }
         }
@@ -1332,8 +1387,10 @@ impl App {
             Self::clock_ms(),
             wall,
         );
-        self.console
-            .push("recording this match - REPLAYS in the menu stops it", console::Tone::Note);
+        self.console.push(
+            "recording this match - REPLAYS in the menu stops it",
+            console::Tone::Note,
+        );
     }
 
     /// Stop recording and save the demo. `wait` writes it before returning —
@@ -1345,21 +1402,27 @@ impl App {
             return;
         };
         if data.frames.is_empty() {
-            self.console
-                .push("stopped before a frame was recorded - nothing saved", console::Tone::Note);
+            self.console.push(
+                "stopped before a frame was recorded - nothing saved",
+                console::Tone::Note,
+            );
             return;
         }
         // Who was who, from the frames themselves: everyone who appeared, not
         // only whoever is still in the room at the end.
         for frame in &data.frames {
             for p in &frame.players {
-                data.header.player_names.insert(p.id.clone(), p.name.clone());
+                data.header
+                    .player_names
+                    .insert(p.id.clone(), p.name.clone());
             }
         }
         data.header.pov = Some(self.own_demo_id());
         let Some(dir) = demo::demos_dir() else {
-            self.console
-                .push("no folder to save demos in on this system", console::Tone::Error);
+            self.console.push(
+                "no folder to save demos in on this system",
+                console::Tone::Error,
+            );
             return;
         };
         let write = move || demo::save(&dir, &data);
@@ -1564,7 +1627,13 @@ impl App {
             let name = roster
                 .map(|p| p.name.as_str())
                 .filter(|n| !n.is_empty())
-                .unwrap_or_else(|| if r.name.is_empty() { r.id.as_str() } else { r.name.as_str() })
+                .unwrap_or_else(|| {
+                    if r.name.is_empty() {
+                        r.id.as_str()
+                    } else {
+                        r.name.as_str()
+                    }
+                })
                 .to_string();
             let wep = self.weapons.get(r.weapon.max(0) as usize);
             (
@@ -1663,10 +1732,12 @@ impl App {
             .map(|s| s.3.clone())
             .unwrap_or_else(|| self.held().map(|w| w.id.clone()).unwrap_or_default());
         let own_skin = self.looks.get(&viewer_id).and_then(|look| {
-            let team = spec_snapshot
-                .as_ref()
-                .map(|s| s.4)
-                .or_else(|| self.players.iter().find(|p| p.id == viewer_id).map(|p| p.team))?;
+            let team = spec_snapshot.as_ref().map(|s| s.4).or_else(|| {
+                self.players
+                    .iter()
+                    .find(|p| p.id == viewer_id)
+                    .map(|p| p.team)
+            })?;
             look.skin_for(team, &real_weapon_id)
         });
         // The viewer's finish outranks both: it is showing a skin, not
@@ -1711,19 +1782,38 @@ impl App {
         // `THROW_INHERIT` visible — running and jumping feed the throw — and a
         // velocity half a round trip old would lag exactly the movement it is
         // meant to be showing.
-        // Opt-in, and only where it is practice: Train or a room we host.
-        let arc_allowed = self.settings.grenade_arc && (self.socket.is_none() || self.own_room);
+        // Trajectory draws in Practice rooms, hosted rooms, or offline Train when enabled.
+        let arc_allowed = self
+            .room_settings
+            .get("grenade_trajectory")
+            .copied()
+            .unwrap_or_else(|| {
+                self.settings.grenade_arc && (self.socket.is_none() || self.own_room)
+            });
         self.throw_arc = match (holding_nade && arc_allowed, self.throw_physics.as_ref()) {
             (true, Some(physics)) => {
                 let state = &self.prediction.state;
                 let (yaw, pitch) = self.view_angles();
                 let eye_z = state.z + physics::eye_offset(state);
-                Some(arc::simulate_throw(
+                let spec = self.utility.selected_spec();
+                let bounce_spec = spec
+                    .map(|s| ThrowBounceSpec {
+                        fuse_time: s.fuse_time,
+                        bounce_damping: s.bounce_damping,
+                        friction: s.friction,
+                        impact: s.impact,
+                        effect_radius: s.radius,
+                    })
+                    .unwrap_or(ThrowBounceSpec {
+                        fuse_time: 2.0,
+                        bounce_damping: 0.5,
+                        friction: 0.3,
+                        impact: false,
+                        effect_radius: 0.0,
+                    });
+                Some(arc::simulate_throw_bounces(
                     &self.world,
                     arc::throw_origin(state.x, state.y, eye_z, yaw, pitch, physics),
-                    // The full throw, not the lob: nothing is held down while
-                    // aiming, so the arc shows the overhand and the underhand is
-                    // read off it as "much shorter than that".
                     arc::throw_velocity_scaled(
                         yaw,
                         pitch,
@@ -1733,7 +1823,7 @@ impl App {
                         self.utility.current_power(Some(Self::clock_ms())),
                     ),
                     physics,
-                    arc::ARC_PREVIEW_SECONDS,
+                    bounce_spec,
                 ))
             }
             _ => None,
@@ -2892,6 +2982,18 @@ impl App {
                     self.mode_state = w.mode.as_ref().map(|m| m.state.clone());
                     self.looks = w.cosmetics.clone();
                     self.joined = true;
+                    if let Some(rs) = w.room_settings {
+                        self.room_settings = rs.settings;
+                        let inf = self
+                            .room_settings
+                            .get("infinite_nades")
+                            .copied()
+                            .unwrap_or(false);
+                        self.utility.set_infinite_nades(inf);
+                    } else {
+                        self.room_settings.clear();
+                        self.utility.set_infinite_nades(false);
+                    }
                     // A new room is a new match. The tally is for the whole of
                     // one, so it survives a death and not a join.
                     self.tally.reset();
@@ -3230,6 +3332,11 @@ impl App {
                         if let Fx::Pickup { item, .. } = fx {
                             self.items.take(*item);
                         }
+                        if let Fx::NadeThrow { owner, land, .. } = fx {
+                            if *owner == self.self_id || self.in_practice() {
+                                self.last_nade_throw = Some((*land, Instant::now()));
+                            }
+                        }
                         if matches!(fx, Fx::BombPlanted { .. }) {
                             self.play_own("callout_bomb_planted", 0.72, false);
                         }
@@ -3282,6 +3389,7 @@ impl App {
                     // would pop every taken item back once a tick.
                     self.items.sync(s.items_out.as_ref());
                     self.scores = s.scores.clone();
+                    self.pings = s.pings.clone();
                     // `if let`, not `unwrap_or_default`, and the same reason
                     // `items_out` is guarded above: an absent mode blob means
                     // this server has no mode to describe, which is a different
@@ -3357,6 +3465,19 @@ impl App {
                     // machines' ideas of the time.
                     let rtt = (Self::clock_ms() - p.t).max(0.0) as f32;
                     self.ping.record(rtt);
+                    let smoothed = match self.display_rtt {
+                        Some(prev) => prev + (rtt - prev) * 0.25,
+                        None => rtt,
+                    };
+                    let now = Instant::now();
+                    let due = self
+                        .display_rtt_at
+                        .map(|t| now.duration_since(t).as_millis() >= 300)
+                        .unwrap_or(true);
+                    if self.display_rtt.is_none() || due {
+                        self.display_rtt = Some(smoothed.round());
+                        self.display_rtt_at = Some(now);
+                    }
                 }
                 Incoming::Event(Event::Invite(invite)) => {
                     // The event this client dropped that actually cost somebody
@@ -3453,6 +3574,9 @@ impl App {
                 }
                 Incoming::Event(Event::ConsoleRes(res)) => {
                     self.console.on_response(&res, &mut self.cvars);
+                    if let Some(nc) = self.cvars.boolean("player.noclip") {
+                        self.noclip = nc;
+                    }
                 }
                 Incoming::Event(Event::Chat(c)) => {
                     self.chat.receive(
@@ -3479,6 +3603,19 @@ impl App {
                         self.voice_speakers.remove(&v.player_id);
                     }
                 }
+                Incoming::Event(Event::RoomSettings(rs)) => {
+                    self.room_settings = rs.settings;
+                    let inf = self
+                        .room_settings
+                        .get("infinite_nades")
+                        .copied()
+                        .unwrap_or(false);
+                    self.utility.set_infinite_nades(inf);
+                }
+                Incoming::Event(Event::RoomSettingsRefused(reason)) => {
+                    self.hud.note(reason, true);
+                }
+                Incoming::Event(Event::DjTrack(_)) | Incoming::Event(Event::DjStop) => {}
                 // Already reported by name in `protocol::classify` — see
                 // `divergence::note_event`. Nothing to do here beyond not
                 // pretending this was a handled message.
@@ -3536,13 +3673,14 @@ impl App {
         // Train reads this; in a match `Prediction::predict` derives the flag
         // from the weapon the server will be holding, and the room's tuned boost
         // with it.
-        let input = MoveInput {
+        let mut input = MoveInput {
             forward: axis(self.keys.forward, self.keys.back),
             strafe: axis(self.keys.right, self.keys.left),
             jump: self.keys.jump,
             crouch: self.keys.crouch,
             walk: self.keys.walk,
             sprint: self.keys.sprint,
+            noclip: (self.socket.is_none() || self.in_practice()) && self.noclip,
             knife: self.you.as_ref().is_some_and(|you| you.weapon == 0),
             ..MoveInput::default()
         };
@@ -3567,6 +3705,15 @@ impl App {
         cmd.jump = self.keys.jump;
         cmd.crouch = self.keys.crouch;
         cmd.walk = self.keys.walk;
+        cmd.noclip = self.noclip
+            && (self.in_practice()
+                || self.console.server_bool("server.cheats").unwrap_or(false)
+                || self.cvars.boolean("player.noclip").unwrap_or(false));
+        if let Some((kind, pos)) = self.pending_ping.take() {
+            cmd.ping = true;
+            cmd.ping_kind = Some(kind);
+            cmd.ping_pos = Some(pos);
+        }
         // Firing rides on the movement command rather than being its own message,
         // which is the server's design: the shot then carries the exact angles and
         // sequence number of the frame it was fired on.
@@ -3644,6 +3791,11 @@ impl App {
             cmd.nade = intent.nade;
             cmd.lob = intent.lob;
             cmd.throw_power = intent.power;
+            if intent.jump_throw {
+                cmd.jump_throw = true;
+                cmd.jump = true;
+                input.jump = true;
+            }
             self.viewmodel.throw_nade();
             // Ours, played locally. The server does send a `throw` noise, but it
             // sends it to everyone *else* — your own noises never come back, so
@@ -3816,7 +3968,13 @@ impl App {
         // the shoot-jump — the whole reason a training mode exists — silently
         // does nothing. Computed from the served `kickback`, so it is the same
         // shove a match would give.
-        let kick = kick_vector_air(&weapon, yaw, pitch, crouching, !self.prediction.state.on_ground);
+        let kick = kick_vector_air(
+            &weapon,
+            yaw,
+            pitch,
+            crouching,
+            !self.prediction.state.on_ground,
+        );
         physics::apply_impulse(&mut self.prediction.state, kick[0], kick[1], kick[2]);
 
         self.viewmodel.fire();
@@ -3863,7 +4021,8 @@ impl App {
                 }
             }
         } else {
-            self.effects.knife(shot.origin, &shot.ends, &shot.faces, true);
+            self.effects
+                .knife(shot.origin, &shot.ends, &shot.faces, true);
             for (i, end) in shot.ends.iter().enumerate() {
                 let face = shot.faces.get(i).copied().unwrap_or(FACE_NONE);
                 if let Some(hit) = resolve_surface_impact(
@@ -3873,8 +4032,8 @@ impl App {
                     *end,
                     face,
                 ) {
-                    let slash_angle = 0.785
-                        + (hit.position[0] * 17.1 + hit.position[1] * 31.3).sin() * 0.35;
+                    let slash_angle =
+                        0.785 + (hit.position[0] * 17.1 + hit.position[1] * 31.3).sin() * 0.35;
                     self.decals
                         .mark_surface(hit, face, MarkKind::KnifeSlash, slash_angle);
                 }
@@ -4211,6 +4370,58 @@ impl App {
             Action::NadeFlash if down => self.utility.equip(1),
             Action::NadeSmoke if down => self.utility.equip(2),
             Action::NadeMolotov if down => self.utility.equip(3),
+            Action::Noclip if down => {
+                self.noclip = !self.noclip;
+                self.cvars
+                    .set("player.noclip", serde_json::json!(self.noclip));
+            }
+            Action::Ping => {
+                if down && !self.editing() {
+                    self.ping_down_at = Some(Instant::now());
+                    self.ping_delta = [0.0; 2];
+                } else if !down && self.ping_down_at.is_some() {
+                    let chosen = self.callout_wheel.take().unwrap_or("spotted");
+                    self.ping_down_at = None;
+                    self.ping_delta = [0.0; 2];
+                    let (yaw, pitch) = self.view_angles();
+                    let dir = aim_vector(yaw, pitch);
+                    let eye = [
+                        self.prediction.state.x,
+                        self.prediction.state.y,
+                        self.prediction.state.z + physics::eye_offset(&self.prediction.state),
+                    ];
+                    let dist = hassault_native::trace::raycast_world(&self.world, eye, dir, 160.0);
+                    let pos = [
+                        eye[0] + dir[0] * dist,
+                        eye[1] + dir[1] * dist,
+                        eye[2] + dir[2] * dist,
+                    ];
+                    self.pending_ping = Some((chosen.to_string(), pos));
+                    let callout = match chosen {
+                        "watch" => "callout_watch",
+                        "danger" => "callout_danger",
+                        "utility" => "callout_utility",
+                        _ => "callout_spotted",
+                    };
+                    self.play_own(callout, 0.72, false);
+                }
+            }
+            Action::JumpThrow if down && self.utility.equipped() => {
+                if self.utility.jump_throw() {
+                    self.play_own("reload_magout", 0.6, false);
+                }
+            }
+            Action::RethrowNade if down => {
+                if let Some(socket) = &self.socket {
+                    let _ = socket.send_rethrow_nade();
+                }
+            }
+            Action::ClearNades if down => {
+                if let Some(socket) = &self.socket {
+                    let _ = socket.send_clear_nades();
+                }
+                self.last_nade_throw = None;
+            }
             Action::Throw if down => self.utility.press(false),
             Action::Lob if down => self.utility.press(true),
             Action::ChatAll if down && !self.editing() => self.open_chat(ChatChannel::All),
@@ -4268,6 +4479,155 @@ impl App {
             // you return to the game already walking.
             self.keys = Keys::default();
             self.trigger_used = true;
+        }
+    }
+
+    pub fn set_lineups(&mut self, lineups: Vec<LineupSpec>) {
+        self.lineups = lineups;
+    }
+
+    fn in_practice(&self) -> bool {
+        self.room_settings.get("practice").copied().unwrap_or(false)
+    }
+
+    fn show_lineups(&self) -> bool {
+        self.room_settings
+            .get("show_lineup_guides")
+            .copied()
+            .unwrap_or(false)
+            || (self.socket.is_none() && self.settings.grenade_arc)
+    }
+
+    fn pip_landing_target(&self) -> Option<[f32; 3]> {
+        if self.menu.open || self.replay.is_some() {
+            return None;
+        }
+        let allow = self.in_practice() || self.throw_arc.is_some();
+        if !allow {
+            return None;
+        }
+        if let Some(arc) = &self.throw_arc {
+            return arc
+                .end_pos
+                .or(arc.contact)
+                .or_else(|| arc.points.last().copied());
+        }
+        if self.in_practice() {
+            if let Some((land, at)) = self.last_nade_throw {
+                if at.elapsed().as_secs_f32() < 8.0 {
+                    return Some(land);
+                }
+            }
+        }
+        None
+    }
+
+    fn active_lineup(&self) -> Option<(&LineupSpec, bool)> {
+        if !self.show_lineups() || self.lineups.is_empty() {
+            return None;
+        }
+        let p = &self.prediction.state;
+        let mut best: Option<(&LineupSpec, f32)> = None;
+        for lu in &self.lineups {
+            let d = (p.x - lu.from[0]).hypot(p.y - lu.from[1]);
+            if d <= 2.6 && (p.z - lu.from[2]).abs() <= 6.0 {
+                if best.is_none_or(|(_, bd)| d < bd) {
+                    best = Some((lu, d));
+                }
+            }
+        }
+        let (lu, _) = best?;
+        let mut dyaw = lu.yaw - self.camera.yaw;
+        while dyaw > 180.0 {
+            dyaw -= 360.0;
+        }
+        while dyaw < -180.0 {
+            dyaw += 360.0;
+        }
+        let dpitch = lu.pitch - self.camera.pitch;
+        let aligned = dyaw.abs() <= 1.2 && dpitch.abs() <= 1.2;
+        Some((lu, aligned))
+    }
+
+    fn push_lineup_vertices(&mut self) {
+        if !self.show_lineups() || self.lineups.is_empty() {
+            return;
+        }
+        let (active_id, active_aligned) = match self.active_lineup() {
+            Some((l, ok)) => (Some(l.id.clone()), ok),
+            None => (None, false),
+        };
+        let p = &self.prediction.state;
+        let eye_z = p.z + physics::eye_offset(p);
+        let out = &mut self.volume_verts;
+        let segments = 24;
+        for lu in &self.lineups {
+            let is_active = active_id.as_deref() == Some(lu.id.as_str());
+            let col = match lu.kind.as_str() {
+                "smoke" => [0.20, 0.83, 0.60, if is_active { 0.90 } else { 0.45 }],
+                "flash" => [0.98, 0.75, 0.14, if is_active { 0.90 } else { 0.45 }],
+                _ => [0.38, 0.65, 0.98, if is_active { 0.90 } else { 0.45 }],
+            };
+            let (inner, outer) = (1.25_f32, 1.55_f32);
+            let y_up = lu.from[2] + 0.05;
+            for i in 0..segments {
+                let a0 = (i as f32 / segments as f32) * std::f32::consts::TAU;
+                let a1 = ((i + 1) as f32 / segments as f32) * std::f32::consts::TAU;
+                let pt =
+                    |a: f32, r: f32| [lu.from[0] + a.cos() * r, y_up, lu.from[1] + a.sin() * r];
+                let q = [pt(a0, inner), pt(a0, outer), pt(a1, outer), pt(a1, inner)];
+                for idx in [0, 1, 2, 0, 2, 3] {
+                    out.push(VolumeVertex {
+                        position: q[idx],
+                        normal: [0.0, 0.0, 1.0],
+                        color: col,
+                        mode: MODE_FLAT,
+                    });
+                }
+            }
+            if is_active {
+                let dir =
+                    hassault_native::trace::aim_vector(lu.yaw.to_radians(), lu.pitch.to_radians());
+                let aim = [
+                    p.x + dir[0] * 18.0,
+                    eye_z + dir[2] * 18.0,
+                    p.y + dir[1] * 18.0,
+                ];
+                let aligned = active_aligned;
+                let r_col = if aligned {
+                    [0.20, 0.83, 0.60, 0.92]
+                } else {
+                    [0.22, 0.74, 0.97, 0.92]
+                };
+                let rad = 0.35;
+                let verts = [
+                    [aim[0] - rad, aim[1], aim[2]],
+                    [aim[0], aim[1] + rad, aim[2]],
+                    [aim[0] + rad, aim[1], aim[2]],
+                    [aim[0], aim[1] - rad, aim[2]],
+                    [aim[0], aim[1], aim[2] + rad],
+                    [aim[0], aim[1], aim[2] - rad],
+                ];
+                for &(a, b, c) in &[
+                    (0, 1, 4),
+                    (2, 1, 4),
+                    (0, 3, 4),
+                    (2, 3, 4),
+                    (0, 1, 5),
+                    (2, 1, 5),
+                    (0, 3, 5),
+                    (2, 3, 5),
+                ] {
+                    for vi in [a, b, c] {
+                        out.push(VolumeVertex {
+                            position: verts[vi],
+                            normal: [0.0, 0.0, 1.0],
+                            color: r_col,
+                            mode: MODE_FLAT,
+                        });
+                    }
+                }
+            }
         }
     }
 
@@ -4419,35 +4779,61 @@ impl App {
     }
 
     fn poll_clipboard(&mut self) {
-        let Some((rx, paste)) = &self.clipboard else {
+        let Some((rx, target)) = &self.clipboard else {
             return;
         };
-        let paste = *paste;
+        let target = *target;
         let result = match rx.try_recv() {
             Ok(result) => result,
             Err(std::sync::mpsc::TryRecvError::Empty) => return,
             Err(std::sync::mpsc::TryRecvError::Disconnected) => Err("no answer".into()),
         };
         self.clipboard = None;
-        self.menu.note = Some(match (paste, result) {
-            (true, Ok(text)) => match hassault_native::crosshair::decode(&text) {
-                Ok(spec) => {
-                    menu::set_crosshair(&mut self.settings, spec);
-                    for key in hassault_native::crosshair::KEYS {
-                        if let Some(value) = self.settings.value_for(key) {
-                            self.writer.save(key, value);
-                        }
-                    }
-                    ("APPLIED FROM THE CLIPBOARD".to_string(), true)
-                }
-                Err(e) => (e.message().to_string(), false),
-            },
-            (false, Ok(_)) => ("COPIED TO THE CLIPBOARD".to_string(), true),
-            (_, Err(e)) => {
-                eprintln!("hassault: clipboard: {e}");
-                ("THE CLIPBOARD COULD NOT BE REACHED".to_string(), false)
+        match (target, result) {
+            (ClipboardTarget::ConsolePaste, Ok(text)) => {
+                let first_line = text.lines().next().unwrap_or("");
+                self.console.insert(first_line);
             }
-        });
+            (ClipboardTarget::ConsoleCopy, Ok(_)) => {
+                self.console.note("copied to clipboard");
+            }
+            (ClipboardTarget::ChatPaste, Ok(text)) => {
+                let first_line = text.lines().next().unwrap_or("");
+                self.chat.type_text(first_line);
+            }
+            (ClipboardTarget::ChatCopy, Ok(_)) => {}
+            (ClipboardTarget::CrosshairPaste, Ok(text)) => {
+                self.menu.note = Some(match hassault_native::crosshair::decode(&text) {
+                    Ok(spec) => {
+                        menu::set_crosshair(&mut self.settings, spec);
+                        for key in hassault_native::crosshair::KEYS {
+                            if let Some(value) = self.settings.value_for(key) {
+                                self.writer.save(key, value);
+                            }
+                        }
+                        ("APPLIED FROM THE CLIPBOARD".to_string(), true)
+                    }
+                    Err(e) => (e.message().to_string(), false),
+                });
+            }
+            (ClipboardTarget::CrosshairCopy, Ok(_)) => {
+                self.menu.note = Some(("COPIED TO THE CLIPBOARD".to_string(), true));
+            }
+            (tgt, Err(e)) => {
+                eprintln!("hassault: clipboard: {e}");
+                if matches!(
+                    tgt,
+                    ClipboardTarget::CrosshairPaste | ClipboardTarget::CrosshairCopy
+                ) {
+                    self.menu.note = Some(("THE CLIPBOARD COULD NOT BE REACHED".to_string(), false));
+                } else if matches!(
+                    tgt,
+                    ClipboardTarget::ConsolePaste | ClipboardTarget::ConsoleCopy
+                ) {
+                    self.console.error(format!("clipboard: {e}"));
+                }
+            }
+        }
     }
 
     /// Queue a purchase for the next command.
@@ -4642,6 +5028,9 @@ impl App {
         }
         let online = self.socket.is_some();
         let dispatch = self.console.execute(line, &mut self.cvars, online);
+        if let Some(nc) = self.cvars.boolean("player.noclip") {
+            self.noclip = nc;
+        }
         self.dispatch_console(dispatch);
     }
 
@@ -4701,7 +5090,13 @@ impl App {
     /// forward, and the key that closes it must not also do something in the
     /// game on the way past.
     fn console_key(&mut self, code: KeyCode, text: Option<&str>) {
+        let ctrl = self.modifiers.control_key();
+        let shift = self.modifiers.shift_key();
         match code {
+            KeyCode::Escape if !self.console.suggestions.is_empty() => {
+                self.console.suggestions.clear();
+                return;
+            }
             KeyCode::Escape | KeyCode::Backquote => {
                 self.console.open = false;
                 return;
@@ -4709,15 +5104,86 @@ impl App {
             KeyCode::Enter | KeyCode::NumpadEnter => {
                 let online = self.socket.is_some();
                 let dispatch = self.console.submit(&mut self.cvars, online);
+                if let Some(nc) = self.cvars.boolean("player.noclip") {
+                    self.noclip = nc;
+                }
                 self.dispatch_console(dispatch);
+                return;
+            }
+            KeyCode::Backspace if ctrl => {
+                self.console.delete_word_back();
                 return;
             }
             KeyCode::Backspace => {
                 self.console.backspace();
                 return;
             }
+            KeyCode::Delete if ctrl => {
+                self.console.delete_word_forward();
+                return;
+            }
+            KeyCode::Delete => {
+                self.console.delete();
+                return;
+            }
+            KeyCode::Home => {
+                self.console.cursor_home(shift);
+                return;
+            }
+            KeyCode::End => {
+                self.console.cursor_end(shift);
+                return;
+            }
             KeyCode::Tab => {
                 self.console.complete();
+                return;
+            }
+            KeyCode::KeyA if ctrl => {
+                self.console.select_all();
+                return;
+            }
+            KeyCode::KeyW if ctrl => {
+                self.console.delete_word_back();
+                return;
+            }
+            KeyCode::KeyU if ctrl => {
+                self.console.kill_to_start();
+                return;
+            }
+            KeyCode::KeyK if ctrl => {
+                self.console.kill_to_end();
+                return;
+            }
+            KeyCode::KeyC if ctrl => {
+                let payload = if let Some(sel) = self.console.selected_text() {
+                    sel.to_string()
+                } else if !self.console.input.is_empty() {
+                    self.console.input.clone()
+                } else {
+                    self.console.transcript()
+                };
+                self.clipboard = Some((
+                    hassault_native::clipboard::copy_async(payload),
+                    ClipboardTarget::ConsoleCopy,
+                ));
+                return;
+            }
+            KeyCode::KeyX if ctrl => {
+                if let Some(sel) = self.console.selected_text() {
+                    let payload = sel.to_string();
+                    self.console.delete_selection();
+                    self.clipboard = Some((
+                        hassault_native::clipboard::copy_async(payload),
+                        ClipboardTarget::ConsoleCopy,
+                    ));
+                }
+                return;
+            }
+            KeyCode::KeyV if ctrl => {
+                self.clipboard = Some((
+                    hassault_native::clipboard::paste_async(),
+                    ClipboardTarget::ConsolePaste,
+                ));
                 return;
             }
             // Up and Down choose from the completion list while one is
@@ -4740,11 +5206,11 @@ impl App {
                 return;
             }
             KeyCode::ArrowLeft => {
-                self.console.move_cursor(-1);
+                self.console.move_cursor_ext(-1, ctrl, shift);
                 return;
             }
             KeyCode::ArrowRight => {
-                self.console.move_cursor(1);
+                self.console.move_cursor_ext(1, ctrl, shift);
                 return;
             }
             KeyCode::PageUp => {
@@ -4957,11 +5423,17 @@ impl App {
             }
             Action::CrosshairPaste => {
                 self.menu.note = Some(("READING THE CLIPBOARD".to_string(), true));
-                self.clipboard = Some((hassault_native::clipboard::paste_async(), true));
+                self.clipboard = Some((
+                    hassault_native::clipboard::paste_async(),
+                    ClipboardTarget::CrosshairPaste,
+                ));
             }
             Action::CrosshairCopy => {
                 let code = hassault_native::crosshair::encode(self.settings.crosshair);
-                self.clipboard = Some((hassault_native::clipboard::copy_async(code), false));
+                self.clipboard = Some((
+                    hassault_native::clipboard::copy_async(code),
+                    ClipboardTarget::CrosshairCopy,
+                ));
             }
             Action::Restart => {
                 // Every pending write reaches the node first: the new process
@@ -5368,6 +5840,16 @@ impl ApplicationHandler for App {
                     self.console.scroll_by(step, 8);
                 }
             }
+            WindowEvent::MouseWheel { delta, .. } if self.chat.open => {
+                let lines = match delta {
+                    MouseScrollDelta::LineDelta(_, y) => y,
+                    MouseScrollDelta::PixelDelta(pos) => pos.y as f32 / 20.0,
+                };
+                let step = lines.round() as i32;
+                if step != 0 {
+                    self.chat.scroll_by(step);
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 self.pointer = (position.x as f32, position.y as f32);
                 // Only meaningful while the menu or the console is up: in play
@@ -5577,6 +6059,8 @@ impl ApplicationHandler for App {
                     }
                     if self.chat.open {
                         if down {
+                            let ctrl = self.modifiers.control_key();
+                            let shift = self.modifiers.shift_key();
                             match code {
                                 KeyCode::Escape => self.close_chat(),
                                 // Not while an input method is composing: the
@@ -5587,30 +6071,59 @@ impl ApplicationHandler for App {
                                     let submitted = self.chat.submit();
                                     self.close_chat();
                                     if let Some((text, is_team)) = submitted {
-                                        // No local echo. The server sends every
-                                        // line back to its sender too — cleaned
-                                        // and stamped — and that copy is the one
-                                        // shown. Echoing here as well is what
-                                        // put every message on screen twice.
                                         if let Some(socket) = &self.socket {
                                             let _ = socket.send_chat(&text, is_team);
                                         }
                                     }
                                 }
                                 KeyCode::Tab => self.chat.toggle_channel(),
+                                KeyCode::KeyA if ctrl => self.chat.select_all(),
+                                KeyCode::KeyC if ctrl => {
+                                    let payload = self
+                                        .chat
+                                        .selected_text()
+                                        .map(str::to_string)
+                                        .unwrap_or_else(|| self.chat.input.clone());
+                                    if !payload.is_empty() {
+                                        self.clipboard = Some((
+                                            hassault_native::clipboard::copy_async(payload),
+                                            ClipboardTarget::ChatCopy,
+                                        ));
+                                    }
+                                }
+                                KeyCode::KeyX if ctrl => {
+                                    if let Some(sel) = self.chat.selected_text() {
+                                        let payload = sel.to_string();
+                                        self.chat.delete_selection();
+                                        self.clipboard = Some((
+                                            hassault_native::clipboard::copy_async(payload),
+                                            ClipboardTarget::ChatCopy,
+                                        ));
+                                    }
+                                }
+                                KeyCode::KeyV if ctrl => {
+                                    self.clipboard = Some((
+                                        hassault_native::clipboard::paste_async(),
+                                        ClipboardTarget::ChatPaste,
+                                    ));
+                                }
+                                KeyCode::Backspace if ctrl => self.chat.delete_word_back(),
                                 KeyCode::Backspace => self.chat.backspace(),
                                 KeyCode::Delete => self.chat.delete(),
-                                KeyCode::ArrowLeft => self.chat.move_cursor_left(),
-                                KeyCode::ArrowRight => self.chat.move_cursor_right(),
-                                KeyCode::Home => self.chat.cursor_home(),
-                                KeyCode::End => self.chat.cursor_end(),
-                                _ => {
+                                KeyCode::ArrowLeft => self.chat.move_cursor_ext(-1, ctrl, shift),
+                                KeyCode::ArrowRight => self.chat.move_cursor_ext(1, ctrl, shift),
+                                KeyCode::Home => self.chat.cursor_home_ext(shift),
+                                KeyCode::End => self.chat.cursor_end_ext(shift),
+                                KeyCode::PageUp => self.chat.scroll_by(5),
+                                KeyCode::PageDown => self.chat.scroll_by(-5),
+                                _ if !ctrl => {
                                     if let Some(t) = typed.as_deref() {
                                         if !t.chars().any(|c| c.is_control()) {
                                             self.chat.type_text(t);
                                         }
                                     }
                                 }
+                                _ => {}
                             }
                         }
                         return;
@@ -5679,11 +6192,9 @@ impl ApplicationHandler for App {
                     .unwrap_or_else(|| self.self_id.clone());
                 let mut verts = match self.squad.as_ref() {
                     Some(squad) => held::build(squad.poses()),
-                    None => bodies::build(
-                        &visual_rows(&self.weapons, rows),
-                        &viewer_id,
-                        &self.hitbox,
-                    ),
+                    None => {
+                        bodies::build(&visual_rows(&self.weapons, rows), &viewer_id, &self.hitbox)
+                    }
                 };
                 // Into the same opaque stream as the bodies: a grenade is a
                 // small solid object and wants no pass of its own. The clouds do
@@ -5732,6 +6243,7 @@ impl ApplicationHandler for App {
                         });
                     });
                 }
+                self.push_lineup_vertices();
                 nades::volume_vertices(&self.nades, &mut self.volume_verts);
                 // The live camera, not the shot's origin: a beam is clipped
                 // clear of wherever the eye got to this frame. See `EYE_CLEAR`.
@@ -5750,7 +6262,9 @@ impl ApplicationHandler for App {
                 if let Some(editor) = &self.editor {
                     editor.overlay(&self.world, &mut self.volume_verts);
                 }
-                self.viewmodel.vertices(&mut self.weapon_verts);
+                if self.cvars.boolean("draw.viewmodel").unwrap_or(true) {
+                    self.viewmodel.vertices(&mut self.weapon_verts);
+                }
                 self.laps.lap(hassault_native::profile::Phase::Build);
                 // Built here rather than in the painter: sorting is a game-mode
                 // question and the painter has no business having an opinion.
@@ -5940,6 +6454,16 @@ impl ApplicationHandler for App {
                     .map(|(name, _, _)| name.clone())
                     .collect();
                 self.text_kit.begin_frame();
+                let pip_target = self.pip_landing_target();
+                let pip_rect = pip_target.map(|_| {
+                    let pw = (width as f32 * 0.22).clamp(160.0, 260.0);
+                    let ph = pw * 0.62;
+                    let px = (width as f32 - pw - 16.0).max(0.0);
+                    let py = 128.0_f32.min((height as f32 - ph - 16.0).max(0.0));
+                    [px, py, pw, ph]
+                });
+                self.hud.noise_rings = self.cvars.boolean("draw.noise_rings").unwrap_or(true);
+                let matched_lineup = self.active_lineup();
                 let view = HudView {
                     hud_scale: self.settings.video.hud_scale,
                     team: self
@@ -5965,6 +6489,7 @@ impl ApplicationHandler for App {
                         lines: &console_lines,
                         input: &self.console.input,
                         cursor: self.console.cursor,
+                        selection: self.console.selection_range(),
                         scroll: self.console.scroll,
                         suggestions: &self.console.suggestions,
                         suggestion: self.console.suggestion,
@@ -5975,7 +6500,7 @@ impl ApplicationHandler for App {
                         hidden: self.console.hidden_count(),
                         room: &self.room,
                         map: &self.map_name,
-                        rtt: self.ping.rtt(),
+                        rtt: self.display_rtt.or_else(|| self.ping.rtt()),
                         cheats: self.console.server_bool("server.cheats"),
                         quick: &console_quick,
                     }),
@@ -6009,7 +6534,7 @@ impl ApplicationHandler for App {
                         physics::submerged(&self.world, &self.prediction.state)
                     },
                     playing: self.joined,
-                    rtt: self.ping.rtt(),
+                    rtt: self.display_rtt.or_else(|| self.ping.rtt()),
                     fps: if self.fps > 0.0 { Some(self.fps) } else { None },
                     net_graph: self.net_graph(),
                     perf: self.perf_readout,
@@ -6021,13 +6546,26 @@ impl ApplicationHandler for App {
                     chat: Some(&self.chat),
                     voice_transmitting: self.voice_transmitting,
                     voice_speakers: &active_speakers,
+                    show_fps: self.cvars.boolean("draw.fps").unwrap_or(false),
+                    self_id: &self.self_id,
+                    player_pos: [
+                        self.prediction.state.x,
+                        self.prediction.state.y,
+                        self.prediction.state.z,
+                    ],
+                    view_proj: Some(self.camera.view_projection(width, height)),
+                    pings: &self.pings,
+                    callout_wheel: self.callout_wheel,
+                    elapsed: self.elapsed,
+                    in_practice: self.in_practice(),
+                    noclip: self.noclip,
+                    active_lineup: matched_lineup,
+                    pip_rect,
                     text: Some(&self.text_kit),
                 };
-                self.hud.noise_rings = self.cvars.boolean("draw.noise_rings").unwrap_or(true);
                 // A replay's clean view, and every exported frame, are the
                 // picture alone.
-                let clean =
-                    self.export.is_some() || self.replay.as_ref().is_some_and(|r| r.clean);
+                let clean = self.export.is_some() || self.replay.as_ref().is_some_and(|r| r.clean);
                 if !clean {
                     self.hud.build(&view, &mut overlay);
                     if let Some(replay) = &self.replay {
@@ -6116,12 +6654,31 @@ impl ApplicationHandler for App {
                     if !run.capturing {
                         run.capturing = renderer.enable_capture();
                         if !run.capturing {
-                            run.stop = Some("THIS GPU CANNOT READ ITS FRAMES BACK - NOTHING EXPORTED".into());
+                            run.stop = Some(
+                                "THIS GPU CANNOT READ ITS FRAMES BACK - NOTHING EXPORTED".into(),
+                            );
                         }
                     }
                     renderer.capture_next();
                 }
-                let presented = match renderer.render(&drawn_camera) {
+                let pip_cam = pip_target.map(|land| {
+                    let eye = [land[0] + 6.0, land[1] + 6.0, land[2] + 9.5];
+                    let dx = land[0] - eye[0];
+                    let dy = land[1] - eye[1];
+                    let dz = (land[2] + 0.4) - eye[2];
+                    let horiz = dx.hypot(dy).max(1e-4);
+                    Camera {
+                        x: eye[0],
+                        y: eye[1],
+                        z: eye[2],
+                        yaw: dy.atan2(dx).to_degrees(),
+                        pitch: dz.atan2(horiz).to_degrees(),
+                        roll: 0.0,
+                        fov: 58.0,
+                    }
+                });
+                let pip_param = pip_cam.as_ref().zip(pip_rect).map(|(c, r)| (c, r));
+                let presented = match renderer.render_with_pip(&drawn_camera, pip_param) {
                     // Only a frame that actually presented counts. Occluded and
                     // minimised frames return early, and counting them would make
                     // the fps readout report work that never happened — the one
@@ -6175,6 +6732,36 @@ impl ApplicationHandler for App {
         // client exists, and taking the convenient one would quietly give up the
         // whole argument for it.
         if let DeviceEvent::MouseMotion { delta } = event {
+            if let Some(down_at) = self.ping_down_at {
+                if down_at.elapsed().as_millis() >= 200 {
+                    self.ping_delta[0] += delta.0 as f32;
+                    self.ping_delta[1] += delta.1 as f32;
+                    let [dx, dy] = self.ping_delta;
+                    let dist = (dx * dx + dy * dy).sqrt();
+                    let kind = if dist < 15.0 {
+                        "spotted"
+                    } else {
+                        let angle = dy.atan2(dx);
+                        if (-0.75 * std::f32::consts::PI..-0.25 * std::f32::consts::PI)
+                            .contains(&angle)
+                        {
+                            "spotted"
+                        } else if (-0.25 * std::f32::consts::PI..0.25 * std::f32::consts::PI)
+                            .contains(&angle)
+                        {
+                            "watch"
+                        } else if (0.25 * std::f32::consts::PI..0.75 * std::f32::consts::PI)
+                            .contains(&angle)
+                        {
+                            "danger"
+                        } else {
+                            "utility"
+                        }
+                    };
+                    self.callout_wheel = Some(kind);
+                    return;
+                }
+            }
             if self.focused && !self.chat.open {
                 self.look(delta.0 as f32, delta.1 as f32);
             }

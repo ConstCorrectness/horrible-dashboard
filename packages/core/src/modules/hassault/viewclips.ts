@@ -85,7 +85,7 @@ export const LAND_DURATION = 0.22;
 /** How long a draw takes. Matches the view model's own `DRAW_TIME`. */
 export const DRAW_DURATION = 0.25;
 /** The grenade throw's three phases, end to end. */
-export const THROW_DURATION = 0.55;
+export const THROW_DURATION = 0.48;
 
 /**
  * Which locomotion clip this frame wants.

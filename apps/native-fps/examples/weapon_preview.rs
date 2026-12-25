@@ -202,7 +202,8 @@ async fn run(path: &str) {
                                 // The browser's backdrop, run backwards through the tone curve
                                 // so the readback holds exactly these bytes —
                                 // the coverage count below keys on them.
-                                let [r, g, b] = hassault_native::atmosphere::display_hex_to_scene(0x11161f);
+                                let [r, g, b] =
+                                    hassault_native::atmosphere::display_hex_to_scene(0x11161f);
                                 wgpu::Color {
                                     r: r as f64,
                                     g: g as f64,
@@ -234,7 +235,10 @@ async fn run(path: &str) {
                 0.0,
                 1.0,
             );
-            assert!(props.draw(&mut pass, std::slice::from_ref(&camera_group)), "{name} drew nothing");
+            assert!(
+                props.draw(&mut pass, std::slice::from_ref(&camera_group)),
+                "{name} drew nothing"
+            );
         }
         queue.submit([encoder.finish()]);
         cleared = true;

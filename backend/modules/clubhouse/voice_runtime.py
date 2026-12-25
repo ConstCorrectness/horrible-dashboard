@@ -95,7 +95,7 @@ def _plain_text(body: str) -> str:
                 return err.strip()[:200]
         except Exception:  # noqa: BLE001 — it was a guess; fall through to stripping
             pass
-    text = re.sub(r"(?is)<(script|style).*?</>", " ", body or "")
+    text = re.sub(r"(?is)<(script|style)\b[^>]*>.*?</\1\s*>", " ", body or "")
     text = re.sub(r"(?s)<[^>]+>", " ", text)
     text = html.unescape(text)
     text = " ".join(text.split())[:200]
@@ -153,7 +153,22 @@ def _explain_provider_error(exc: Exception) -> str:
                 detail = str(err.get("message") or "")
             detail = detail or str(body.get("detail") or "")
         except Exception:  # noqa: BLE001
-            detail = _plain_text(exc.response.text)
+            raw_text = exc.response.text or ""
+            if (
+                exc.response.status_code == 403
+                and "jupyter" in raw_text.lower()
+                and "_xsrf" in raw_text.lower()
+            ):
+                url = (
+                    str(exc.request.url)
+                    if exc.request is not None
+                    else "the model endpoint"
+                )
+                return (
+                    f"A Jupyter Server answered at {url} instead of the model server "
+                    "(port 8888 conflict — start Unsloth Desktop or change the model endpoint)."
+                )
+            detail = _plain_text(raw_text)
         return f"The model rejected the request: {detail or exc.response.status_code}"
     if isinstance(exc, httpx.HTTPError):
         return f"Couldn't reach the model server: {exc}"
@@ -176,9 +191,7 @@ def is_audio_only_model(model_id: str | None) -> bool:
     return bool(raw and _AUDIO_ONLY_MODEL.search(raw))
 
 
-def resolve_room_model(
-    room_model: str | None, config_obj: Any
-) -> tuple[Any, str, str]:
+def resolve_room_model(room_model: str | None, config_obj: Any) -> tuple[Any, str, str]:
     """The ``(ProviderInfo, endpoint, model)`` a room's turns and health check use.
 
     The room dropdown encodes a choice from any connected provider as

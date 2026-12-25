@@ -158,7 +158,10 @@ fn the_loadout_page_steps_one_side_and_keeps_the_other() {
     let settings = Settings::default();
     let keys = Controls::default();
     let root = menu.rows(&settings, &keys, false);
-    assert!(!root.iter().any(|r| r.label == "LOADOUT"), "hidden with no weapons");
+    assert!(
+        !root.iter().any(|r| r.label == "LOADOUT"),
+        "hidden with no weapons"
+    );
 
     menu.loadout.weapons = vec![
         weapon("assault", "primary", "any"),
@@ -167,20 +170,38 @@ fn the_loadout_page_steps_one_side_and_keeps_the_other() {
         weapon("pistol", "secondary", "any"),
     ];
     menu.loadout.agents = vec![
-        LoadoutAgent { id: "halon_default".into(), name: "a".into(), sides: vec!["ct".into()] },
-        LoadoutAgent { id: "cyber_ghost".into(), name: "b".into(), sides: vec!["t".into(), "ct".into()] },
+        LoadoutAgent {
+            id: "halon_default".into(),
+            name: "a".into(),
+            sides: vec!["ct".into()],
+        },
+        LoadoutAgent {
+            id: "cyber_ghost".into(),
+            name: "b".into(),
+            sides: vec!["t".into(), "ct".into()],
+        },
     ];
     // An older flat choice: the T rifle, on both sides.
     menu.loadout.choice = json!({"primary": "raider"});
-    assert!(menu.rows(&settings, &keys, false).iter().any(|r| r.label == "LOADOUT"));
+    assert!(menu
+        .rows(&settings, &keys, false)
+        .iter()
+        .any(|r| r.label == "LOADOUT"));
 
     menu.page = Page::Loadout;
     let rows = menu.rows(&settings, &keys, false);
-    let value = |label: &str| rows.iter().find(|r| r.label == label).map(|r| r.value.clone());
+    let value = |label: &str| {
+        rows.iter()
+            .find(|r| r.label == label)
+            .map(|r| r.value.clone())
+    };
     assert_eq!(value("T PRIMARY").as_deref(), Some("RAIDER"));
     // CT cannot carry it, so it shows what the server would hand out.
     assert_eq!(value("CT PRIMARY").as_deref(), Some("ASSAULT"));
-    assert!(value("T AGENT").is_none(), "one agent on offer is not a choice");
+    assert!(
+        value("T AGENT").is_none(),
+        "one agent on offer is not a choice"
+    );
     assert!(value("CT AGENT").is_some());
 
     let (key, raw) = menu.step_loadout(Action::LoadoutPick(1, 0), 1).unwrap();
@@ -191,5 +212,8 @@ fn the_loadout_page_steps_one_side_and_keeps_the_other() {
 
     let (key, raw) = menu.step_loadout(Action::AgentPick(1), 1).unwrap();
     assert_eq!(key, "hassault.agents");
-    assert_eq!(serde_json::from_str::<Value>(&raw).unwrap()["ct"], "cyber_ghost");
+    assert_eq!(
+        serde_json::from_str::<Value>(&raw).unwrap()["ct"],
+        "cyber_ghost"
+    );
 }

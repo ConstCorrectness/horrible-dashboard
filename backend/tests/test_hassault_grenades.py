@@ -397,7 +397,7 @@ def test_a_jump_throw_is_carried_much_further_than_a_standing_one():
         physics.JUMP_SPEED * grenades.THROW_INHERIT_UP
     )
     # Time aloft over flat ground is 2 * vz / g, so range scales with vz.
-    assert jumped[2] > still[2] * 3
+    assert jumped[2] > still[2] * 2.2
     falling = grenades.throw_velocity(0.0, 0.3, inherit=(0.0, 0.0, -20.0))
     assert falling[2] - still[2] == pytest.approx(-20.0 * grenades.THROW_INHERIT)
 
@@ -1309,9 +1309,9 @@ def test_the_flash_curve_matches_the_shared_fixture():
             assert player.flash == pytest.approx(want["alpha"], abs=tol)
 
 
-def test_charged_overhand_throw_carries_much_further_across_open_ground():
-    """Holding LMB charges `throwPower` up to 2.25, sending utility across long
-    lanes without tunnelling through a 1-cube wall."""
+def test_deterministic_throw_tiers_and_multi_bounce_simulation():
+    """Overhand (1.0), medium (0.72), and underhand (0.42) are deterministic, and
+    `simulate_throw_path` matches `step_grenade` across wall/floor bounces."""
     from backend.modules.hassault.match import parse_command
 
     cmd = parse_command(
@@ -1324,43 +1324,20 @@ def test_charged_overhand_throw_carries_much_further_across_open_ground():
             "dt": 1 / 60,
             "throw": True,
             "nade": SLOT["smoke"],
-            "throwPower": 2.25,
+            "throwPower": 1.0,
         }
     )
-    assert cmd.throw_power == pytest.approx(2.25)
+    assert cmd.throw_power == pytest.approx(1.0)
 
-    v_base = grenades.throw_velocity(0.0, 0.35, False, power=1.0)
-    v_charged = grenades.throw_velocity(0.0, 0.35, False, power=cmd.throw_power)
-    assert v_charged[0] == pytest.approx(v_base[0] * 2.25)
+    v_over = grenades.throw_velocity(0.0, 0.35, False, power=1.0)
+    v_med = grenades.throw_velocity(0.0, 0.35, False, power=0.72)
+    v_under = grenades.throw_velocity(0.0, 0.35, True, power=0.42)
+    assert v_over[0] > v_med[0] > v_under[0]
 
-    world = flat_world(192, floor=0, ceil=48)
-    n_base = grenades.Grenade(
-        id="b",
-        spec=grenades.BY_ID["smoke"],
-        owner="a",
-        team=0,
-        x=10.0,
-        y=32.0,
-        z=4.5,
-        vx=v_base[0],
-        vy=v_base[1],
-        vz=v_base[2],
-        fuse=10.0,
-    )
-    n_charged = grenades.Grenade(
-        id="c",
-        spec=grenades.BY_ID["smoke"],
-        owner="a",
-        team=0,
-        x=10.0,
-        y=32.0,
-        z=4.5,
-        vx=v_charged[0],
-        vy=v_charged[1],
-        vz=v_charged[2],
-        fuse=10.0,
-    )
-    for _ in range(180):
-        grenades.step_grenade(world, n_base, 1 / 60)
-        grenades.step_grenade(world, n_charged, 1 / 60)
-    assert (n_charged.x - 10.0) > (n_base.x - 10.0) * 2.5
+    world = walled_world(64, wall_x=24, y0=20, y1=40)
+    origin = grenades.throw_origin(10.0, 30.0, 4.5, 0.0, 0.25)
+    vel = grenades.throw_velocity(0.0, 0.25, False, power=1.0)
+    spec = grenades.BY_ID["smoke"]
+    path = grenades.simulate_throw_path(world, origin, vel, spec)
+    assert any(b.kind == "wall" for b in path.bounces)
+    assert path.end_pos[0] < 24.0

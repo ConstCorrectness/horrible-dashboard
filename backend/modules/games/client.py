@@ -615,9 +615,10 @@ class _PlayerConn:
             if config is None:
                 return None  # no model available — baseline handles it
             from backend.modules.agent import providers as P
+            from backend.modules.agent.routes import _endpoint_for
 
             info = P.provider_for(config.provider)
-            endpoint = config.endpoint or info.default_endpoint
+            endpoint = _endpoint_for(info, config)
             async with httpx.AsyncClient(timeout=120.0) as client:
 
                 async def chat2(

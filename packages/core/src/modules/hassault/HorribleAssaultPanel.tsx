@@ -119,7 +119,8 @@ import {
 } from './controls';
 import { DeveloperConsole, NetGraphHUD } from './console';
 import { ArcLine } from './arcline';
-import { simulateThrow, throwOrigin, throwVelocity } from './arc';
+import { simulateThrowBounces, throwOrigin, throwVelocity } from './arc';
+import { LineupOverlay, type ActiveLineupMatch } from './lineup-overlay';
 import { calibreScale, DecalPool, FACE_NORMALS, surfaceMaterial } from './decals';
 import { EffectsPool } from './effects';
 import { GameMenu } from './GameMenu';
@@ -127,6 +128,7 @@ import { buildWorldMesh } from './geometry';
 import { MainMenu } from './MainMenu';
 import type { LobbyControls } from './LobbyPanel';
 import { lobbyVoice, type VoiceView } from './lobby-voice';
+import { djPlayer } from './dj-player';
 import { radioSpeakers } from './radio';
 import { RadioIndicator } from './RadioIndicator';
 import { ChatBox, type ChatChannel } from './ChatBox';
@@ -148,7 +150,8 @@ import { coneGapPx, hudUnit } from './crosshair';
 import { CrosshairShapes, useCrosshairSpec } from './crosshair-view';
 import { DAMAGE_ARROW_LIFE_MS, pushHurt, type DamageArrow } from './damage-arrows';
 import { DamageArrows } from './damage-arrows-view';
-import type { ItemsResponse } from './api';
+import type { ItemsResponse, LineupSpec } from './api';
+import { fetchMapLineups } from './api';
 import type {
   NoiseEvent,
   PickedItem,
@@ -411,6 +414,8 @@ const EMPTY_SESSION: SessionState = {
   chat: [],
   chatNotice: '',
   radio: {},
+  matchVoice: {},
+  djTrack: null,
   cosmetics: {},
   duelQueue: null,
   ratingUpdate: null,
@@ -1425,6 +1430,19 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
   showHitboxesRef.current = showHitboxes;
   const grenadeArcRef = useRef(grenadeArc);
   grenadeArcRef.current = grenadeArc;
+  const inPractice = roomAids?.practice === true;
+  const showLineups = roomAids ? roomAids.show_lineup_guides === true : Boolean(localAids.arc);
+  const showLineupsRef = useRef(showLineups);
+  showLineupsRef.current = showLineups;
+  const [lineups, setLineups] = useState<LineupSpec[]>([]);
+  const lineupsRef = useRef<LineupSpec[]>([]);
+  lineupsRef.current = lineups;
+  const lineupsDirtyRef = useRef(false);
+  const [activeLineup, setActiveLineup] = useState<ActiveLineupMatch | null>(null);
+  const activeLineupIdRef = useRef('');
+  const [pipActive, setPipActive] = useState(false);
+  const pipActiveRef = useRef(false);
+  const predictedLandRef = useRef<[number, number, number] | null>(null);
 
   // `server.show_hitboxes` / `server.grenade_trajectory` typed into the console.
   // In a server room the host asks the server and everyone gets the answer; in
@@ -1434,6 +1452,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     const ROOM_KEYS: Record<string, string> = {
       'server.show_hitboxes': 'show_hitboxes',
       'server.grenade_trajectory': 'grenade_trajectory',
+      'server.show_lineup_guides': 'show_lineup_guides',
     };
     const reply = (ok: boolean, text: string, value?: boolean) => ({
       ok,
@@ -1691,6 +1710,35 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    nadesRef.current?.setInfiniteNades(Boolean(roomAids?.infinite_nades));
+  }, [roomAids?.infinite_nades]);
+
+  useEffect(() => {
+    if (!mapName) {
+      setLineups([]);
+      lineupsDirtyRef.current = true;
+      return undefined;
+    }
+    let cancelled = false;
+    void fetchMapLineups(mapName)
+      .then((rows) => {
+        if (!cancelled) {
+          setLineups(rows);
+          lineupsDirtyRef.current = true;
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLineups([]);
+          lineupsDirtyRef.current = true;
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [mapName]);
 
   // Who could be invited. Refreshed on a timer because presence changes without
   // anything in this pane happening — a friend closing their laptop is not an
@@ -2332,6 +2380,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       effectsRef.current = effects;
       const decals = new DecalPool(THREE, scene);
       const arcLine = new ArcLine(THREE, scene);
+      const lineupOverlay = new LineupOverlay(THREE, scene);
+      const pipCamera = new THREE.PerspectiveCamera(58, 16 / 10, 0.2, 160);
       // Grenades in the air and the smoke/fire they leave. A renderer only: what
       // it draws is what the snapshot said, never anything it worked out.
       const nadePool = new NadePool(THREE, scene);
@@ -2669,9 +2719,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
             jump: alive && keys.has('jump'),
             crouch: alive && crouchRef.current,
             walk: alive && keys.has('walk'),
-            // Noclip is a local sightseeing tool. The server has no such move, so
-            // in a match it would desync on the very first frame.
-            noclip: !online && noclipRef.current,
+            // Noclip is available in offline Train, Practice rooms, or when enabled by cheats/console.
+            noclip:
+              noclipRef.current &&
+              (!online ||
+                Boolean(session?.state.roomSettings?.practice) ||
+                consoleRegistry.getBool('server.cheats') ||
+                consoleRegistry.getBool('player.noclip')),
           };
           let wasOnGround = player.onGround;
           let prevX = player.x;
@@ -3624,7 +3678,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               grenadeArcAllowed(online, session?.state.host ?? '', false));
           if (holdingNade && arcAllowed && throwPhysics && world) {
             const eyeZ = eyeHeight(player);
-            const arc = simulateThrow(
+            const activeSpec = nades?.selectedSpec;
+            const bounced = simulateThrowBounces(
               world,
               throwOrigin(
                 player.x + c.x,
@@ -3640,13 +3695,40 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 nades?.pullLob ?? false,
                 [player.velX ?? 0, player.velY ?? 0, player.velZ ?? 0],
                 throwPhysics,
-                nades?.currentPower(performance.now()),
+                nades?.currentPower(),
               ),
               throwPhysics,
+              activeSpec
+                ? {
+                    fuseTime: activeSpec.fuseTime,
+                    bounceDamping: activeSpec.bounceDamping,
+                    friction: activeSpec.friction ?? 0.3,
+                    impact: activeSpec.impact,
+                    effectRadius: activeSpec.radius,
+                  }
+                : { fuseTime: 2.0, bounceDamping: 0.5, friction: 0.3, effectRadius: 0 },
             );
-            arcLine.show(arc);
+            arcLine.showBounces(bounced, activeSpec?.radius ?? 0);
+            predictedLandRef.current =
+              bounced.endPos ?? bounced.points[bounced.points.length - 1] ?? null;
           } else {
             arcLine.hide();
+            predictedLandRef.current = null;
+          }
+          if (lineupsDirtyRef.current) {
+            lineupsDirtyRef.current = false;
+            lineupOverlay.setLineups(lineupsRef.current);
+          }
+          const matchedLineup = lineupOverlay.update(
+            showLineupsRef.current && phaseRef.current === 'playing' && !replaying,
+            player,
+          );
+          const matchKey = matchedLineup
+            ? `${matchedLineup.lineup.id}:${matchedLineup.aligned}:${Math.round(matchedLineup.yawDiffDeg * 2)}:${Math.round(matchedLineup.pitchDiffDeg * 2)}`
+            : '';
+          if (matchKey !== activeLineupIdRef.current) {
+            activeLineupIdRef.current = matchKey;
+            setActiveLineup(matchedLineup);
           }
           if (shots) (window as any).__SHOTS = shots;
           // Drawn as the base model it borrows; skinned as itself.
@@ -3823,6 +3905,46 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         gpuTimer?.begin();
         post.render(scene, camera, postSettings(), canvasAntialias);
         gpuTimer?.end();
+        // Grenade Landing Cam PiP inset (upper-right viewport pass when practicing lineups).
+        const pipThrow = session?.lastNadeThrow;
+        const pipTarget: [number, number, number] | null =
+          !cleanViewRef.current &&
+          grenadeArcRef.current &&
+          phaseRef.current === 'playing' &&
+          !replaying &&
+          (nadeHeldRef.current ||
+            (Boolean(session?.state.roomSettings?.practice) &&
+              Boolean(pipThrow && Date.now() - pipThrow.ts < 8000)))
+            ? (predictedLandRef.current ?? pipThrow?.land ?? null)
+            : null;
+        const wantsPip = pipTarget !== null && Boolean(session?.state.roomSettings?.practice || nadeHeldRef.current);
+        if (wantsPip !== pipActiveRef.current) {
+          pipActiveRef.current = wantsPip;
+          setPipActive(wantsPip);
+        }
+        if (wantsPip && pipTarget) {
+          const el = mountRef.current;
+          const cssW = el?.clientWidth ?? 0;
+          const cssH = el?.clientHeight ?? 0;
+          const dpr = renderer.getPixelRatio();
+          const pipW = Math.min(220, Math.max(150, Math.round(cssW * 0.2)));
+          const pipH = Math.round(pipW * 0.62);
+          const x = Math.max(0, cssW - pipW - 16);
+          const yBottom = Math.max(0, cssH - pipH - 130);
+          if (cssW >= 420 && cssH >= 320 && dpr > 0) {
+            pipCamera.aspect = pipW / pipH;
+            pipCamera.updateProjectionMatrix();
+            pipCamera.position.set(pipTarget[0] + 6, pipTarget[2] + 9.5, pipTarget[1] + 6);
+            pipCamera.lookAt(pipTarget[0], pipTarget[2] + 0.4, pipTarget[1]);
+            renderer.setScissorTest(true);
+            renderer.setScissor(x, yBottom, pipW, pipH);
+            renderer.setViewport(x, yBottom, pipW, pipH);
+            renderer.clearDepth();
+            renderer.render(scene, pipCamera);
+            renderer.setScissorTest(false);
+            renderer.setViewport(0, 0, cssW, cssH);
+          }
+        }
         // Straight after the render, in the same frame: the afterimage is a copy
         // of the canvas just drawn, and the drawing buffer is gone by the next task.
         flashLayer.frame(dt, renderer.domElement);
@@ -4072,6 +4194,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         effects.dispose();
         decals.dispose();
         arcLine.dispose();
+        lineupOverlay.dispose();
         nadePool.dispose();
         itemPool.dispose();
         kitPool.dispose();
@@ -4459,8 +4582,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         if (e.button !== 0 && e.button !== 1 && e.button !== 2) return;
         e.preventDefault();
         const lob = e.button !== 0;
-        const fixedPower = e.button === 0 ? undefined : e.button === 2 ? 0.42 : 0.72;
-        if (nadesRef.current.pullPin(lob, fixedPower, performance.now())) {
+        const fixedPower = e.button === 1 ? 0.72 : undefined;
+        if (nadesRef.current.pullPin(lob, fixedPower)) {
           audioRef.current?.own('reload_magout', 0.55);
         }
         return;
@@ -4481,7 +4604,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     };
     const onMouseUp = (e: MouseEvent) => {
       if ((e.button === 0 || e.button === 1 || e.button === 2) && nadesRef.current?.pinPulled) {
-        nadesRef.current.releasePin(performance.now());
+        nadesRef.current.releasePin();
       }
       if (e.button === 0) shotsRef.current?.release();
       if (e.button === 2 && shotsRef.current?.isKnife) shotsRef.current?.releaseAlt();
@@ -4590,7 +4713,18 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         else if (phaseRef.current === 'playing') openMenuRef.current();
         return;
       }
-      if (!isLocked()) return;
+      if (!isLocked()) {
+        const unlockedAction = codesRef.current.get(e.code);
+        if (unlockedAction === 'voice') {
+          e.preventDefault();
+          if (!e.repeat) {
+            lobbyVoice.setTalking(true);
+            sessionRef.current?.sendVoice(true);
+          }
+          keysRef.current.add('voice');
+        }
+        return;
+      }
       const action = codesRef.current.get(e.code);
       // Only swallow keys the game is actually bound to, so the command palette
       // and every other shortcut keep working when the pointer isn't locked — and
@@ -4615,6 +4749,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         sessionRef.current?.sendVoice(true);
       }
       if (action === 'noclip') noclipRef.current = !noclipRef.current;
+      if (action === 'jumpThrow' && nadesRef.current?.equipped) {
+        if (nadesRef.current.jumpThrow()) {
+          audioRef.current?.own('reload_magout', 0.6);
+        }
+      }
+      if (action === 'rethrowNade') sessionRef.current?.rethrowNade();
+      if (action === 'clearNades') {
+        sessionRef.current?.clearNades();
+        predictedLandRef.current = null;
+      }
       if (action === 'reload') shotsRef.current?.requestReload();
       // An edge, drained by the frame loop onto exactly one command.
       if (action === 'drop') pendingDropRef.current = true;
@@ -5002,6 +5146,18 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
    * reshape is not one their result should count for, and the server refuses
    * them anyway.
    */
+  const practice = useCallback(() => {
+    if (nativeClient) {
+      void launchNative({ mode: 'practice' });
+      return;
+    }
+    const session = sessionRef.current;
+    if (!session || !mapName) return;
+    shotsRef.current?.reset();
+    session.join(mapName, playerName, undefined, undefined, false, 'practice');
+    deploy();
+  }, [mapName, playerName, deploy, nativeClient, launchNative]);
+
   const ranked = useCallback(() => {
     if (nativeClient) {
       void launchNative({ mode: 'ranked' });
@@ -5131,6 +5287,16 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     [joinRoom],
   );
 
+  // Track local mute toggle for server-wide Clubhouse DJ (`!song` in chat)
+  const [djMuted, setDjMuted] = useState(false);
+  useEffect(() => {
+    djPlayer.sync(net.djTrack);
+  }, [net.djTrack]);
+  useEffect(() => {
+    djPlayer.setMuted(djMuted);
+  }, [djMuted]);
+  useEffect(() => () => djPlayer.stop(), []);
+
   // Lobby voice: the engine is a module singleton (voice belongs to the lobby,
   // not to a render), and this pane is its only line to the lobby host.
   const [voice, setVoice] = useState<VoiceView>(lobbyVoice.current);
@@ -5153,9 +5319,57 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     };
     // `paneMatch` is fixed for the life of the pane.
   }, []);
+  const effectiveVoiceLobby = useMemo(() => {
+    if (net.lobby) return net.lobby;
+    if (net.status !== 'joined' || !net.room) return null;
+    const modeId = net.mode?.id ?? 'dm';
+    const teamOnly = modeId === 'tdm' || modeId === 'defuse' || modeId === 'retake';
+    const myTeam = net.peers.find((p) => p.id === net.playerId)?.team;
+    const hasMatchPeers = Object.values(net.matchVoice).some((m) => m.on);
+    if (!voice.active && !hasMatchPeers) return null;
+    const members = [
+      {
+        id: net.playerId,
+        name: net.peers.find((p) => p.id === net.playerId)?.name || 'you',
+        ready: false,
+        host: false,
+        remote: false,
+        voice: voice.active,
+        muted: voice.muted,
+      },
+      ...net.peers
+        .filter((p) => p.id !== net.playerId && (!teamOnly || myTeam === undefined || p.team === myTeam))
+        .map((p) => {
+          const mv = net.matchVoice[p.id];
+          return {
+            id: p.id,
+            name: p.name,
+            ready: false,
+            host: false,
+            remote: false,
+            voice: Boolean(mv?.on),
+            muted: Boolean(mv?.muted),
+          };
+        }),
+    ];
+    return {
+      id: `match:${net.room}`,
+      map: net.map || mapName,
+      mode: modeId,
+      room: net.room,
+      revision: net.peers.length,
+      maxPlayers: 16,
+      members,
+      chat: [],
+      you: net.playerId,
+      isHost: false,
+      host: '',
+    };
+  }, [net.lobby, net.status, net.room, net.mode?.id, net.peers, net.playerId, net.matchVoice, voice.active, voice.muted, mapName]);
+
   useEffect(() => {
-    lobbyVoice.sync(net.lobby);
-  }, [net.lobby]);
+    lobbyVoice.sync(effectiveVoiceLobby);
+  }, [effectiveVoiceLobby]);
 
   // The host pressed Start: everyone in the lobby — us included — joins the
   // match it opened. Re-bound when the handler changes, never queued.
@@ -5674,7 +5888,68 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         )}
 
         {net.status === 'joined' && !cleanView && (
-          <RadioIndicator speakers={radioSpeakers(voice, net.radio, net.lobby)} />
+          <RadioIndicator speakers={radioSpeakers(voice, net.radio, effectiveVoiceLobby)} />
+        )}
+
+        {net.status === 'joined' && net.djTrack && !cleanView && (
+          <div
+            style={{
+              position: 'absolute',
+              left: 12,
+              top: 52,
+              zIndex: 3,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              background: 'rgba(22, 24, 29, 0.88)',
+              border: '1px solid #262934',
+              borderRadius: 6,
+              padding: '0.28rem 0.55rem',
+              fontSize: '0.72rem',
+              color: '#f1f5f9',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.05)',
+              pointerEvents: locked ? 'none' : 'auto',
+              maxWidth: 'min(360px, 42%)',
+            }}
+          >
+            <span style={{ color: '#34d399', fontWeight: 700, whiteSpace: 'nowrap' }}>
+              🎧 Clubhouse DJ
+            </span>
+            <span
+              style={{
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                color: '#cbd5e1',
+              }}
+              title={
+                net.djTrack.requester
+                  ? `${net.djTrack.title} · requested by ${net.djTrack.requester}`
+                  : net.djTrack.title
+              }
+            >
+              {net.djTrack.title}
+            </span>
+            {!locked && (
+              <button
+                type="button"
+                className="dj-mute-btn"
+                onClick={() => setDjMuted((m) => !m)}
+                style={{
+                  background: '#1e2433',
+                  border: '1px solid #334155',
+                  borderRadius: 4,
+                  color: djMuted ? '#f87171' : '#e2e8f0',
+                  fontSize: '0.68rem',
+                  padding: '0.1rem 0.4rem',
+                  cursor: 'pointer',
+                  flexShrink: 0,
+                }}
+              >
+                {djMuted ? 'Muted' : 'Mute'}
+              </button>
+            )}
+          </div>
         )}
 
         {net.status === 'joined' && !cleanView && (
@@ -6061,6 +6336,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                 botSkill={botSkill}
                 onBotSkill={setBotSkill}
                 onTrain={train}
+                onPractice={practice}
                 weapons={weapons}
                 loadouts={loadoutChoice}
                 onLoadouts={saveLoadoutChoice}
@@ -6197,6 +6473,104 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
 
             <NoiseRing heard={heard} yaw={hud.yaw} />
             <DamageArrows arrows={damageFrom} yaw={hud.yaw} />
+
+            {/* Grenade Landing Cam PiP frame & label */}
+            {pipActive && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 16,
+                  top: 130,
+                  width: 'clamp(150px, 20vw, 220px)',
+                  aspectRatio: '16 / 10',
+                  pointerEvents: 'none',
+                  border: '1px solid rgba(52, 211, 153, 0.72)',
+                  borderRadius: 6,
+                  boxShadow: '0 8px 24px rgba(0,0,0,0.45)',
+                  zIndex: 10,
+                }}
+              >
+                <div
+                  style={{
+                    position: 'absolute',
+                    left: 6,
+                    top: 4,
+                    padding: '1px 6px',
+                    borderRadius: 4,
+                    background: 'rgba(22, 24, 29, 0.85)',
+                    color: '#6ee7b7',
+                    fontFamily: 'var(--font-mono, monospace)',
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.08em',
+                  }}
+                >
+                  NADE LANDING CAM
+                </div>
+              </div>
+            )}
+
+            {/* Practice Utilities shortcut strip */}
+            {inPractice && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: 16,
+                  top: 190,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 4,
+                  padding: '6px 9px',
+                  borderRadius: 6,
+                  background: 'rgba(22, 24, 29, 0.88)',
+                  border: '1px solid rgba(59, 130, 246, 0.45)',
+                  fontFamily: 'var(--font-mono, monospace)',
+                  fontSize: 10.5,
+                  color: 'rgba(235, 242, 255, 0.92)',
+                  pointerEvents: 'none',
+                  zIndex: 11,
+                }}
+              >
+                <div style={{ color: '#60a5fa', fontWeight: 700, letterSpacing: '0.08em' }}>
+                  PRACTICE · INF UTILITY
+                </div>
+                <div>
+                  [{keyLabel(controls.jumpThrow[0] ?? 'KeyJ')}] Jump-Throw · [{keyLabel(controls.rethrowNade[0] ?? 'KeyK')}] Rethrow · [{keyLabel(controls.clearNades[0] ?? 'KeyL')}] Clear
+                </div>
+                <div>
+                  [{keyLabel(controls.noclip[0] ?? 'KeyN')}] Noclip {noclipRef.current ? 'ON' : 'OFF'} · LMB / LMB+RMB / RMB Tiers
+                </div>
+              </div>
+            )}
+
+            {/* Active Lineup alignment card */}
+            {activeLineup && (
+              <div
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  bottom: 110,
+                  transform: 'translateX(-50%)',
+                  padding: '5px 12px',
+                  borderRadius: 6,
+                  background: 'rgba(22, 24, 29, 0.92)',
+                  border: `1px solid ${activeLineup.aligned ? '#34d399' : '#38bdf8'}`,
+                  fontFamily: 'var(--font-mono, monospace)',
+                  fontSize: 11,
+                  color: '#f1f5f9',
+                  pointerEvents: 'none',
+                  textAlign: 'center',
+                  zIndex: 12,
+                }}
+              >
+                <div style={{ fontWeight: 700, color: activeLineup.aligned ? '#34d399' : '#38bdf8' }}>
+                  [{activeLineup.lineup.kind.toUpperCase()}] {activeLineup.lineup.route} → {activeLineup.lineup.site} ·{' '}
+                  {activeLineup.lineup.throwStyle.replace('_', '-').toUpperCase()}
+                  {activeLineup.aligned ? ' · ALIGNED' : ''}
+                </div>
+                <div style={{ opacity: 0.85, fontSize: 10 }}>{activeLineup.lineup.purpose}</div>
+              </div>
+            )}
 
             {/* The radar. Which enemies are on it is `you.spotted`, decided by
                 the server — see `MatchRoom.spotted_by`. */}

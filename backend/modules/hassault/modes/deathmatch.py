@@ -25,9 +25,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 def _armory_rows() -> tuple[BuyItem, ...]:
     """Every firearm from the weapon table at $0 for either team in Deathmatch."""
     rows: list[BuyItem] = []
-    for category in ("secondary", "primary"):
+    for category in ("secondary", "smg", "rifle", "heavy"):
         for index, spec in enumerate(weapons.WEAPONS):
-            if spec.slot != category:
+            if spec.category != category:
                 continue
             rows.append(
                 BuyItem(spec.id, spec.name, "weapon", index, 0, "any", category)

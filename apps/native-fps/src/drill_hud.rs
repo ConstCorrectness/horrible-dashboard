@@ -7,9 +7,9 @@
 //! with a worse set of controls than the game around it.
 
 use crate::drills::DrillStats;
+use crate::hud::OverlayVertex;
 use crate::hud::Painter;
 use crate::menu::{ACCENT, SCRIM, TEXT, TEXT_DIM};
-use crate::hud::OverlayVertex;
 use crate::text_kit::TextKit;
 use crate::training::{DrillPhase, DrillStatus};
 
@@ -61,7 +61,10 @@ pub fn build(
             };
             // Measured in the faces they are drawn in — the clock is a figure,
             // so it is monospace and does not jitter as the digits change.
-            let w = (p.text_width(&label, 1.3 * k).max(p.num_width(&figure, 3.0 * k)) + 32.0 * k)
+            let w = (p
+                .text_width(&label, 1.3 * k)
+                .max(p.num_width(&figure, 3.0 * k))
+                + 32.0 * k)
                 .max(140.0 * k);
             let x = (width - w) / 2.0;
             let y = 12.0 * k;
@@ -77,7 +80,14 @@ pub fn build(
             let cx = (width - CARD_W * k) / 2.0;
             let cy = (height - CARD_H * k) / 2.0;
             p.rect(cx, cy, CARD_W * k, CARD_H * k, CARD_BG);
-            p.grid(cx, cy, CARD_W * k, CARD_H * k, 18.0 * k, crate::ui_theme::GRID);
+            p.grid(
+                cx,
+                cy,
+                CARD_W * k,
+                CARD_H * k,
+                18.0 * k,
+                crate::ui_theme::GRID,
+            );
             p.rect(cx, cy, CARD_W * k, 2.0 * k, ACCENT);
             p.text(
                 cx + 24.0 * k,

@@ -13,8 +13,11 @@ from mathutils import Vector, Euler
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_office
 
-ARTIFACT_DIR = "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+ARTIFACT_DIR = (
+    "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+)
 os.makedirs(ARTIFACT_DIR, exist_ok=True)
+
 
 def setup_scene():
     generate_office.clear_scene()
@@ -33,7 +36,9 @@ def setup_scene():
     sun_data.energy = 4.0
     sun_data.color = (1.0, 0.96, 0.90)
     sun_obj = bpy.data.objects.new(name="Sun", object_data=sun_data)
-    sun_obj.rotation_euler = Euler((math.radians(45.0), math.radians(20.0), math.radians(65.0)), "XYZ")
+    sun_obj.rotation_euler = Euler(
+        (math.radians(45.0), math.radians(20.0), math.radians(65.0)), "XYZ"
+    )
     bpy.context.scene.collection.objects.link(sun_obj)
 
     # Ambient interior bounce
@@ -46,10 +51,16 @@ def setup_scene():
 
     # Render settings
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items else "BLENDER_EEVEE"
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE_NEXT"
+        in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+        else "BLENDER_EEVEE"
+    )
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
     scene.render.image_settings.file_format = "PNG"
+
 
 def render_shot(cam_name, loc, target, filename):
     cam_data = bpy.data.cameras.new(name=cam_name)
@@ -77,22 +88,49 @@ def render_shot(cam_name, loc, target, filename):
     bpy.data.objects.remove(cam_obj, do_unlink=True)
     bpy.data.cameras.remove(cam_data, do_unlink=True)
 
+
 def main():
     print("Setting up HD Office 3D scene...")
     setup_scene()
 
     shots = [
-        ("Cam_Overview", (24.0, -22.0, 7.5), (-5.0, 4.0, 1.0), "office_proof_01_floor_overview.png"),
-        ("Cam_Boardroom", (-12.5, 12.0, 1.6), (-20.0, 16.0, 0.9), "office_proof_02_executive_boardroom.png"),
-        ("Cam_Cubicles", (3.0, 6.0, 1.6), (15.0, 6.0, 1.0), "office_proof_03_cubicle_farm.png"),
-        ("Cam_Datacenter", (-14.0, -12.0, 1.7), (-22.0, -18.0, 1.2), "office_proof_04_server_datacenter.png"),
-        ("Cam_Reception", (2.0, 0.0, 1.6), (-12.0, 0.0, 1.2), "office_proof_05_reception_elevators.png"),
+        (
+            "Cam_Overview",
+            (24.0, -22.0, 7.5),
+            (-5.0, 4.0, 1.0),
+            "office_proof_01_floor_overview.png",
+        ),
+        (
+            "Cam_Boardroom",
+            (-12.5, 12.0, 1.6),
+            (-20.0, 16.0, 0.9),
+            "office_proof_02_executive_boardroom.png",
+        ),
+        (
+            "Cam_Cubicles",
+            (3.0, 6.0, 1.6),
+            (15.0, 6.0, 1.0),
+            "office_proof_03_cubicle_farm.png",
+        ),
+        (
+            "Cam_Datacenter",
+            (-14.0, -12.0, 1.7),
+            (-22.0, -18.0, 1.2),
+            "office_proof_04_server_datacenter.png",
+        ),
+        (
+            "Cam_Reception",
+            (2.0, 0.0, 1.6),
+            (-12.0, 0.0, 1.2),
+            "office_proof_05_reception_elevators.png",
+        ),
     ]
 
     for name, loc, target, filename in shots:
         render_shot(name, loc, target, filename)
 
     print("All office proof renders completed successfully!")
+
 
 if __name__ == "__main__":
     main()

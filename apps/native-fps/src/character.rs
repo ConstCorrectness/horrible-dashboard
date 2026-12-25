@@ -828,7 +828,10 @@ pub(crate) fn normalise_glb(bytes: &[u8]) -> Result<Vec<u8>, String> {
 }
 
 /// Decode one glTF image to RGBA8.
-pub(crate) fn decode_image(image: &gltf::Image, blob: Option<&[u8]>) -> Result<TextureImage, String> {
+pub(crate) fn decode_image(
+    image: &gltf::Image,
+    blob: Option<&[u8]>,
+) -> Result<TextureImage, String> {
     let bytes: &[u8] = match image.source() {
         gltf::image::Source::View { view, .. } => {
             let blob = blob.ok_or("operator GLB has no binary chunk")?;

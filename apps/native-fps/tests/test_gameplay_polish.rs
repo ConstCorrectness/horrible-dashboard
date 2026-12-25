@@ -43,6 +43,7 @@ fn test_knife_speed_and_acceleration_boost() {
         sprint: false,
         knife: false,
         knife_boost: hassault_native::physics::KNIFE_SPEED_BOOST,
+        noclip: false,
     };
     let input_knife = MoveInput {
         forward: 1.0,
@@ -53,6 +54,7 @@ fn test_knife_speed_and_acceleration_boost() {
         sprint: false,
         knife: true,
         knife_boost: hassault_native::physics::KNIFE_SPEED_BOOST,
+        noclip: false,
     };
 
     // Step both for 15 ticks

@@ -118,6 +118,7 @@ def test_the_catalog_covers_every_buildable_mode():
         "aim",
         "awp",
         "dm_random",
+        "practice",
     }
     for entry in catalog:
         mode = modes.build(entry["id"])

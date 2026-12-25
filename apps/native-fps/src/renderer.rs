@@ -360,6 +360,8 @@ pub struct Renderer {
     /// behaving differently for no reason anyone chose.
     settled_camera_buffer: wgpu::Buffer,
     settled_bind_group: wgpu::BindGroup,
+    pip_camera_buffer: wgpu::Buffer,
+    pip_camera_bind_group: wgpu::BindGroup,
     volume_pipeline: wgpu::RenderPipeline,
     volume_buffer: wgpu::Buffer,
     volume_verts: u32,
@@ -742,7 +744,8 @@ impl Renderer {
 
         // The modelled map's sky and ground, prefiltered for every roughness
         // (`environment.rs`); rebuilt by `set_lighting` when a map's differ.
-        let environment = crate::environment::Environment::new(&device, &queue, &lighting.atmosphere);
+        let environment =
+            crate::environment::Environment::new(&device, &queue, &lighting.atmosphere);
         let pbr = crate::textures3d::PbrResources::with_quality(
             &device,
             &queue,
@@ -764,7 +767,13 @@ impl Renderer {
             immediate_size: 0,
         });
 
-        let pipeline = world_pipeline(&device, &pipeline_layout, &shader, SCENE_FORMAT, video.samples());
+        let pipeline = world_pipeline(
+            &device,
+            &pipeline_layout,
+            &shader,
+            SCENE_FORMAT,
+            video.samples(),
+        );
         let world_layout = pipeline_layout;
 
         let body_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -819,8 +828,13 @@ impl Renderer {
             bind_group_layouts: &[Some(&camera_layout), None, None, Some(&smoke_layout)],
             immediate_size: 0,
         });
-        let volume_pipeline =
-            volume_pipeline(&device, &volume_layout, &shader, SCENE_FORMAT, video.samples());
+        let volume_pipeline = volume_pipeline(
+            &device,
+            &volume_layout,
+            &shader,
+            SCENE_FORMAT,
+            video.samples(),
+        );
 
         let viewmodel_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("viewmodel"),
@@ -844,6 +858,23 @@ impl Renderer {
             &settled_camera_buffer,
             &lights_buffer,
             "settled-bind-group",
+        );
+
+        let pip_camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("pip-camera"),
+            contents: bytemuck::cast_slice(&[CameraUniform::new(
+                glam::Mat4::IDENTITY,
+                video,
+                crate::reveal::Reveal::done(),
+            )]),
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        });
+        let pip_camera_bind_group = crate::atmosphere::camera_bind_group(
+            &device,
+            &camera_layout,
+            &pip_camera_buffer,
+            &lights_buffer,
+            "pip-bind-group",
         );
 
         let viewmodel_camera_buffer =
@@ -899,7 +930,8 @@ impl Renderer {
             &lights_buffer,
             "hands-bind-group",
         );
-        let props = crate::props_gpu::Props::new(&device, &camera_layout, SCENE_FORMAT, video.samples());
+        let props =
+            crate::props_gpu::Props::new(&device, &camera_layout, SCENE_FORMAT, video.samples());
 
         // The HUD: shapes and glyphs in one stream, one atlas, one draw.
         let overlay = crate::overlay_gpu::OverlayGpu::new(&device, format, MAX_OVERLAY_VERTS);
@@ -931,7 +963,8 @@ impl Renderer {
             bind_group_layouts: &[Some(&camera_layout)],
             immediate_size: 0,
         });
-        let sky_pipeline = sky_pipeline(&device, &sky_layout, &shader, SCENE_FORMAT, video.samples());
+        let sky_pipeline =
+            sky_pipeline(&device, &sky_layout, &shader, SCENE_FORMAT, video.samples());
 
         let gpu_timer = crate::gpu_timer::GpuTimer::new(&device, &queue);
         Ok(Renderer {
@@ -957,6 +990,8 @@ impl Renderer {
             reveal: crate::reveal::Reveal::done(),
             settled_camera_buffer,
             settled_bind_group,
+            pip_camera_buffer,
+            pip_camera_bind_group,
             volume_pipeline,
             volume_buffer,
             volume_verts: 0,
@@ -1136,7 +1171,8 @@ impl Renderer {
     /// rock that used to be there, and nothing would say why.
     pub fn set_world(&mut self, mesh: &MeshData) {
         let mut vertices = mesh_vertices(mesh);
-        self.world_chunks = crate::world_chunks::partition(&mut vertices, crate::world_chunks::CELL);
+        self.world_chunks =
+            crate::world_chunks::partition(&mut vertices, crate::world_chunks::CELL);
         self.world_mask_buffer = mask_buffer(&self.device, self.world_chunks.len());
         self.world_buffer = self
             .device
@@ -1350,7 +1386,15 @@ impl Renderer {
     /// rather than as an error type, which is the more honest shape: "the frame
     /// did not happen" is not the same event as "the GPU is gone".
     pub fn render(&mut self, camera: &Camera) -> Result<bool, String> {
-        self.render_with(camera, &mut |_| {})
+        self.render_inner(camera, None, &mut |_| {})
+    }
+
+    pub fn render_with_pip(
+        &mut self,
+        camera: &Camera,
+        pip: Option<(&Camera, [f32; 4])>,
+    ) -> Result<bool, String> {
+        self.render_inner(camera, pip, &mut |_| {})
     }
 
     /// `render`, then `extra` drawing into the same finished frame — after the
@@ -1360,6 +1404,15 @@ impl Renderer {
     pub fn render_with(
         &mut self,
         camera: &Camera,
+        extra: &mut dyn FnMut(ExtraPass<'_>),
+    ) -> Result<bool, String> {
+        self.render_inner(camera, None, extra)
+    }
+
+    fn render_inner(
+        &mut self,
+        camera: &Camera,
+        pip: Option<(&Camera, [f32; 4])>,
         extra: &mut dyn FnMut(ExtraPass<'_>),
     ) -> Result<bool, String> {
         use crate::profile::{Laps, Phase};
@@ -1416,18 +1469,19 @@ impl Renderer {
         }
         let mut u_main = CameraUniform::new(vp, self.video, self.reveal);
         u_main.params[0] = fog;
-        self.queue.write_buffer(
-            &self.camera_buffer,
-            0,
-            bytemuck::cast_slice(&[u_main]),
-        );
+        self.queue
+            .write_buffer(&self.camera_buffer, 0, bytemuck::cast_slice(&[u_main]));
+        if let Some((pip_cam, [_, _, pw, ph])) = pip {
+            let pip_vp = pip_cam.view_projection(pw.max(1.0) as u32, ph.max(1.0) as u32);
+            let mut u_pip = CameraUniform::new(pip_vp, self.video, crate::reveal::Reveal::done());
+            u_pip.params[0] = fog;
+            self.queue
+                .write_buffer(&self.pip_camera_buffer, 0, bytemuck::cast_slice(&[u_pip]));
+        }
+
         // The same camera, with the build-in already over. See
         // `settled_bind_group`.
-        let mut u_settled = CameraUniform::new(
-            vp,
-            self.video,
-            crate::reveal::Reveal::done(),
-        );
+        let mut u_settled = CameraUniform::new(vp, self.video, crate::reveal::Reveal::done());
         u_settled.params[0] = fog;
         self.queue.write_buffer(
             &self.settled_camera_buffer,
@@ -1522,6 +1576,7 @@ impl Renderer {
             self.viewmodel_verts,
             self.prop_model.is_some() || self.props.hands_visible(),
         );
+        let draw_pip = pip.is_some();
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -1554,7 +1609,7 @@ impl Renderer {
                     // has to be: if the two disagree the scene resolves twice
                     // or never, which is a black or half-drawn frame rather
                     // than an error.
-                    resolve_target: if draw_viewmodel {
+                    resolve_target: if draw_viewmodel || draw_pip {
                         None
                     } else {
                         self.scene.resolve.as_ref()
@@ -1689,9 +1744,12 @@ impl Renderer {
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.scene.color,
                     depth_slice: None,
-                    // The last pass into the scene, so this is where a
-                    // multisampled target resolves.
-                    resolve_target: self.scene.resolve.as_ref(),
+                    // The last pass into the scene when no PiP follows it.
+                    resolve_target: if draw_pip {
+                        None
+                    } else {
+                        self.scene.resolve.as_ref()
+                    },
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Load,
                         store: wgpu::StoreOp::Store,
@@ -1738,6 +1796,71 @@ impl Renderer {
                 pass.set_vertex_buffer(1, self.world_mask_buffer.slice(..));
                 pass.draw(0..self.viewmodel_verts, 0..1);
                 count(&mut cost, 1, self.viewmodel_verts as u64);
+            }
+        }
+
+        if let Some((_, [px, py, pw, ph])) = pip {
+            let sx = self.scene.width as f32 / self.config.width.max(1) as f32;
+            let sy = self.scene.height as f32 / self.config.height.max(1) as f32;
+            let vx = (px * sx).max(0.0);
+            let vy = (py * sy).max(0.0);
+            let vw = (pw * sx).max(1.0).min(self.scene.width as f32 - vx);
+            let vh = (ph * sy).max(1.0).min(self.scene.height as f32 - vy);
+            if vw >= 4.0 && vh >= 4.0 {
+                let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("pip"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: &self.scene.color,
+                        depth_slice: None,
+                        resolve_target: self.scene.resolve.as_ref(),
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Load,
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                        view: &self.scene.depth,
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
+                        stencil_ops: None,
+                    }),
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                    multiview_mask: None,
+                });
+                pass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
+                pass.set_scissor_rect(vx as u32, vy as u32, vw as u32, vh as u32);
+                if draw_sky {
+                    pass.set_pipeline(&self.sky_pipeline);
+                    pass.set_bind_group(0, &self.sky_bind_group, &[]);
+                    pass.draw(0..3, 0..1);
+                }
+                pass.set_pipeline(&self.pipeline);
+                pass.set_bind_group(0, &self.pip_camera_bind_group, &[]);
+                let detail_bg = if self.is_3d {
+                    &self.detail_bind_group_3d
+                } else {
+                    &self.detail_bind_group
+                };
+                pass.set_bind_group(1, detail_bg, &[]);
+                pass.set_bind_group(2, &self.shadow.bind_group, &[]);
+                pass.set_bind_group(3, &self.pbr.bind_group, &[]);
+                if self.world_verts > 0 {
+                    pass.set_vertex_buffer(0, self.world_buffer.slice(..));
+                    pass.set_vertex_buffer(1, self.world_mask_buffer.slice(..));
+                    for (i, chunk) in self.world_chunks.iter().enumerate() {
+                        pass.draw(chunk.vertices.clone(), (i as u32) + 1..(i as u32) + 2);
+                    }
+                }
+                if self.volume_verts > 0 {
+                    pass.set_pipeline(&self.volume_pipeline);
+                    pass.set_bind_group(0, &self.pip_camera_bind_group, &[]);
+                    pass.set_bind_group(3, &self.smoke_bind_group, &[]);
+                    pass.set_vertex_buffer(0, self.volume_buffer.slice(..));
+                    pass.draw(0..self.volume_verts, 0..1);
+                }
             }
         }
 
@@ -1919,7 +2042,13 @@ impl Renderer {
         self.video = video;
 
         // Uniform data: written now, read next frame, nothing rebuilt.
-        self.post.set(&self.device, &self.queue, video.bloom, video.sharpen, video.fxaa);
+        self.post.set(
+            &self.device,
+            &self.queue,
+            video.bloom,
+            video.sharpen,
+            video.fxaa,
+        );
         if shadow_changed {
             self.rebake_shadow();
         }
@@ -2504,7 +2633,10 @@ mod tests {
         );
         // `6 => Float16x4` at byte 52: the bounce, as half floats.
         let halves: &[u16] = bytemuck::cast_slice(&bytes[13 * 4..]);
-        let back: Vec<f32> = halves.iter().map(|&h| half::f16::from_bits(h).to_f32()).collect();
+        let back: Vec<f32> = halves
+            .iter()
+            .map(|&h| half::f16::from_bits(h).to_f32())
+            .collect();
         assert_eq!(back, vec![0.5, 2.0, 0.0, 0.0]);
         assert_eq!(Vertex::ATTRS[6].offset, 13 * 4);
     }

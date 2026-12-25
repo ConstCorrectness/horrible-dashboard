@@ -7,7 +7,13 @@ import sys
 from pathlib import Path
 
 
-def exec_blender(code: str, host: str = "127.0.0.1", port: int = 9876, strict_json: bool = True, timeout: float = 60.0) -> dict:
+def exec_blender(
+    code: str,
+    host: str = "127.0.0.1",
+    port: int = 9876,
+    strict_json: bool = True,
+    timeout: float = 60.0,
+) -> dict:
     """Send Python code to Blender's MCP TCP socket server and return the parsed JSON result."""
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(timeout)
@@ -41,12 +47,22 @@ def exec_blender(code: str, host: str = "127.0.0.1", port: int = 9876, strict_js
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Execute Python scripts or expressions in live Blender.")
-    parser.add_argument("script", nargs="?", help="Path to Python script to execute in Blender")
+    parser = argparse.ArgumentParser(
+        description="Execute Python scripts or expressions in live Blender."
+    )
+    parser.add_argument(
+        "script", nargs="?", help="Path to Python script to execute in Blender"
+    )
     parser.add_argument("-c", "--code", help="Python code string to execute")
-    parser.add_argument("--host", default="127.0.0.1", help="Blender MCP host (default 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=9876, help="Blender MCP port (default 9876)")
-    parser.add_argument("--relaxed", action="store_true", help="Allow non-strict JSON return values")
+    parser.add_argument(
+        "--host", default="127.0.0.1", help="Blender MCP host (default 127.0.0.1)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=9876, help="Blender MCP port (default 9876)"
+    )
+    parser.add_argument(
+        "--relaxed", action="store_true", help="Allow non-strict JSON return values"
+    )
     args = parser.parse_args()
 
     if args.code:
@@ -56,7 +72,9 @@ def main():
     else:
         parser.error("Must provide either a script path or -c code")
 
-    res = exec_blender(code, host=args.host, port=args.port, strict_json=not args.relaxed)
+    res = exec_blender(
+        code, host=args.host, port=args.port, strict_json=not args.relaxed
+    )
     print(json.dumps(res, indent=2))
     if res.get("status") != "ok":
         sys.exit(1)

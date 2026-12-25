@@ -85,7 +85,10 @@ fn normalize(d: [f32; 3]) -> [f32; 3] {
 }
 
 fn hammersley(i: u32, n: u32) -> (f32, f32) {
-    (i as f32 / n as f32, i.reverse_bits() as f32 * 2.328_306_4e-10)
+    (
+        i as f32 / n as f32,
+        i.reverse_bits() as f32 * 2.328_306_4e-10,
+    )
 }
 
 /// The radiance a surface of `roughness` facing `n` reflects back along `n`
@@ -96,7 +99,11 @@ pub fn prefiltered(palette: &Palette, n: [f32; 3], roughness: f32, samples: u32)
         return palette.radiance(n[1]);
     }
     let alpha = roughness * roughness;
-    let up = if n[1].abs() < 0.999 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let up = if n[1].abs() < 0.999 {
+        [0.0, 1.0, 0.0]
+    } else {
+        [1.0, 0.0, 0.0]
+    };
     let tangent = normalize(cross(up, n));
     let bitangent = cross(n, tangent);
     let mut sum = [0.0f32; 3];
@@ -123,7 +130,11 @@ pub fn prefiltered(palette: &Palette, n: [f32; 3], roughness: f32, samples: u32)
 }
 
 fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+    [
+        a[1] * b[2] - a[2] * b[1],
+        a[2] * b[0] - a[0] * b[2],
+        a[0] * b[1] - a[1] * b[0],
+    ]
 }
 
 /// Every level of the cube as RGBA16F texels: level, then face, then rows.
@@ -136,7 +147,12 @@ pub fn levels(palette: &Palette, size: u32, levels: u32, samples: u32) -> Vec<Ve
             for face in 0..6 {
                 for y in 0..edge {
                     for x in 0..edge {
-                        let c = prefiltered(palette, face_direction(face, x, y, edge), roughness, samples);
+                        let c = prefiltered(
+                            palette,
+                            face_direction(face, x, y, edge),
+                            roughness,
+                            samples,
+                        );
                         for v in [c[0], c[1], c[2], 1.0] {
                             texels.push(half::f16::from_f32(v).to_bits());
                         }
@@ -278,9 +294,18 @@ mod tests {
     fn the_radiance_is_the_sky_above_and_the_ground_below() {
         let p = Palette::of(&Atmosphere::GLTF);
         let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|i| (a[i] - b[i]).abs() < 1e-5);
-        assert!(near(p.radiance(1.0), srgb_hex_to_linear(Atmosphere::GLTF.sky_zenith)));
-        assert!(near(p.radiance(0.0), srgb_hex_to_linear(Atmosphere::GLTF.sky_horizon)));
-        assert!(near(p.radiance(-1.0), srgb_hex_to_linear(Atmosphere::GLTF.hemi_ground)));
+        assert!(near(
+            p.radiance(1.0),
+            srgb_hex_to_linear(Atmosphere::GLTF.sky_zenith)
+        ));
+        assert!(near(
+            p.radiance(0.0),
+            srgb_hex_to_linear(Atmosphere::GLTF.sky_horizon)
+        ));
+        assert!(near(
+            p.radiance(-1.0),
+            srgb_hex_to_linear(Atmosphere::GLTF.hemi_ground)
+        ));
         // The square root: a quarter of the way up is half way to the zenith.
         let quarter = p.radiance(0.25);
         let (h, z) = (srgb_hex_to_linear(0x9cbde8), srgb_hex_to_linear(0x3f74c8));
@@ -294,8 +319,14 @@ mod tests {
         assert!((up[1] - 1.0).abs() < 1e-6, "{up:?}");
         assert!(face_direction(3, 0, 0, 1)[1] < -0.99);
         for face in [0, 1, 4, 5] {
-            assert!(face_direction(face, 3, 0, 8)[1] > 0.5, "face {face} top row");
-            assert!(face_direction(face, 3, 7, 8)[1] < -0.5, "face {face} bottom row");
+            assert!(
+                face_direction(face, 3, 0, 8)[1] > 0.5,
+                "face {face} top row"
+            );
+            assert!(
+                face_direction(face, 3, 7, 8)[1] < -0.5,
+                "face {face} bottom row"
+            );
         }
     }
 
@@ -314,7 +345,10 @@ mod tests {
         assert!(side[1] < horizon[1], "{side:?}");
         // Averages stay between the palette's extremes.
         for c in [sharp, rough, side] {
-            assert!(c.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0), "{c:?}");
+            assert!(
+                c.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0),
+                "{c:?}"
+            );
         }
     }
 

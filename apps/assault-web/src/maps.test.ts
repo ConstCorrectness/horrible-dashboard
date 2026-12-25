@@ -7,8 +7,8 @@ describe('the modes Create match offers per map', () => {
     expect(modesFor('hd_aim')).toEqual(['dm', 'aim', 'awp']);
   });
 
-  it('offers defuse and retake only where there are bomb sites', () => {
-    expect(modesFor('hd_dust2')).toEqual(['dm', 'tdm', 'defuse', 'retake']);
+  it('offers defuse, retake, and practice only where there are bomb sites', () => {
+    expect(modesFor('hd_dust2')).toEqual(['dm', 'tdm', 'defuse', 'retake', 'practice']);
     expect(modesFor('hd_facility')).toEqual(['dm', 'tdm']);
   });
 
@@ -18,7 +18,7 @@ describe('the modes Create match offers per map', () => {
     // A mode the menu does not open (ctf) is not offered even if served.
     expect(modesFor('hd_aim', served)).toEqual(['dm', 'awp']);
     // A map the server did not list falls back to the page's own table.
-    expect(modesFor('hd_nuke', served)).toEqual(['dm', 'tdm', 'defuse', 'retake']);
+    expect(modesFor('hd_nuke', served)).toEqual(['dm', 'tdm', 'defuse', 'retake', 'practice']);
   });
 
   it('never offers duel, which is a queue and not a room', () => {

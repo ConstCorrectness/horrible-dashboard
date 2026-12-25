@@ -40,6 +40,8 @@ export const JUMP_SPEED = 19;
  * all leaves the player stuck on flat-looking ground.
  */
 export const STEP_HEIGHT = 1.6;
+/** Extra ledge clearance gained by tucking the knees while crouched in mid-air. */
+export const CROUCH_KNEE_TUCK = 1.0;
 
 /**
  * Total body height standing — what headroom is reserved for and what a shot hits.
@@ -280,12 +282,18 @@ function support(world: World, x: number, y: number) {
  * standing constant because that is exactly what crouching changes — and it is
  * also how "you cannot stand up in here" is decided.
  */
+export function ledgeClearance(player: PlayerState): number {
+  if (player.onGround || player.crouch <= 0) return STEP_HEIGHT;
+  return STEP_HEIGHT + CROUCH_KNEE_TUCK * player.crouch;
+}
+
 export function canStand(
   world: World,
   x: number,
   y: number,
   z: number,
   height?: number,
+  stepHeight = STEP_HEIGHT,
 ): boolean {
   // Optional rather than defaulted to the standing constant: a default argument
   // is evaluated per call in TS, but the constant it would name binds at module
@@ -297,7 +305,7 @@ export function canStand(
   for (let cy = y0; cy <= y1; cy++) {
     for (let cx = x0; cx <= x1; cx++) {
       if (world.isSolid(cx, cy)) return false;
-      if (world.floorAt(cx, cy) > z + STEP_HEIGHT) return false;
+      if (world.floorAt(cx, cy) > z + stepHeight) return false;
       if (world.ceilAt(cx, cy) < z + bodyH) return false;
     }
   }
@@ -579,14 +587,15 @@ export function step(world: World, player: PlayerState, input: MoveInput, dt: nu
   // A refused axis loses its velocity: keeping it would store up a shove that
   // fires the instant the body clears the wall.
   const height = bodyHeight(player);
+  const clearance = ledgeClearance(player);
   const dx = player.velX * dt;
   const dy = player.velY * dt;
   if (dx !== 0) {
-    if (canStand(world, player.x + dx, player.y, player.z, height)) player.x += dx;
+    if (canStand(world, player.x + dx, player.y, player.z, height, clearance)) player.x += dx;
     else player.velX = 0;
   }
   if (dy !== 0) {
-    if (canStand(world, player.x, player.y + dy, player.z, height)) player.y += dy;
+    if (canStand(world, player.x, player.y + dy, player.z, height, clearance)) player.y += dy;
     else player.velY = 0;
   }
 

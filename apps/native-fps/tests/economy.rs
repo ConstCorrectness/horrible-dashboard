@@ -52,14 +52,14 @@ fn each_side_sees_the_groups_the_server_implies() {
 fn a_group_key_then_a_row_key_buys_and_zero_goes_back() {
     let items = catalog(&vectors());
     let groups = buy_groups(&items, 1);
-    let primary = groups.iter().position(|g| g.category == "primary").unwrap();
-    assert_eq!(press(&groups, None, primary + 1), (Some(primary), None));
+    let rifle = groups.iter().position(|g| g.category == "rifle").unwrap();
+    assert_eq!(press(&groups, None, rifle + 1), (Some(rifle), None));
     assert_eq!(
-        press(&groups, Some(primary), 2),
-        (None, Some(groups[primary].rows[1]))
+        press(&groups, Some(rifle), 2),
+        (None, Some(groups[rifle].rows[1]))
     );
-    assert_eq!(press(&groups, Some(primary), 0), (None, None));
-    assert_eq!(press(&groups, Some(primary), 9).1, None);
+    assert_eq!(press(&groups, Some(rifle), 0), (None, None));
+    assert_eq!(press(&groups, Some(rifle), 9).1, None);
     assert_eq!(press(&groups, None, 9).0, None);
 }
 
@@ -69,7 +69,7 @@ fn an_older_servers_rows_are_grouped_by_kind() {
         kind: kind.into(),
         ..Default::default()
     };
-    assert_eq!(category_of(&item("weapon")), "primary");
+    assert_eq!(category_of(&item("weapon")), "rifle");
     assert_eq!(category_of(&item("nade")), "grenade");
     assert_eq!(category_of(&item("armour")), "gear");
 }
@@ -122,9 +122,15 @@ fn the_store_page_reads_the_wallet_and_offers_each_case() {
     .unwrap();
     let mut menu = Menu::default();
     let (settings, keys) = (Settings::default(), Controls::default());
-    assert!(!menu.rows(&settings, &keys, false).iter().any(|r| r.label == "STORE"));
+    assert!(!menu
+        .rows(&settings, &keys, false)
+        .iter()
+        .any(|r| r.label == "STORE"));
     menu.store_available = true;
-    assert!(menu.rows(&settings, &keys, false).iter().any(|r| r.label == "STORE"));
+    assert!(menu
+        .rows(&settings, &keys, false)
+        .iter()
+        .any(|r| r.label == "STORE"));
 
     menu.page = Page::Store;
     menu.store.wallet = Some(wallet);
@@ -153,13 +159,21 @@ fn the_market_page_lists_the_cheapest_listings_to_buy() {
     let mut menu = Menu::default();
     let (settings, keys) = (Settings::default(), Controls::default());
     menu.store_available = true;
-    assert!(menu.rows(&settings, &keys, false).iter().any(|r| r.label == "MARKET"));
+    assert!(menu
+        .rows(&settings, &keys, false)
+        .iter()
+        .any(|r| r.label == "MARKET"));
     menu.page = Page::Market;
     menu.store.listings = Some(listings);
     let rows = menu.rows(&settings, &keys, false);
     let skin = rows.iter().find(|r| r.label == "BUY DESERT FADE").unwrap();
-    assert_eq!((skin.value.as_str(), skin.action), ("120", Action::BuyListing(0)));
-    assert!(rows.iter().any(|r| r.label == "BUY FIELD CASE" && r.value == "300"));
+    assert_eq!(
+        (skin.value.as_str(), skin.action),
+        ("120", Action::BuyListing(0))
+    );
+    assert!(rows
+        .iter()
+        .any(|r| r.label == "BUY FIELD CASE" && r.value == "300"));
 }
 
 #[test]
@@ -179,4 +193,3 @@ fn attackers_do_not_see_defuser_while_defenders_do_across_halves() {
     assert!(!t_attack.iter().any(|g| g.rows.contains(&defuser_idx)));
     assert!(t_defend.iter().any(|g| g.rows.contains(&defuser_idx)));
 }
-

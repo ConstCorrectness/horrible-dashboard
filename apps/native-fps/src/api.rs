@@ -153,6 +153,37 @@ pub enum ApiError {
     Refused(String),
 }
 
+/// One curated tactical grenade lineup returned by `/api/hassault/maps/{name}/lineups`.
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct LineupSpec {
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub id: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub site: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub side: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub kind: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub route: String,
+    #[serde(default, deserialize_with = "null_as_default")]
+    pub purpose: String,
+    #[serde(rename = "throwStyle", default, deserialize_with = "null_as_default")]
+    pub throw_style: String,
+    #[serde(rename = "jumpThrow", default)]
+    pub jump_throw: bool,
+    #[serde(default)]
+    pub power: f32,
+    #[serde(default)]
+    pub from: [f32; 3],
+    #[serde(default)]
+    pub yaw: f32,
+    #[serde(default)]
+    pub pitch: f32,
+    #[serde(default)]
+    pub land: [f32; 3],
+}
+
 impl ApiError {
     /// The route does not exist on this server: an older build, not a failure.
     pub fn is_missing(&self) -> bool {
@@ -335,6 +366,10 @@ pub struct MapSummary {
 /// **Every field is `camelCase` on the wire.** Without the renames each reads as
 /// `0.0`, and a preview integrated with a zero gravity is a straight line — an
 /// aiming aid that is confidently wrong, which is worse than none.
+fn default_medium_scale() -> f32 {
+    0.72
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct ThrowPhysics {
     #[serde(default)]
@@ -343,6 +378,8 @@ pub struct ThrowPhysics {
     pub throw_speed: f32,
     #[serde(rename = "lobScale", default)]
     pub lob_scale: f32,
+    #[serde(rename = "mediumScale", default = "default_medium_scale")]
+    pub medium_scale: f32,
     /// The invisible one, and the reason the preview exists.
     #[serde(rename = "throwInherit", default)]
     pub throw_inherit: f32,
@@ -351,6 +388,9 @@ pub struct ThrowPhysics {
     /// which `inherit_up` reads as "the same as the rest".
     #[serde(rename = "throwInheritUp", default)]
     pub throw_inherit_up: f32,
+    /// Extra horizontal speed added per unit of rising jump velocity.
+    #[serde(rename = "throwJumpForward", default)]
+    pub throw_jump_forward: f32,
     #[serde(rename = "throwForward", default)]
     pub throw_forward: f32,
     #[serde(rename = "throwDrop", default)]
@@ -774,6 +814,10 @@ pub struct TacticalSpec {
     pub radius: f32,
     #[serde(default)]
     pub duration: f32,
+    #[serde(rename = "bounceDamping", default)]
+    pub bounce_damping: f32,
+    #[serde(default)]
+    pub friction: f32,
     /// How many you spawn with. The HUD's tray counts down from this until the
     /// first snapshot replaces it with the server's own count.
     #[serde(default)]
@@ -1396,6 +1440,12 @@ impl NodeApi {
 
     pub fn map_info(&self, name: &str) -> Result<MapInfo, ApiError> {
         self.get(&format!("/api/hassault/maps/{name}"))?
+            .into_json()
+            .map_err(|e| ApiError::Decode(e.to_string()))
+    }
+
+    pub fn map_lineups(&self, name: &str) -> Result<Vec<LineupSpec>, ApiError> {
+        self.get(&format!("/api/hassault/maps/{name}/lineups"))?
             .into_json()
             .map_err(|e| ApiError::Decode(e.to_string()))
     }

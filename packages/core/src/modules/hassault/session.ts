@@ -167,6 +167,10 @@ export interface SessionState {
    * see who is talking when two voices arrive at once.
    */
   radio: Record<string, string>;
+  /** Voice participation state per player in the active match room (`lobby_voice` events). */
+  matchVoice: Record<string, { on: boolean; muted: boolean }>;
+  /** Server-wide Clubhouse DJ track triggered via `!song` in chat. */
+  djTrack: DjTrackState | null;
   /**
    * How each player looks, by player id (`cosmetics.ts`): the welcome's copy,
    * then each `joined` and `cosmetics` event. A player missing here is drawn
@@ -180,6 +184,15 @@ export interface SessionState {
    * leaving the room, like the lobby: it is read in the menu afterwards.
    */
   ratingUpdate: RatingUpdate | null;
+}
+
+/** Now-playing track from the server-wide Clubhouse DJ (`!song` chat command). */
+export interface DjTrackState {
+  id: string;
+  title: string;
+  url: string;
+  requester: string;
+  startedAt: number;
 }
 
 /** `duel_queue`: the server's answer while we wait to be paired. */
@@ -416,6 +429,8 @@ export class MatchSession {
     chat: [],
     chatNotice: '',
     radio: {},
+    matchVoice: {},
+    djTrack: null,
     cosmetics: {},
     duelQueue: null,
     ratingUpdate: null,
@@ -566,6 +581,18 @@ export class MatchSession {
   sendChat(text: string, team: boolean): void {
     if (this.state.status !== 'joined' || !text.trim()) return;
     sendChannel('hassault', 'chat', { text, team });
+  }
+
+  /** Ask the server to re-throw our last recorded nade in Practice mode. */
+  rethrowNade(): void {
+    if (this.state.status !== 'joined') return;
+    sendChannel('hassault', 'rethrow_nade', {});
+  }
+
+  /** Ask the server to clear active smokes/molotovs/grenades in Practice mode. */
+  clearNades(): void {
+    if (this.state.status !== 'joined') return;
+    sendChannel('hassault', 'clear_nades', {});
   }
 
   /** Ask the server to change a room setting. Only the host's request is
@@ -902,6 +929,42 @@ export class MatchSession {
         }
         break;
       }
+      case 'lobby_voice': {
+        const from = String(data.from ?? '');
+        if (!from || from === this.state.playerId) return;
+        const on = data.on === true;
+        const muted = data.muted === true;
+        const prev = this.state.matchVoice[from];
+        if (!on && !prev) return;
+        if (on && prev && prev.on === on && prev.muted === muted) return;
+        const matchVoice = { ...this.state.matchVoice };
+        if (on) matchVoice[from] = { on, muted };
+        else delete matchVoice[from];
+        this.state.matchVoice = matchVoice;
+        this.emit();
+        break;
+      }
+      case 'dj_track': {
+        const id = String(data.id ?? '');
+        const title = String(data.title ?? '');
+        const url = String(data.url ?? '');
+        if (!url) return;
+        this.state.djTrack = {
+          id,
+          title: title || 'Clubhouse DJ',
+          url,
+          requester: String(data.requester ?? ''),
+          startedAt: typeof data.startedAt === 'number' ? data.startedAt : Date.now(),
+        };
+        this.emit();
+        break;
+      }
+      case 'dj_stop': {
+        if (!this.state.djTrack) return;
+        this.state.djTrack = null;
+        this.emit();
+        break;
+      }
       case 'lobby_start': {
         const room = String(data.room ?? '');
         if (!room) return;
@@ -956,6 +1019,14 @@ export class MatchSession {
           this.youChanged(you)
         ) {
           this.state.peers = peers;
+          const activeIds = new Set(peers.map((p) => p.id));
+          if (Object.keys(this.state.matchVoice).some((id) => !activeIds.has(id))) {
+            const cleaned: Record<string, { on: boolean; muted: boolean }> = {};
+            for (const [id, st] of Object.entries(this.state.matchVoice)) {
+              if (activeIds.has(id)) cleaned[id] = st;
+            }
+            this.state.matchVoice = cleaned;
+          }
           this.state.you = you;
           if (Array.isArray(snapshot.scores)) this.state.scores = snapshot.scores;
           // Guarded rather than defaulted: a server that never sends this does
@@ -1070,15 +1141,34 @@ export class MatchSession {
   }
 
   /** Fold one batched effect into the state the UI reads. */
+  /** Most recent authoritative practice trajectory landed/bounced from `nade_throw` fx. */
+  lastNadeThrow: {
+    owner: string;
+    nadeKind: string;
+    origin: [number, number, number];
+    land: [number, number, number];
+    bounces: Array<{ x: number; y: number; z: number; kind?: string }>;
+    ts: number;
+  } | null = null;
+
   private absorb(fx: Fx): void {
     if (fx.kind === 'shot') {
-      // Bounded: a stall must not leave the render loop a thousand tracers to
-      // draw the instant it resumes.
       if (this.pendingShots.length < 64) this.pendingShots.push(fx);
       return;
     }
     if (fx.kind === 'detonate') {
       if (this.pendingBlasts.length < 16) this.pendingBlasts.push(fx);
+      return;
+    }
+    if (fx.kind === 'nade_throw') {
+      this.lastNadeThrow = {
+        owner: fx.owner,
+        nadeKind: fx.nadeKind,
+        origin: fx.origin,
+        land: fx.land,
+        bounces: fx.bounces,
+        ts: Date.now(),
+      };
       return;
     }
     const note = objectiveNote(fx, this.state.playerId);
@@ -1284,6 +1374,8 @@ export class MatchSession {
       chat: [],
       chatNotice: '',
       radio: {},
+      matchVoice: {},
+      djTrack: this.state.djTrack,
       cosmetics: {},
       duelQueue: null,
       // The last duel's result outlives the room it was played in.

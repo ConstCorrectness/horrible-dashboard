@@ -22,6 +22,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 import re
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -1003,6 +1004,105 @@ def is_loopback_endpoint(endpoint: str) -> bool:
     """
     host = (urlsplit(endpoint).hostname or "").lower()
     return host in {"", "localhost", "127.0.0.1", "::1"}
+
+
+_UNSLOTH_PID_FILE = re.compile(r"^studio-(\d+)-(\d+)\.pid$")
+
+
+def _unsloth_studio_home() -> Path:
+    override = os.environ.get("UNSLOTH_STUDIO_HOME", "").strip()
+    return Path(override) if override else Path.home() / ".unsloth" / "studio"
+
+
+def _pid_alive(pid: int) -> bool:
+    """Whether ``pid`` refers to a live process on this machine."""
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        STILL_ACTIVE = 259
+        handle = ctypes.windll.kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+        )
+        if not handle:
+            return False
+        try:
+            code = ctypes.c_ulong()
+            if not ctypes.windll.kernel32.GetExitCodeProcess(
+                handle, ctypes.byref(code)
+            ):
+                return False
+            return code.value == STILL_ACTIVE
+        finally:
+            ctypes.windll.kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def discover_unsloth_endpoint(studio_home: Path | None = None) -> str | None:
+    """Live local URL of a running Unsloth Studio server, or ``None``.
+
+    Unsloth Studio defaults to port 8888 — the same default port as Jupyter
+    Server. When 8888 is already bound, Unsloth steps up to the next free port
+    (8889, 8890, …) and records the live port and PID in
+    ``~/.unsloth/studio/run/desktop_backend.json`` (Unsloth Desktop) and
+    ``~/.unsloth/studio/studio-<port>-<pid>.pid`` (CLI and Desktop). Reading
+    that runtime metadata lets us follow Unsloth across port conflicts instead
+    of posting chat completions to Jupyter Server.
+    """
+    home = studio_home if studio_home is not None else _unsloth_studio_home()
+    if not home.is_dir():
+        return None
+
+    desktop_meta = home / "run" / "desktop_backend.json"
+    if desktop_meta.is_file():
+        try:
+            data = json.loads(desktop_meta.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            data = None
+        if isinstance(data, dict):
+            port = data.get("port")
+            pid = data.get("backend_pid") or data.get("app_pid")
+            if (
+                isinstance(port, int)
+                and not isinstance(port, bool)
+                and 1 <= port <= 65535
+                and isinstance(pid, int)
+                and not isinstance(pid, bool)
+                and _pid_alive(pid)
+            ):
+                return f"http://127.0.0.1:{port}"
+
+    # Fallback for `unsloth studio` started from the CLI without the desktop shell.
+    candidates: list[tuple[float, int, int]] = []
+    try:
+        for entry in home.glob("studio-*-*.pid"):
+            m = _UNSLOTH_PID_FILE.match(entry.name)
+            if not m:
+                continue
+            port, pid = int(m.group(1)), int(m.group(2))
+            if not (1 <= port <= 65535):
+                continue
+            try:
+                mtime = entry.stat().st_mtime
+            except OSError:
+                mtime = 0.0
+            candidates.append((mtime, port, pid))
+    except OSError:
+        return None
+
+    candidates.sort(key=lambda item: item[0], reverse=True)
+    for _, port, pid in candidates:
+        if _pid_alive(pid):
+            return f"http://127.0.0.1:{port}"
+    return None
 
 
 def invalidate_catalogs() -> None:

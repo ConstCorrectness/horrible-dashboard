@@ -20,6 +20,7 @@ from .deathmatch import Deathmatch
 from .defuse import Defuse
 from .arena import Arena, RandomGuns
 from .duel import Duel
+from .practice import Practice
 from .retake import Retake
 
 __all__ = [
@@ -30,6 +31,7 @@ __all__ = [
     "Defuse",
     "GameMode",
     "Goal",
+    "Practice",
     "build",
     "catalog",
     "is_mode",
@@ -53,6 +55,7 @@ def _builders() -> dict[str, Any]:
         "aim": lambda: Arena("aim"),
         "awp": lambda: Arena("awp"),
         "dm_random": RandomGuns,
+        "practice": Practice,
     }
 
 

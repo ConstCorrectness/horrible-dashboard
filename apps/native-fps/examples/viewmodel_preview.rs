@@ -22,7 +22,10 @@ use hassault_native::viewmodel::{Frame, Skin, WeaponViewModel};
 // Bigger when only a few rows are asked for, for judging a grip up close.
 // PREVIEW_SCALE=<n> multiplies it again.
 fn cell(rows: usize) -> (u32, u32) {
-    let scale: u32 = std::env::var("PREVIEW_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
+    let scale: u32 = std::env::var("PREVIEW_SCALE")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1);
     let (w, h) = if rows <= 2 { (720, 450) } else { (360, 240) };
     (w * scale, h * scale)
 }
@@ -71,9 +74,24 @@ async fn run(path: &str, only: &[String]) {
     // (row label, weapon id, skin, prop id)
     let rows: Vec<(&str, &str, Option<Skin>, &str)> = vec![
         ("knife", "knife", None, "knife"),
-        ("karambit", "knife", Some(skin("knife_karambit_fade")), "knife_karambit"),
-        ("butterfly", "knife", Some(skin("knife_butterfly_marble")), "knife_butterfly"),
-        ("bayonet", "knife", Some(skin("knife_bayonet_lore")), "knife_bayonet"),
+        (
+            "karambit",
+            "knife",
+            Some(skin("knife_karambit_fade")),
+            "knife_karambit",
+        ),
+        (
+            "butterfly",
+            "knife",
+            Some(skin("knife_butterfly_marble")),
+            "knife_butterfly",
+        ),
+        (
+            "bayonet",
+            "knife",
+            Some(skin("knife_bayonet_lore")),
+            "knife_bayonet",
+        ),
         ("pistol", "pistol", None, "pistol"),
         ("assault", "assault", None, "assault"),
         ("shotgun", "shotgun", None, "shotgun"),
@@ -93,7 +111,10 @@ async fn run(path: &str, only: &[String]) {
         .await
         .expect("no GPU adapter — this example needs a real one");
     let (device, queue) = adapter
-        .request_device(&wgpu::DeviceDescriptor { label: Some("viewmodel-preview"), ..Default::default() })
+        .request_device(&wgpu::DeviceDescriptor {
+            label: Some("viewmodel-preview"),
+            ..Default::default()
+        })
         .await
         .expect("device");
     let camera_layout = hassault_native::atmosphere::camera_layout(&device);
@@ -110,7 +131,11 @@ async fn run(path: &str, only: &[String]) {
         hands.bone_count(),
     );
 
-    let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };
+    let size = wgpu::Extent3d {
+        width,
+        height,
+        depth_or_array_layers: 1,
+    };
     let color = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("color"),
         size,
@@ -156,7 +181,10 @@ async fn run(path: &str, only: &[String]) {
     // PREVIEW_ORBIT=<degrees> swings the eye round the weapon — a diagnostic
     // view of the arms that the first-person camera hides. PREVIEW_FOCUS=x,y,z
     // and PREVIEW_DISTANCE move what it circles and how far out.
-    let orbit: f32 = std::env::var("PREVIEW_ORBIT").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+    let orbit: f32 = std::env::var("PREVIEW_ORBIT")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0.0);
     let view = if orbit == 0.0 {
         glam::Mat4::IDENTITY
     } else {
@@ -167,10 +195,13 @@ async fn run(path: &str, only: &[String]) {
                 (n.len() == 3).then(|| glam::Vec3::new(n[0], n[1], n[2]))
             })
             .unwrap_or(glam::Vec3::new(0.3, -0.5, -0.9));
-        let distance: f32 =
-            std::env::var("PREVIEW_DISTANCE").ok().and_then(|v| v.parse().ok()).unwrap_or(2.6);
+        let distance: f32 = std::env::var("PREVIEW_DISTANCE")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(2.6);
         let eye = focus
-            + glam::Vec3::new(orbit.to_radians().sin(), 0.35, orbit.to_radians().cos()).normalize() * distance;
+            + glam::Vec3::new(orbit.to_radians().sin(), 0.35, orbit.to_radians().cos()).normalize()
+                * distance;
         glam::Mat4::look_at_rh(eye, focus, glam::Vec3::Y)
     };
     let camera = |pose: glam::Mat4| {
@@ -191,8 +222,14 @@ async fn run(path: &str, only: &[String]) {
             label: Some("camera-group"),
             layout: &camera_layout,
             entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: buffer.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: lights_buffer.as_entire_binding() },
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: buffer.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: lights_buffer.as_entire_binding(),
+                },
             ],
         })
     };
@@ -211,7 +248,8 @@ async fn run(path: &str, only: &[String]) {
             for _ in 0..40 {
                 vm.update(0.016, &frame());
             }
-            vm.fit_prop(info.bounds.0, info.bounds.1).expect("prop fits");
+            vm.fit_prop(info.bounds.0, info.bounds.1)
+                .expect("prop fits");
             vm.set_prop_layout(info.parts.clone(), info.markers.clone());
             vm.update(0.016, &frame());
             if let Some(fraction) = moment {
@@ -251,14 +289,22 @@ async fn run(path: &str, only: &[String]) {
                             load: if cleared {
                                 wgpu::LoadOp::Load
                             } else {
-                                wgpu::LoadOp::Clear(wgpu::Color { r: 0.32, g: 0.35, b: 0.4, a: 1.0 })
+                                wgpu::LoadOp::Clear(wgpu::Color {
+                                    r: 0.32,
+                                    g: 0.35,
+                                    b: 0.4,
+                                    a: 1.0,
+                                })
                             },
                             store: wgpu::StoreOp::Store,
                         },
                     })],
                     depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                         view: &depth,
-                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
+                        depth_ops: Some(wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(1.0),
+                            store: wgpu::StoreOp::Store,
+                        }),
                         stencil_ops: None,
                     }),
                     timestamp_writes: None,
@@ -279,7 +325,11 @@ async fn run(path: &str, only: &[String]) {
             queue.submit([encoder.finish()]);
             cleared = true;
         }
-        println!("{label}: {} parts, {} markers", info.parts.len(), info.markers.len());
+        println!(
+            "{label}: {} parts, {} markers",
+            info.parts.len(),
+            info.markers.len()
+        );
     }
 
     let unpadded = width * 4;
@@ -322,7 +372,10 @@ async fn run(path: &str, only: &[String]) {
     let slice = readback.slice(..);
     slice.map_async(wgpu::MapMode::Read, |r| r.expect("map"));
     device
-        .poll(wgpu::PollType::Wait { submission_index: None, timeout: None })
+        .poll(wgpu::PollType::Wait {
+            submission_index: None,
+            timeout: None,
+        })
         .expect("poll");
     let mapped = slice.get_mapped_range().expect("map range");
     let mut pixels = Vec::with_capacity((unpadded * height) as usize);

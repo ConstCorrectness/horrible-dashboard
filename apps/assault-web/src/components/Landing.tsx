@@ -483,7 +483,7 @@ function OperatorPanel({
   );
 }
 
-const FILTERS = ['all', 'dm', 'tdm', 'defuse', 'retake', 'aim', 'awp', 'duel'] as const;
+const FILTERS = ['all', 'dm', 'tdm', 'defuse', 'retake', 'aim', 'awp', 'practice', 'duel'] as const;
 
 function ServerList({
   rooms,

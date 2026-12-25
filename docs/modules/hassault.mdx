@@ -618,13 +618,39 @@ defuse map is now rebuilt; the P10 map list is closed.
 
 | Map | T to A | T to B | CT to A | CT to B | State |
 | --- | --- | --- | --- | --- | --- |
-| `hd_dust2` | 9.0 s (4) | 8.7 s (3) | 2.3 s | 2.6 s | Done: cut, dressed, photographed. |
-| `hd_mirage` | 7.4 s (3) | 7.7 s (3) | 2.1 s | 2.4 s | Done. |
-| `hd_inferno` | 8.7 s (4) | 7.5 s (3) | 3.3 s | 2.1 s | Done. |
-| `hd_nuke` | 8.0 s (3) | 6.8 s (2) | 2.3 s | 4.7 s | Done. |
-| `hd_office` | 8.2 s (3) | 7.9 s (3) | 3.1 s | 1.8 s | Done. |
-| `hd_bank` | 6.6 s (2) | 6.7 s (3) | 2.8 s | 3.0 s | Done, not cut (see above). |
-| `hd_assault` | 6.4 s (4) | 6.7 s (3) | 1.6 s | 1.6 s | Done, not cut (below). |
+| `hd_dust2` | 9.0 s (4) | 8.7 s (3) | 2.3 s | 2.6 s | Done: cut, dressed, photographed, skill-jump pass. |
+| `hd_mirage` | 7.4 s (3) | 7.7 s (3) | 2.1 s | 2.4 s | Done: cut, dressed, skill-jump pass. |
+| `hd_inferno` | 8.7 s (4) | 7.5 s (3) | 3.3 s | 2.1 s | Done: cut, dressed, skill-jump pass. |
+| `hd_nuke` | 8.0 s (3) | 6.8 s (2) | 2.3 s | 4.7 s | Done: cut, dressed, Silo ladder & boosts. |
+| `hd_office` | 8.2 s (3) | 7.9 s (3) | 3.1 s | 1.8 s | Done: cut, dressed, site boost crates. |
+| `hd_bank` | 6.6 s (2) | 6.7 s (3) | 2.8 s | 3.0 s | Done, not cut (see above); SWAT/vault jumps. |
+| `hd_assault` | 6.4 s (4) | 6.7 s (3) | 1.6 s | 1.6 s | Done, not cut (below); Rail Container ladder. |
+
+**Skill-jump and strategic utility pass across all 7 defuse maps.** Standing jumps
+clear **4 cubes** (`STEP_HEIGHT` 1.6 + jump peak) while crouch-jumps gain
+`CROUCH_KNEE_TUCK` (`1.0` cube) for **5-cube** (`1.60–1.65 m`) vaults. Each map's
+Blender source (`tools/blender/generate_*.py`) now exposes deliberate timing
+shortcuts and utility throws checked by `maplint`, `test_hassault_baked_collision.py`,
+`test_hassault_routes.py`, and `tools/hassault_lineups.py` (34 curated smokes and
+flashes landing within `≤ 0.2` cubes across all 7 maps):
+
+- **`hd_dust2`:** `Xbox_Crate_Body` repositioned beside Catwalk's SW lip (`1.6 m`
+  5-cube crouch-jump from Mid to Short); `Catwalk_Railing_Mid` pickets trimmed north of
+  Mid so the landing clears; `SiteB_Window_Top` lifted to `z=4.9 m` for crouch-jump
+  entry; `SiteA_CT_Ramp` slid outside `SiteA_Plateau` to close the CT-to-A nav gap.
+- **`hd_mirage`:** `Van_Cargo_Box` tuned for the `Van_Cabin` → B Apartments window
+  chain; `Ticket_Boost_Crate`, `Catwalk_Deck` + `Catwalk_Step_Crate`, and
+  `Market_Jump_Crate` added for A/Mid/Market fast rotations.
+- **`hd_inferno`:** `Banana_Boost_Crate` (`1.6 m`), `SiteB_NewBox_Boost` (`1.3 m`),
+  and `Apts_Haystack_Boost` (`1.6 m`) paired with a shortened `Apts_Balcony_Railing`
+  for a solo self-boost into A Balcony.
+- **`hd_nuke`:** `Outside_Silo_Dome` flattened and paired with an authoritative Silo
+  south-face `ladder` entity `(37, 35)` onto Silo; `Yard_Red_Boost_Crate` and
+  `SiteA_Squeaky_Boost` added for Red Container and A Hut roof access.
+- **`hd_office` & `hd_bank`:** `Boardroom_Storage_Boost` / `Server_Mid_UPS_Boost` on
+  Office, and `SWAT_Case_Step` / `Teller_Vault_Crate_Boost` on Bank.
+- **`hd_assault`:** `bay_rail_ladder` entity `(148, 111)` on `Container_Green_1`
+  north face for direct yard elevation plus `Bay1_Step_Crate` (`1.32 m`) onto Bay 1.
 
 **Assault: both sites to the back of the warehouse.** Its spawn sets were
 labelled the wrong way round, and once swapped T still reached B, out on the
@@ -903,8 +929,14 @@ files. The albedo is **normalised**: per channel, in linear light, to the same m
 as the generated tiles (`detailMean`), so the shader's `* 1.5` brings a surface back
 to the colour the map authored and the photograph only adds variation. It does not
 repaint the map. `photoNormalScale` sets how hard each kind's relief bites
-(stucco at 0.5 to 0.6, wood and rust at 1.5); the browser sets it as the material's
-`normalScale` and the native client bakes it into its layers.
+(polished marble at 0.55, stucco/plaster at 0.7, wood and rust at 1.6); the
+browser sets it as the material's `normalScale` and the native client bakes it
+into its layers. Procedural fallback brick (`drawBrickTile` / `draw_brick_tile`)
+also recesses mortar joints (`140` vs `185` brick face) so Sobel normals carve
+mortar inward rather than raising it. The flatter indoor/overcast map
+atmospheres (`hd_assault`, `hd_nuke`, `hd_office`, `hd_aim`, `hd_facility`,
+`hd_junkflea`) use lower `hemiIntensity` and stronger directional sun contrast
+so oblique lights read crisply across normal-mapped walls.
 
 The browser (`photo-surfaces.ts`) keeps the generated tile on a material at build
 time and swaps in the images when they arrive, with roughness taken from the map
@@ -2075,10 +2107,12 @@ is what makes it a decision rather than a strictly-better state:
 
 Two subtleties that are easy to miss and both pinned by tests. **Crouching while
 already airborne costs no speed** (AC's `crouchedinair`), which is what makes a
-crouch-jump a way to clear a gap rather than a way to fall short of one. And
-**releasing crouch under a low ceiling does nothing**: the transition target stays
-where it is, because popping the body through a roof leaves `support` shoving it
-back down forever.
+crouch-jump a way to clear a gap rather than a way to fall short of one; tucking
+also adds `CROUCH_KNEE_TUCK` (`1.0` cube) to `ledge_clearance`, raising peak climb
+from a **4-cube standing jump** to a **5-cube crouch-jump** across all three physics
+ports. And **releasing crouch under a low ceiling does nothing**: the transition
+target stays where it is, because popping the body through a roof leaves `support`
+shoving it back down forever.
 
 The transition is animated over `CROUCH_TRANSITION` (0.15 s) rather than snapped,
 and `crouch` is a 0..1 fraction on the wire, so the avatar squashes smoothly and the
@@ -2362,8 +2396,11 @@ dispatches through `game_key`:
   row. The arrow keys still turn the view natively, but only when nothing is
   bound to them. The shared defaults put strafing there, and a key cannot mean
   both.
-- **Pane-only actions do nothing natively.** Ping, drop and noclip have no native
-  implementation, so bound there they do nothing rather than something else.
+- **Pane-only vs. dual-client utility & practice binds.** Ping and drop remain
+  pane-only unless noted, while **Practice** utility controls (`jumpThrow` on `KeyJ`,
+  `rethrowNade` on `KeyK`, `clearNades` on `KeyL`) and **`noclip` on `KeyN`** work
+  in both clients — `noclip` predicts locally in Train and runs authoritatively
+  server-side in `practice` rooms (`command.noclip` gated by `room.settings.practice`).
 - **Rebindable from the native Esc menu too.** CONTROLS lists PUSH TO TALK up
   front, then one page per group (Movement, Combat, Utility, Communication) with
   every action the native client acts on; the three pane-only actions are left out.
@@ -2378,26 +2415,33 @@ were rebindable in code and on no screen at all. It now iterates `CONTROL_GROUPS
 and a test fails if any action's group is missing from that list. The
 **Communication** group adds:
 
-- **Push to talk (`voice`, V).** Held, it tells your team you are on the radio
-  (the `voice` indicator event). In lobby voice with the
-  `hassault.voice.pushToTalk` setting on, it also opens your mic, which is
-  otherwise closed. The native client has the radio indicator only, since lobby
-  voice lives in the pane. In the pane, `RadioIndicator` lists everyone talking at
-  the left edge, you included: your own key, teammates' `voice` events, and anyone
-  the lobby mesh measures as speaking (`radio.ts`). The hosted games server relays
-  `voice` to the sender's team, as the node's channel does.
-- **Chat, everyone (`chatAll`, Y) and team (`chatTeam`, U).** Noclip moved from V
-  to N to make room.
+- **Push to talk (`voice`, V).** Held (works both pointer-locked and unlocked when
+  not typing in a text box), it tells your team you are on the radio (`voice`
+  indicator event) and opens your outgoing WebRTC mic (`lobbyVoice.setTalking`) while
+  `hassault.voice.pushToTalk` is enabled — in both node lobbies and direct matches
+  (`matchVoice` via relayed `lobby_voice` / `lobby_signal` frames). `VoiceCommsPanel`
+  binds directly to `lobbyVoice`, `PUSH_TO_TALK_KEY`, OS input device selection
+  (`audio/store.ts`), input gain control, and a live microphone RMS meter.
+- **Loadout visual gun cards.** `LoadoutPanel` / `LoadoutSideRow` render clickable
+  team-themed `<WeaponSilhouette>` SVG cards (covering all 12 weapons) for Primary
+  and Secondary per side rather than `<select>` dropdowns.
+- **Chat, everyone (`chatAll`, Y) and team (`chatTeam`, U), plus server-wide
+  Clubhouse DJ (`!song <query>` / `!song stop`).** Sending `!song <query>` in
+  match chat resolves/caches audio via `backend/modules/hassault/dj.py` (`yt-dlp`),
+  broadcasts `dj_track` / `dj_stop` server-wide across `MatchServer`, and streams via
+  `GET /api/hassault/dj/media/{track_id}` through `dj-player.ts` (`hassault-dj` mixer
+  strip). Noclip moved from V to N to make room.
 
 ### The mouse is not in the table, and the grenade keys changed
 
-`controls.ts` binds keyboard codes; the two mouse buttons are handled directly in
-the pane's pointer-locked handler because what they mean depends on **what is in
-your hand**. With a weapon up, left is the trigger and right is the scope. With a
-grenade equipped, left is the overhand throw and right is the underhand toss —
-see [Equipping a grenade](#equipping-a-grenade-and-what-the-mouse-buttons-mean)
-for why the grenade is *equipped* rather than merely readied, and why a global
-right-click toss would have been wrong.
+`controls.ts` binds keyboard codes; the mouse buttons are handled directly in
+the pane's pointer-locked handler (and `app.rs` natively) because what they mean
+depends on **what is in your hand**. With a weapon up, left is the trigger and right
+is the scope. With a grenade equipped, **left is overhand (`1.0`), both LMB+RMB or
+middle-click is medium (`0.72`), and right is underhand (`0.42`)** — see
+[Equipping a grenade](#equipping-a-grenade-and-what-the-mouse-buttons-mean) for why
+the grenade is *equipped* rather than merely readied, and why a global right-click
+toss would have been wrong.
 
 `Digit6`–`Digit9` therefore equip rather than select, and a weapon key puts the
 pouch away. `KeyG` and `KeyH` still throw: a player who has learned them should
@@ -3084,6 +3128,7 @@ A genuine free-for-all is a third mode and a real change to how a match plays.
 | Aim arena | `aim` | Deathmatch with everyone on the rifle and pistol, whatever they picked, and a 0.6 s respawn. |
 | AWP arena | `awp` | As the aim arena, on the sniper and knife. |
 | Random guns | `dm_random` | Deathmatch dealing a primary from the room's RNG every life, so a room deals the same guns from the same seed. |
+| Practice Utilities | `practice` | Dedicated utility & movement sandbox (`modes/practice.py`): infinite ammo & grenades, 0.35 s throw cooldown, instant respawn, authoritative `noclip` (`N`), `rethrow_nade` (`K`), `clear_nades` (`L`), 3D lineup ghosts from `GET /api/hassault/maps/{name}/lineups`, and a live Grenade Landing Cam PiP fed by `nade_throw` fx bounce points. |
 
 Two hooks arrived with them: `GameMode.respawn_delay` (the arenas' quick
 respawn; the default is `weapons.RESPAWN_DELAY`) and `GameMode.slots` (from P6).
@@ -3377,9 +3422,10 @@ bought anything; they now ask the mode (`can_buy`, `catalog_index`).
 **Game-server rooms take a mode** (cap `hassault_modes`): a join with `mode`
 lands in, or opens, a room on that map in that mode, and a map that cannot host
 it (defuse with no bomb sites) is refused. Which **menu modes**
-(`hassault_rooms.MENU_MODES`: deathmatch, team deathmatch, defuse, retake, aim
-and AWP arena) a map offers comes from its own source's `modes` list, with
-retake going wherever defuse does and neither on a map without sites
+(`hassault_rooms.MENU_MODES`: deathmatch, team deathmatch, defuse, retake, aim,
+AWP arena, and practice utilities) a map offers comes from its own source's `modes`
+list, with retake and practice going wherever defuse does and none of those three
+on a map without sites
 (`HassaultReferee.map_modes`). `/hassault/maps` serves it per map as `modes`,
 and `join` refuses a menu mode a map does not offer, so the web client's Create
 match, which greys out the rest, never offers a room the server would refuse.
@@ -7164,14 +7210,22 @@ drawing none; a client that cannot reach the route draws nothing.
 > empty list and show **no grenades at all**, with no error anywhere. A test pins
 > its shape rather than leaving it to a future refactor's judgement.
 
-**It stops at first contact.** `step_grenade` bounces, and bouncing is chaotic: a
-1e-6 disagreement in the floor comparison flips a bounce and puts the marker in
-the next room. A *learnable* feature that is confidently wrong is worse than one
-that stops early, so the arc ends where the grenade first touches something —
-which is stable, and is what a player actually aims with. The landing ring is
-drawn only when that contact was the **ground**: a grenade that clipped a wall
-carries on somewhere the preview does not follow. Full bounce prediction is on
-the roadmap.
+**It simulates up to 3 bounces (`simulateThrowBounces` / `simulate_throw_bounces`).**
+Early previews stopped at first contact because small float differences between
+clients can flip a shallow graze. With calibrated `THROW_SPEED = 52.0`, server-served
+`friction` / `bounce` constants on `ThrowPhysicsOut`, and the atomic `jumpThrow`
+command flag (`KeyJ`, inheriting `JUMP_SPEED` deterministically on a single tick),
+both clients integrate a **96-sample multi-bounce arc** ending at the landing cube
+plus a tactical smoke-radius ring on smokes. Curated repeatable throws per map live in
+`bots.py` (`Lineup` with `side`, `purpose`, `throw_style`, `jump_throw`, `from_z`,
+`land_z`), are served over `GET /api/hassault/maps/{name}/lineups`, and are verified
+within `≤ 0.2` cubes by `tools/hassault_lineups.py`.
+
+In a **Practice** room (`--mode=practice` or Menu → *Practice Utilities*), the server
+also emits `nade_throw` `fx` events carrying the simulated landing coordinate and
+bounce list so both clients render a **Grenade Landing Cam PiP** aimed at where your
+last thrown utility landed, alongside world lineup stand rings and aim reticles (`±1.2°`
+alignment check).
 
 The arc is built from the **locally predicted** velocity, not the last snapshot's.
 A velocity half a round trip old would lag exactly the movement the preview
@@ -12142,6 +12196,33 @@ Not done, measured first:
 16. **Game modes** — done beyond deathmatch: [capture the flag](#capture-the-flag)
     and [bomb defuse](#bomb-defuse), with a round structure and an economy.
     Ranked play deliberately stays deathmatch.
+
+## Arsenal, Health Packs, Console & Throw Updates (2026-12)
+
+- **Expanded 18-weapon arsenal & 6-category Buy Menu:** Appended `ak47` (`AK-47`),
+  `p90` (`P90`), `famas` (`FAMAS F1`), `galil` (`Galil AR`), `usp_s` (`USP-S`),
+  and `m249` (`M249 SAW`) after the existing 12 indices (`weapons.py`), each with
+  dedicated procedural PBR GLBs (`scripts/build_hassault_arsenal.mjs`), spray
+  patterns, IK grips (`grips.json`), and SVG/native HUD silhouettes. The Buy Menu
+  (`modes/defuse.py`, `modes/deathmatch.py`, `buy-menu.ts`, `buy_menu.rs`) is now
+  split into six groups: `PISTOLS`, `SMGS`, `RIFLES`, `HEAVY`, `GEAR`, `GRENADES`.
+- **Halo 3-style health packs only on shipped maps:** All 10 bundled `hd_*` maps
+  now carry only `health` ground pickups (+50 HP, 20 s respawn) with multi-part
+  white trauma hardcase visuals in both `items.ts` and `items.rs`. `maplint.py`
+  uses `MIN_ITEMS = 4` and `REQUIRED_ITEM_KINDS = {"health"}`.
+- **Developer console fixes:** Single-line `cvar = True`/`true`/`1` assignments
+  now coerce directly before Python eval in `console.py` (with lowercase
+  `true`/`false` also exposed in the Python sandbox). `player.noclip` and
+  `server.cheats` apply live in non-ranked/practice rooms (refused in ranked).
+  Both browser and native console headers display EMA-smoothed integer ping
+  throttled to 300 ms, and `Enter` submits directly instead of re-selecting
+  autocomplete.
+- **Farther throws & crisp release animation:** Tuned `grenades.py` to
+  `THROW_SPEED = 68.0`, `SUBSTEP = 1/160`, `THROW_INHERIT = 0.75`,
+  `THROW_INHERIT_UP = 1.65`, and `THROW_JUMP_FORWARD = 0.55` (exposed via
+  `/api/hassault/throw` as `throwJumpForward`). Both viewmodels now blend out
+  `pinPullT` smoothly on release with a `0.48s` `actions.throw` clip in
+  `viewclips.json` that snaps forward at `t=0.16` and hides the held grenade prop.
 
 ## See also
 

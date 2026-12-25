@@ -10,31 +10,13 @@
       "category": "secondary"
     },
     {
-      "id": "assault",
-      "name": "Assault Rifle",
+      "id": "usp_s",
+      "name": "USP-S",
       "kind": "weapon",
-      "slot": 2,
-      "price": 2700,
+      "slot": 16,
+      "price": 200,
       "side": "any",
-      "category": "primary"
-    },
-    {
-      "id": "shotgun",
-      "name": "Shotgun",
-      "kind": "weapon",
-      "slot": 3,
-      "price": 1800,
-      "side": "any",
-      "category": "primary"
-    },
-    {
-      "id": "sniper",
-      "name": "Sniper Rifle",
-      "kind": "weapon",
-      "slot": 4,
-      "price": 4750,
-      "side": "any",
-      "category": "primary"
+      "category": "secondary"
     },
     {
       "id": "smg",
@@ -43,7 +25,25 @@
       "slot": 6,
       "price": 1250,
       "side": "any",
-      "category": "primary"
+      "category": "smg"
+    },
+    {
+      "id": "p90",
+      "name": "P90",
+      "kind": "weapon",
+      "slot": 13,
+      "price": 2350,
+      "side": "any",
+      "category": "smg"
+    },
+    {
+      "id": "assault",
+      "name": "Assault Rifle",
+      "kind": "weapon",
+      "slot": 2,
+      "price": 2700,
+      "side": "any",
+      "category": "rifle"
     },
     {
       "id": "raider",
@@ -52,7 +52,7 @@
       "slot": 7,
       "price": 2700,
       "side": "t",
-      "category": "primary"
+      "category": "rifle"
     },
     {
       "id": "lancer",
@@ -61,7 +61,7 @@
       "slot": 8,
       "price": 3100,
       "side": "ct",
-      "category": "primary"
+      "category": "rifle"
     },
     {
       "id": "lancer_s",
@@ -70,7 +70,52 @@
       "slot": 9,
       "price": 2900,
       "side": "ct",
-      "category": "primary"
+      "category": "rifle"
+    },
+    {
+      "id": "ak47",
+      "name": "AK-47",
+      "kind": "weapon",
+      "slot": 12,
+      "price": 2700,
+      "side": "t",
+      "category": "rifle"
+    },
+    {
+      "id": "famas",
+      "name": "FAMAS F1",
+      "kind": "weapon",
+      "slot": 14,
+      "price": 2050,
+      "side": "ct",
+      "category": "rifle"
+    },
+    {
+      "id": "galil",
+      "name": "Galil AR",
+      "kind": "weapon",
+      "slot": 15,
+      "price": 1800,
+      "side": "t",
+      "category": "rifle"
+    },
+    {
+      "id": "shotgun",
+      "name": "Shotgun",
+      "kind": "weapon",
+      "slot": 3,
+      "price": 1800,
+      "side": "any",
+      "category": "heavy"
+    },
+    {
+      "id": "sniper",
+      "name": "Sniper Rifle",
+      "kind": "weapon",
+      "slot": 4,
+      "price": 4750,
+      "side": "any",
+      "category": "heavy"
     },
     {
       "id": "scout",
@@ -79,7 +124,7 @@
       "slot": 10,
       "price": 1700,
       "side": "any",
-      "category": "primary"
+      "category": "heavy"
     },
     {
       "id": "breacher",
@@ -88,7 +133,16 @@
       "slot": 11,
       "price": 2000,
       "side": "any",
-      "category": "primary"
+      "category": "heavy"
+    },
+    {
+      "id": "m249",
+      "name": "M249 SAW",
+      "kind": "weapon",
+      "slot": 17,
+      "price": 5200,
+      "side": "any",
+      "category": "heavy"
     },
     {
       "id": "vest",
@@ -168,7 +222,13 @@
     "lancer": 300,
     "lancer_s": 300,
     "scout": 300,
-    "breacher": 900
+    "breacher": 900,
+    "ak47": 300,
+    "p90": 300,
+    "famas": 300,
+    "galil": 300,
+    "usp_s": 300,
+    "m249": 300
   },
   "menus": {
     "t": [
@@ -176,39 +236,56 @@
         "category": "secondary",
         "label": "PISTOLS",
         "rows": [
-          0
+          0,
+          1
         ]
       },
       {
-        "category": "primary",
-        "label": "PRIMARY",
+        "category": "smg",
+        "label": "SMGS",
         "rows": [
-          1,
           2,
-          3,
+          3
+        ]
+      },
+      {
+        "category": "rifle",
+        "label": "RIFLES",
+        "rows": [
           4,
           5,
           8,
-          9
+          10
+        ]
+      },
+      {
+        "category": "heavy",
+        "label": "HEAVY",
+        "rows": [
+          11,
+          12,
+          13,
+          14,
+          15
         ]
       },
       {
         "category": "gear",
         "label": "GEAR",
         "rows": [
-          10,
-          11,
-          16
+          16,
+          17,
+          22
         ]
       },
       {
         "category": "grenade",
         "label": "GRENADES",
         "rows": [
-          12,
-          13,
-          14,
-          15
+          18,
+          19,
+          20,
+          21
         ]
       }
     ],
@@ -217,40 +294,56 @@
         "category": "secondary",
         "label": "PISTOLS",
         "rows": [
-          0
+          0,
+          1
         ]
       },
       {
-        "category": "primary",
-        "label": "PRIMARY",
+        "category": "smg",
+        "label": "SMGS",
         "rows": [
-          1,
           2,
-          3,
+          3
+        ]
+      },
+      {
+        "category": "rifle",
+        "label": "RIFLES",
+        "rows": [
           4,
           6,
           7,
-          8,
           9
+        ]
+      },
+      {
+        "category": "heavy",
+        "label": "HEAVY",
+        "rows": [
+          11,
+          12,
+          13,
+          14,
+          15
         ]
       },
       {
         "category": "gear",
         "label": "GEAR",
         "rows": [
-          10,
-          11,
-          16
+          16,
+          17,
+          22
         ]
       },
       {
         "category": "grenade",
         "label": "GRENADES",
         "rows": [
-          12,
-          13,
-          14,
-          15
+          18,
+          19,
+          20,
+          21
         ]
       }
     ]

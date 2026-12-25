@@ -92,9 +92,29 @@ impl Face {
     /// Families to try, in order. The first one installed wins.
     fn families(self) -> &'static [&'static str] {
         match self {
-            Face::Display => &["Bahnschrift", "Segoe UI", "SF Pro Text", "Helvetica Neue", "Noto Sans", "DejaVu Sans"],
-            Face::Mono => &["Cascadia Mono", "Consolas", "SF Mono", "Menlo", "Noto Sans Mono", "DejaVu Sans Mono"],
-            Face::Body => &["Segoe UI", "SF Pro Text", "Helvetica Neue", "Noto Sans", "DejaVu Sans"],
+            Face::Display => &[
+                "Bahnschrift",
+                "Segoe UI",
+                "SF Pro Text",
+                "Helvetica Neue",
+                "Noto Sans",
+                "DejaVu Sans",
+            ],
+            Face::Mono => &[
+                "Cascadia Mono",
+                "Consolas",
+                "SF Mono",
+                "Menlo",
+                "Noto Sans Mono",
+                "DejaVu Sans Mono",
+            ],
+            Face::Body => &[
+                "Segoe UI",
+                "SF Pro Text",
+                "Helvetica Neue",
+                "Noto Sans",
+                "DejaVu Sans",
+            ],
         }
     }
 
@@ -522,7 +542,13 @@ impl TextKit {
     ///
     /// Cached by the spans' text, so a chat line is shaped once however many
     /// frames it is on screen.
-    pub fn paragraph(&self, face: Face, spans: &[&str], scale: f32, max_w: f32) -> Option<Paragraph> {
+    pub fn paragraph(
+        &self,
+        face: Face,
+        spans: &[&str],
+        scale: f32,
+        max_w: f32,
+    ) -> Option<Paragraph> {
         let mut inner = self.inner.borrow_mut();
         let inner = &mut *inner;
         let fonts = inner.fonts.as_mut()?;
@@ -613,7 +639,10 @@ fn put_glyph(
     let gy = (phys.y - slot.top) as f32;
     let (gw, gh) = (slot.w as f32, slot.h as f32);
     let (u0, v0) = (slot.x as f32 * inv, slot.y as f32 * inv);
-    let (u1, v1) = ((slot.x + slot.w) as f32 * inv, (slot.y + slot.h) as f32 * inv);
+    let (u1, v1) = (
+        (slot.x + slot.w) as f32 * inv,
+        (slot.y + slot.h) as f32 * inv,
+    );
     let tint = if slot.color {
         [1.0, 1.0, 1.0, color[3]]
     } else {
@@ -883,7 +912,10 @@ mod tests {
         let up = atlas.take_upload().expect("dirty");
         assert_eq!((up.y, up.rows), (10, 31));
         assert_eq!(up.bytes.len(), (ATLAS_SIZE * 31 * 4) as usize);
-        assert_eq!(&up.bytes[(3 * 4) as usize..(3 * 4 + 4) as usize], &[1, 2, 3, 4]);
+        assert_eq!(
+            &up.bytes[(3 * 4) as usize..(3 * 4 + 4) as usize],
+            &[1, 2, 3, 4]
+        );
         assert!(atlas.take_upload().is_none());
     }
 
@@ -893,7 +925,16 @@ mod tests {
         assert!(!kit.fonts_ready());
         assert_eq!(kit.width(Face::Display, "AMMO", 2.0), None);
         let mut out = Vec::new();
-        assert!(!kit.emit(Face::Display, 0.0, 0.0, 2.0, [1.0; 4], "AMMO", |x, y| [x, y], &mut out));
+        assert!(!kit.emit(
+            Face::Display,
+            0.0,
+            0.0,
+            2.0,
+            [1.0; 4],
+            "AMMO",
+            |x, y| [x, y],
+            &mut out
+        ));
         assert!(out.is_empty());
     }
 
@@ -901,7 +942,12 @@ mod tests {
     /// `textlayer`'s emoji tests do.
     fn fonts() -> Option<TextKit> {
         let kit = TextKit::blocking();
-        let any = kit.inner.borrow().fonts.as_ref().is_some_and(|f| f.system.db().len() > 0);
+        let any = kit
+            .inner
+            .borrow()
+            .fonts
+            .as_ref()
+            .is_some_and(|f| f.system.db().len() > 0);
         any.then_some(kit)
     }
 
@@ -911,15 +957,30 @@ mod tests {
         for face in Face::ALL {
             for scale in [2.0f32, 3.0, 4.5] {
                 let mut out = Vec::new();
-                kit.emit(face, 100.0, 50.0, scale, [1.0; 4], "H", |x, y| [x, y], &mut out);
+                kit.emit(
+                    face,
+                    100.0,
+                    50.0,
+                    scale,
+                    [1.0; 4],
+                    "H",
+                    |x, y| [x, y],
+                    &mut out,
+                );
                 assert_eq!(out.len(), 6, "{face:?}: one quad for one glyph");
                 let top = out.iter().map(|v| v.position[1]).fold(f32::MAX, f32::min);
                 let bottom = out.iter().map(|v| v.position[1]).fold(f32::MIN, f32::max);
                 let box_bottom = 50.0 + 7.0 * scale;
                 // Within a couple of pixels: sizes are quantised to half a pixel
                 // and hinting snaps stems.
-                assert!((bottom - box_bottom).abs() <= 2.0, "{face:?} @{scale}: baseline {bottom} vs {box_bottom}");
-                assert!((top - 50.0).abs() <= 2.0 + scale * 0.5, "{face:?} @{scale}: cap top {top}");
+                assert!(
+                    (bottom - box_bottom).abs() <= 2.0,
+                    "{face:?} @{scale}: baseline {bottom} vs {box_bottom}"
+                );
+                assert!(
+                    (top - 50.0).abs() <= 2.0 + scale * 0.5,
+                    "{face:?} @{scale}: cap top {top}"
+                );
             }
         }
     }
@@ -928,10 +989,22 @@ mod tests {
     fn a_label_is_a_quad_per_glyph_not_per_pixel() {
         let Some(kit) = fonts() else { return };
         let mut out = Vec::new();
-        kit.emit(Face::Display, 0.0, 0.0, 3.0, [1.0; 4], "AMMO 30", |x, y| [x, y], &mut out);
+        kit.emit(
+            Face::Display,
+            0.0,
+            0.0,
+            3.0,
+            [1.0; 4],
+            "AMMO 30",
+            |x, y| [x, y],
+            &mut out,
+        );
         // Six letters with ink, one space without.
         assert_eq!(out.len(), 6 * 6);
-        assert!(out.iter().all(|v| v.uv[0] >= 0.0), "every glyph vertex samples the atlas");
+        assert!(
+            out.iter().all(|v| v.uv[0] >= 0.0),
+            "every glyph vertex samples the atlas"
+        );
     }
 
     #[test]
@@ -940,7 +1013,16 @@ mod tests {
         // `·` is in the round clock; the rest are names the old font dropped.
         for s in ["·", "é", "Ж", "ß"] {
             let mut out = Vec::new();
-            kit.emit(Face::Body, 0.0, 0.0, 3.0, [1.0; 4], s, |x, y| [x, y], &mut out);
+            kit.emit(
+                Face::Body,
+                0.0,
+                0.0,
+                3.0,
+                [1.0; 4],
+                s,
+                |x, y| [x, y],
+                &mut out,
+            );
             assert!(!out.is_empty(), "{s:?} drew nothing");
         }
     }
@@ -964,7 +1046,9 @@ mod tests {
     fn a_paragraph_wraps_and_finds_its_caret() {
         let Some(kit) = fonts() else { return };
         kit.begin_frame();
-        let one = kit.paragraph(Face::Body, &["ALL  ", "rob", ": ", "gg"], 2.0, 400.0).unwrap();
+        let one = kit
+            .paragraph(Face::Body, &["ALL  ", "rob", ": ", "gg"], 2.0, 400.0)
+            .unwrap();
         assert_eq!(one.lines(), 1);
         let long = "a long message that will not fit on one narrow line at all";
         let many = kit.paragraph(Face::Body, &[long], 2.0, 120.0).unwrap();
@@ -1018,7 +1102,10 @@ mod tests {
             let db = inner.fonts.as_ref().unwrap().system.db();
             ["Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji"]
                 .iter()
-                .any(|name| db.faces().any(|f| f.families.iter().any(|(n, _)| n == name)))
+                .any(|name| {
+                    db.faces()
+                        .any(|f| f.families.iter().any(|(n, _)| n == name))
+                })
         };
         if !has_emoji_font {
             eprintln!("no colour emoji font on this machine; skipped");
@@ -1026,7 +1113,10 @@ mod tests {
         }
         let (_, plain) = ink(&kit, "gg wp");
         let (_, emoji) = ink(&kit, "gg \u{1F389}\u{1F525}\u{1F44D}\u{1F3FD}");
-        assert!(emoji > plain + 40, "emoji drew no colour: {emoji} vs {plain}");
+        assert!(
+            emoji > plain + 40,
+            "emoji drew no colour: {emoji} vs {plain}"
+        );
     }
 
     #[test]
@@ -1042,11 +1132,29 @@ mod tests {
     fn the_atlas_reuses_a_glyph_it_already_holds() {
         let Some(kit) = fonts() else { return };
         let mut out = Vec::new();
-        kit.emit(Face::Display, 0.0, 0.0, 3.0, [1.0; 4], "AAAA", |x, y| [x, y], &mut out);
+        kit.emit(
+            Face::Display,
+            0.0,
+            0.0,
+            3.0,
+            [1.0; 4],
+            "AAAA",
+            |x, y| [x, y],
+            &mut out,
+        );
         let slots = kit.inner.borrow().atlas.slots.len();
         // One per subpixel phase at most: four quarter-pixel bins.
         assert!(slots <= 4, "{slots} slots for one letter at one size");
-        kit.emit(Face::Display, 0.0, 0.0, 3.0, [1.0; 4], "AAAA", |x, y| [x, y], &mut out);
+        kit.emit(
+            Face::Display,
+            0.0,
+            0.0,
+            3.0,
+            [1.0; 4],
+            "AAAA",
+            |x, y| [x, y],
+            &mut out,
+        );
         assert_eq!(kit.inner.borrow().atlas.slots.len(), slots);
     }
 }

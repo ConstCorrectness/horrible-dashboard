@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import StreamingResponse
 
 from backend.modules.agent import providers as P
-from backend.modules.agent.routes import _load_config
+from backend.modules.agent.routes import _endpoint_for, _load_config
 from backend.modules.database.connections import (
     BUILTIN_IDS,
     add_connection,
@@ -303,7 +303,7 @@ async def get_status() -> VectorDbStatus:
     # and override active_model display if it is detected by get_embedding
     if config:
         info = P.provider_for(config.provider)
-        endpoint = config.endpoint or info.default_endpoint
+        endpoint = _endpoint_for(info, config)
         async with httpx.AsyncClient(timeout=1.0) as client:
             try:
                 available_models = await P.list_models(client, info, endpoint)
@@ -337,7 +337,7 @@ async def pull_embedding_model() -> StreamingResponse:
         )
 
     info = P.provider_for("ollama")
-    endpoint = config.endpoint or info.default_endpoint
+    endpoint = _endpoint_for(info, config)
 
     async def gen():
         async with httpx.AsyncClient(timeout=None) as client:

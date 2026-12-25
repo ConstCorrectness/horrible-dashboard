@@ -55,8 +55,8 @@ use hassault_native::console::Definitions;
 use hassault_native::controls::Controls;
 use hassault_native::front::{
     self, AccountView, CaseView, DevTool, DrillEntry, Found, Front, Intent, ItemView, ListingView,
-    LobbyView, MapEntry, ModeEntry, RoomDetail, RoomEntry, Screen, SignIn, Step, StepState,
-    ReplayView, WalletView, PROVIDERS,
+    LobbyView, MapEntry, ModeEntry, ReplayView, RoomDetail, RoomEntry, Screen, SignIn, Step,
+    StepState, WalletView, PROVIDERS,
 };
 use hassault_native::front_gpu::{FrontGpu, MenuFrame};
 use hassault_native::geometry::{self, MeshData};
@@ -64,8 +64,8 @@ use hassault_native::hud::OverlayVertex;
 use hassault_native::map_art::{self, ArtVertex, Atlas};
 use hassault_native::menu::{self, Action, LoadoutAgent, LoadoutWeapon, Menu};
 use hassault_native::net::MatchSocket;
-use hassault_native::radar::{self, Run};
 use hassault_native::prop::{self, Prop};
+use hassault_native::radar::{self, Run};
 use hassault_native::settings::{self, Settings, SettingsWriter};
 use hassault_native::showcase::Showcase;
 use hassault_native::text_kit::TextKit;
@@ -200,6 +200,7 @@ struct Loaded {
     world: World,
     mesh: MeshData,
     plan: Vec<Run>,
+    lineups: Vec<hassault_native::api::LineupSpec>,
     socket: Option<MatchSocket>,
     load: LoadPlan,
     /// The draft being edited and who painted each cell, for the map editor.
@@ -1304,6 +1305,7 @@ impl Shell {
             world,
             mesh,
             plan,
+            lineups,
             socket,
             load,
             draft,
@@ -1331,6 +1333,7 @@ impl Shell {
             plan,
         );
         app.controls = self.controls.clone();
+        app.set_lineups(lineups);
         app.set_hosted();
         // Not in the editor: a loadout puts a player on the range, and the
         // designer has a camera and no body — the rifle and the health bar
@@ -1384,9 +1387,8 @@ impl Shell {
             Some(ToolPlan::Viewer) => app.start_viewer(catalog),
             Some(ToolPlan::Replay { path, export }) => {
                 if let Some(demo) = demo {
-                    let video = export.then(|| {
-                        hassault_native::export::video_path(std::path::Path::new(&path))
-                    });
+                    let video = export
+                        .then(|| hassault_native::export::video_path(std::path::Path::new(&path)));
                     app.start_replay(demo, video);
                 }
             }
@@ -1650,10 +1652,10 @@ impl Shell {
             Intent::Practice { map } => self.start_load(LoadPlan {
                 map,
                 room: String::new(),
-                mode: String::new(),
+                mode: "practice".to_string(),
                 bots: 0,
-                online: false,
-                own: false,
+                online: true,
+                own: true,
                 tool: None,
             }),
             Intent::CancelSearch => {
@@ -1890,7 +1892,8 @@ impl Shell {
         // What the stage shows follows the loadout; whether it is drawn
         // depends on the model having arrived, and the painter is told which.
         let stage = self.front.stage(w, h);
-        self.show.show(stage.as_ref().map(|staged| staged.subject.clone()));
+        self.show
+            .show(stage.as_ref().map(|staged| staged.subject.clone()));
         if let Some(staged) = &stage {
             self.show.dress(staged.tint);
         }
@@ -2271,8 +2274,17 @@ fn menu_shot(gpu: &mut FrontGpu, t: f32, taken: bool) {
                     px.swap(0, 2);
                 }
             }
-            match image::save_buffer(&path, &rgba, frame.width, frame.height, image::ColorType::Rgba8) {
-                Ok(()) => eprintln!("hassault: saved the menu to {}", std::path::Path::new(&path).display()),
+            match image::save_buffer(
+                &path,
+                &rgba,
+                frame.width,
+                frame.height,
+                image::ColorType::Rgba8,
+            ) {
+                Ok(()) => eprintln!(
+                    "hassault: saved the menu to {}",
+                    std::path::Path::new(&path).display()
+                ),
                 Err(e) => eprintln!("hassault: could not save the menu ({e})"),
             }
             STATE.store(2, Ordering::Relaxed);
@@ -2389,6 +2401,7 @@ fn load_match(
     let _ = tx.send((ticket, Msg::Plan(plan.clone(), ssize as f32)));
     hold_for_a_look();
 
+    let lineups = node.map_lineups(&map_name).unwrap_or_default();
     let socket = if load.online {
         say(2, StepState::Running, host_label(server).to_uppercase());
         // Signed in, the seat is the account's: its name, its skins, its
@@ -2397,29 +2410,45 @@ fn load_match(
             Some(token) => node.account_ws_url(token),
             None => node.guest_ws_url(callsign),
         };
-        let socket = match MatchSocket::connect(&address) {
-            Ok(socket) => socket,
+        let connected = MatchSocket::connect(&address).and_then(|socket| {
+            socket.join(&load.map, &load.room, "", callsign, false, &load.mode)?;
+            Ok(socket)
+        });
+        match connected {
+            Ok(socket) => {
+                say(2, StepState::Done, String::new());
+                say(3, StepState::Running, String::new());
+                match socket.await_welcome(JOIN_PATIENCE) {
+                    Ok(seated) => {
+                        say(
+                            3,
+                            StepState::Done,
+                            format!(
+                                "ROOM {}  /  {} IN IT",
+                                short_room(&seated.room),
+                                seated.players
+                            ),
+                        );
+                        Some(socket)
+                    }
+                    Err(why) if load.mode == "practice" => {
+                        eprintln!(
+                            "hassault: practice server join refused ({why}); offline fallback"
+                        );
+                        say(3, StepState::Done, "OFFLINE FALLBACK".into());
+                        None
+                    }
+                    Err(why) => return fail(3, format!("the server refused the join - {why}")),
+                }
+            }
+            Err(e) if load.mode == "practice" => {
+                eprintln!("hassault: node unavailable for practice ({e}); offline fallback");
+                say(2, StepState::Done, "OFFLINE FALLBACK".into());
+                say(3, StepState::Done, "TRAIN".into());
+                None
+            }
             Err(e) => return fail(2, format!("could not connect - {e}")),
-        };
-        say(2, StepState::Done, String::new());
-
-        say(3, StepState::Running, String::new());
-        if let Err(e) = socket.join(&load.map, &load.room, "", callsign, false, &load.mode) {
-            return fail(3, format!("could not ask to join - {e}"));
         }
-        match socket.await_welcome(JOIN_PATIENCE) {
-            Ok(seated) => say(
-                3,
-                StepState::Done,
-                format!(
-                    "ROOM {}  /  {} IN IT",
-                    short_room(&seated.room),
-                    seated.players
-                ),
-            ),
-            Err(why) => return fail(3, format!("the server refused the join - {why}")),
-        }
-        Some(socket)
     } else {
         None
     };
@@ -2449,6 +2478,7 @@ fn load_match(
             world,
             mesh,
             plan,
+            lineups,
             socket,
             load,
             draft,

@@ -178,7 +178,8 @@ impl RapierPhysicsWorld {
         if let Some(wins) = windows {
             for (id, win) in wins {
                 if !win.shattered && !win.col_vertices.is_empty() && !win.col_indices.is_empty() {
-                    let trimesh = SharedShape::trimesh(win.col_vertices.clone(), win.col_indices.clone());
+                    let trimesh =
+                        SharedShape::trimesh(win.col_vertices.clone(), win.col_indices.clone());
                     let collider = ColliderBuilder::new(trimesh).build();
                     let handle = colliders.insert(collider);
                     window_colliders.insert(id.clone(), handle);
@@ -286,7 +287,11 @@ impl RapierPhysicsWorld {
         } else {
             state.stamina
         };
-        let is_sprinting = input.sprint && input.forward > 0.1 && state.grounded && !self.is_crouched && stamina > 0.0;
+        let is_sprinting = input.sprint
+            && input.forward > 0.1
+            && state.grounded
+            && !self.is_crouched
+            && stamina > 0.0;
         state.sprinting = is_sprinting;
         state.stamina = if is_sprinting {
             (stamina - STAMINA_DRAIN * dt).max(0.0)
@@ -441,7 +446,8 @@ impl RapierPhysicsWorld {
                 let dir_x = state.vx / cur_speed;
                 let dir_y = state.vy / cur_speed;
                 let downhill_dot = dir_x * (-ground_normal.x) + dir_y * (-ground_normal.y);
-                let slope_sin = (ground_normal.x * ground_normal.x + ground_normal.y * ground_normal.y).sqrt();
+                let slope_sin =
+                    (ground_normal.x * ground_normal.x + ground_normal.y * ground_normal.y).sqrt();
                 if downhill_dot > 0.05 && slope_sin > 0.05 {
                     let downhill_accel = GRAVITY.abs() * slope_sin * downhill_dot * 1.5;
                     state.vx += dir_x * downhill_accel * dt;
@@ -489,7 +495,11 @@ impl RapierPhysicsWorld {
         player.fall_speed = 0.0;
 
         // Stamina calculation
-        let is_sprinting = input.sprint && input.forward > 0.1 && player.on_ground && !self.is_crouched && self.player_stamina > 0.0;
+        let is_sprinting = input.sprint
+            && input.forward > 0.1
+            && player.on_ground
+            && !self.is_crouched
+            && self.player_stamina > 0.0;
         self.player_sprinting = is_sprinting;
         self.player_stamina = if is_sprinting {
             (self.player_stamina - STAMINA_DRAIN * dt).max(0.0)
@@ -500,7 +510,11 @@ impl RapierPhysicsWorld {
         let h_speed = (player.vel_x * player.vel_x + player.vel_y * player.vel_y).sqrt();
 
         // Crouch Power-Slide & Slide-Canceling
-        if input.crouch && player.on_ground && !self.player_sliding && (is_sprinting || h_speed > 6.0 * U) {
+        if input.crouch
+            && player.on_ground
+            && !self.player_sliding
+            && (is_sprinting || h_speed > 6.0 * U)
+        {
             self.player_sliding = true;
             self.player_slide_time = 0.0;
             let boost = (SLIDE_INITIAL_SPEED / h_speed.max(0.1)).max(1.15);
@@ -521,7 +535,8 @@ impl RapierPhysicsWorld {
             } else {
                 want_crouch = true;
                 let cur_speed = (player.vel_x * player.vel_x + player.vel_y * player.vel_y).sqrt();
-                if self.player_slide_time >= MAX_SLIDE_TIME || cur_speed < 3.5 * U || !input.crouch {
+                if self.player_slide_time >= MAX_SLIDE_TIME || cur_speed < 3.5 * U || !input.crouch
+                {
                     self.player_sliding = false;
                 }
             }
@@ -661,7 +676,8 @@ impl RapierPhysicsWorld {
                 let dir_x = player.vel_x / cur_speed;
                 let dir_y = player.vel_y / cur_speed;
                 let downhill_dot = dir_x * (-ground_normal.x) + dir_y * (-ground_normal.y);
-                let slope_sin = (ground_normal.x * ground_normal.x + ground_normal.y * ground_normal.y).sqrt();
+                let slope_sin =
+                    (ground_normal.x * ground_normal.x + ground_normal.y * ground_normal.y).sqrt();
                 if downhill_dot > 0.05 && slope_sin > 0.05 {
                     let downhill_accel = GRAVITY.abs() * slope_sin * downhill_dot * 1.5;
                     player.vel_x += dir_x * downhill_accel * dt;
@@ -738,7 +754,11 @@ impl RapierPhysicsWorld {
             filter,
         ) {
             let hit_point = ray.point_at(hit.time_of_impact);
-            (true, hit.time_of_impact, [hit_point.x, hit_point.y, hit_point.z])
+            (
+                true,
+                hit.time_of_impact,
+                [hit_point.x, hit_point.y, hit_point.z],
+            )
         } else {
             (
                 false,
@@ -833,7 +853,11 @@ impl RapierPhysicsWorld {
             }
 
             // Check material penetration through barrier
-            let max_probe = if weapon_id == "sniper" { 1.5 * U } else { 0.8 * U };
+            let max_probe = if weapon_id == "sniper" {
+                1.5 * U
+            } else {
+                0.8 * U
+            };
             let probe_ray = Ray::new(
                 point![
                     hit_point[0] + norm_dir[0] * max_probe,

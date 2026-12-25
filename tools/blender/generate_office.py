@@ -179,7 +179,11 @@ def setup_materials():
         bump_scale=28.0,
     )
     mats["smoked_glass"] = create_pbr_material(
-        "mat_office_smoked_glass", (0.2, 0.25, 0.3), metallic=0.1, roughness=0.05, alpha=0.35
+        "mat_office_smoked_glass",
+        (0.2, 0.25, 0.3),
+        metallic=0.1,
+        roughness=0.05,
+        alpha=0.35,
     )
     mats["acoustic_felt"] = create_pbr_material(
         "mat_office_acoustic_felt",
@@ -787,12 +791,23 @@ def build_layout_revision(col, mats):
         for side, (center, size, _) in sides.items():
             wall = f"{name}_Wall_{side}"
             if side in doors:
-                add_wall_with_door(col, wall, center, size, mats["wall_drywall"], doors[side], 1.6, 2.6)
+                add_wall_with_door(
+                    col, wall, center, size, mats["wall_drywall"], doors[side], 1.6, 2.6
+                )
             else:
                 add_box(col, wall, center, size, mats["wall_drywall"])
             trims.append((center, size))
-        add_box(col, f"{name}_Table", (cx, cy, 0.38), (3.6, 1.4, 0.76), mats["mahogany"])
-    add_plinths(col, "Meeting_Baseboards_NonCol", trims, mats["black_metal"], height=0.12, proud=0.03)
+        add_box(
+            col, f"{name}_Table", (cx, cy, 0.38), (3.6, 1.4, 0.76), mats["mahogany"]
+        )
+    add_plinths(
+        col,
+        "Meeting_Baseboards_NonCol",
+        trims,
+        mats["black_metal"],
+        height=0.12,
+        proud=0.03,
+    )
 
 
 def build_flank_corridors(col, mats):
@@ -815,6 +830,21 @@ def build_flank_corridors(col, mats):
             2.0,
             2.6,
         )
+    # 4-cube standing-jump storage stack in Boardroom A & 5-cube crouch-jump server UPS off-angle
+    add_box(
+        col,
+        "Boardroom_Storage_Boost",
+        (17.5, 53.5, 0.65),
+        (1.4, 1.2, 1.3),
+        mats["mahogany"],
+    )
+    add_box(
+        col,
+        "Server_Mid_UPS_Boost",
+        (24.0, 14.5, 0.80),
+        (1.4, 1.4, 1.6),
+        mats["black_metal"],
+    )
 
 
 def build_dressing_and_lights(col, mats):
@@ -823,17 +853,60 @@ def build_dressing_and_lights(col, mats):
         ((3.0, 32.0, 2.0), (0.4, 56.0, 4.0)),
         ((61.0, 32.0, 2.0), (0.4, 56.0, 4.0)),
     ]
-    add_plinths(col, "Trim_Baseboards_NonCol", walls, mats["black_metal"], height=0.12, proud=0.03)
+    add_plinths(
+        col,
+        "Trim_Baseboards_NonCol",
+        walls,
+        mats["black_metal"],
+        height=0.12,
+        proud=0.03,
+    )
 
-    leaves = maplib.make_material("mat_office_plant_leaves", (0.18, 0.4, 0.16), roughness=0.8)
-    spots = [(5.0, 5.5), (46.0, 6.5), (58.5, 44.5), (5.5, 56.5), (46.0, 57.5), (35.0, 36.0)]
+    leaves = maplib.make_material(
+        "mat_office_plant_leaves", (0.18, 0.4, 0.16), roughness=0.8
+    )
+    spots = [
+        (5.0, 5.5),
+        (46.0, 6.5),
+        (58.5, 44.5),
+        (5.5, 56.5),
+        (46.0, 57.5),
+        (35.0, 36.0),
+    ]
     for i, (x, y) in enumerate(spots):
         # Solid, and as wide as the leaves: a body stood inside NonCol foliage.
-        add_cylinder(col, f"Planter_{i}", (x, y, 0.3), radius=0.4, height=0.6, material=mats["black_metal"], segments=10)
-    add_boxes(col, "Planter_Leaves_NonCol", [((x, y, 1.0), (0.8, 0.8, 0.9)) for x, y in spots], leaves)
+        add_cylinder(
+            col,
+            f"Planter_{i}",
+            (x, y, 0.3),
+            radius=0.4,
+            height=0.6,
+            material=mats["black_metal"],
+            segments=10,
+        )
+    add_boxes(
+        col,
+        "Planter_Leaves_NonCol",
+        [((x, y, 1.0), (0.8, 0.8, 0.9)) for x, y in spots],
+        leaves,
+    )
 
-    maplib.lights_from_emitters("mat_office_fluorescent", color=(235, 242, 255), radius=9.0, intensity=1.3, spacing=6.0, drop=0.3)
-    maplib.lights_from_emitters("mat_office_server_leds", color=(90, 170, 255), radius=5.0, intensity=1.2, spacing=4.0, drop=-1.0)
+    maplib.lights_from_emitters(
+        "mat_office_fluorescent",
+        color=(235, 242, 255),
+        radius=9.0,
+        intensity=1.3,
+        spacing=6.0,
+        drop=0.3,
+    )
+    maplib.lights_from_emitters(
+        "mat_office_server_leds",
+        color=(90, 170, 255),
+        radius=5.0,
+        intensity=1.2,
+        spacing=4.0,
+        drop=-1.0,
+    )
     maplib.set_atmosphere("interior_cool")
 
 
@@ -895,7 +968,9 @@ def build_natural_dressing(col, mats):
     import random
 
     with open(
-        os.path.join(maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_office.json"),
+        os.path.join(
+            maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_office.json"
+        ),
         encoding="utf-8",
     ) as f:
         placed = json.load(f)
@@ -908,6 +983,12 @@ def build_natural_dressing(col, mats):
         placed=placed,
         ways=_WAYS,
     )
+    for ent in placed.get("entities", []):
+        if ent.get("type") not in ("light", "playerstart", "ladder"):
+            plan.mark_disc(plan.forbid, ent["x"] / 3.0, ent["y"] / 3.0, 1.6)
+    # Also keep Train's off-grid ammo_assault cell (72, 105) clear of clutter.
+    plan.mark_disc(plan.forbid, 24.0, 35.0, 1.6)
+    plan.solve()
     zone_of = W.zone_of(_ZONES, (0.4, _OFFICE, None))
     rng = random.Random(_DRESS_SEED)
     vignettes = props.dress(plan, rng, zone_of, lane_budget=4)
@@ -959,19 +1040,55 @@ def build_architectural_detail(col, mats):
             duct_boxes.append(((px, py, 3.82), (1.36, 1.36, 0.18)))
             duct_boxes.append(((px, py, 0.12), (1.34, 1.34, 0.22)))
 
-    add_boxes(col, "Office_Acoustic_Baffles_NonCol", baffle_boxes, mats["acoustic_felt"])
+    add_boxes(
+        col, "Office_Acoustic_Baffles_NonCol", baffle_boxes, mats["acoustic_felt"]
+    )
     add_boxes(col, "Office_HVAC_Ducts_NonCol", duct_boxes, mats["stainless"])
     add_boxes(col, "Office_Cable_Trays_NonCol", tray_boxes, mats["black_metal"])
     add_boxes(col, "Office_Boardroom_Wood_NonCol", mahogany_boxes, mats["mahogany"])
 
     # 4. Exterior curtain-wall spandrel beams & surrounding skyscraper skyline
     horizon_specs = [
-        {"center": (16.0, -7.5, -8.0), "size": (18.0, 10.0, 26.0), "wall": "wall_accent", "trim": "stainless", "pane": "screen_display", "roof": "black_metal", "stories": 7},
-        {"center": (46.0, -8.0, -8.0), "size": (20.0, 10.5, 28.0), "wall": "black_metal", "trim": "stainless", "pane": "screen_display", "roof": "wall_accent", "stories": 8},
-        {"center": (16.0, 71.5, -8.0), "size": (19.0, 10.0, 27.0), "wall": "black_metal", "trim": "stainless", "pane": "screen_display", "roof": "wall_accent", "stories": 7},
-        {"center": (46.0, 72.0, -8.0), "size": (18.0, 10.0, 25.0), "wall": "wall_accent", "trim": "stainless", "pane": "screen_display", "roof": "black_metal", "stories": 7},
+        {
+            "center": (16.0, -7.5, -8.0),
+            "size": (18.0, 10.0, 26.0),
+            "wall": "wall_accent",
+            "trim": "stainless",
+            "pane": "screen_display",
+            "roof": "black_metal",
+            "stories": 7,
+        },
+        {
+            "center": (46.0, -8.0, -8.0),
+            "size": (20.0, 10.5, 28.0),
+            "wall": "black_metal",
+            "trim": "stainless",
+            "pane": "screen_display",
+            "roof": "wall_accent",
+            "stories": 8,
+        },
+        {
+            "center": (16.0, 71.5, -8.0),
+            "size": (19.0, 10.0, 27.0),
+            "wall": "black_metal",
+            "trim": "stainless",
+            "pane": "screen_display",
+            "roof": "wall_accent",
+            "stories": 7,
+        },
+        {
+            "center": (46.0, 72.0, -8.0),
+            "size": (18.0, 10.0, 25.0),
+            "wall": "wall_accent",
+            "trim": "stainless",
+            "pane": "screen_display",
+            "roof": "black_metal",
+            "stories": 7,
+        },
     ]
-    maplib.add_horizon_buildings(col, "Office_Skyline", horizon_specs, mats, boxes_fn=add_boxes)
+    maplib.add_horizon_buildings(
+        col, "Office_Skyline", horizon_specs, mats, boxes_fn=add_boxes
+    )
 
 
 def build_office_scene():
@@ -994,7 +1111,9 @@ def build_office_scene():
     build_layout_revision(get_or_create_collection("Revision"), mats)
     build_flank_corridors(get_or_create_collection("Corridors"), mats)
     build_dressing_and_lights(get_or_create_collection("Dressing"), mats)
-    build_natural_dressing(get_or_create_collection("Clutter"), mats)  # last: it plans on all of the above
+    build_natural_dressing(
+        get_or_create_collection("Clutter"), mats
+    )  # last: it plans on all of the above
     build_architectural_detail(get_or_create_collection("Arch_Detail"), mats)
     if os.environ.get("HASSAULT_OFFICE_SCAN"):
         W.dump_scan(os.environ["HASSAULT_OFFICE_SCAN"])

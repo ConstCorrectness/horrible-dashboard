@@ -92,6 +92,30 @@ pub const WEAPON_GLBS: &[(&str, &[u8])] = &[
         "breacher",
         include_bytes!("../../web/public/hassault-weapon-breacher.glb"),
     ),
+    (
+        "ak47",
+        include_bytes!("../../web/public/hassault-weapon-ak47.glb"),
+    ),
+    (
+        "p90",
+        include_bytes!("../../web/public/hassault-weapon-p90.glb"),
+    ),
+    (
+        "famas",
+        include_bytes!("../../web/public/hassault-weapon-famas.glb"),
+    ),
+    (
+        "galil",
+        include_bytes!("../../web/public/hassault-weapon-galil.glb"),
+    ),
+    (
+        "usp_s",
+        include_bytes!("../../web/public/hassault-weapon-usp-s.glb"),
+    ),
+    (
+        "m249",
+        include_bytes!("../../web/public/hassault-weapon-m249.glb"),
+    ),
 ];
 
 /// Special rare knife archetype GLBs with custom geometry and baked rarity finishes.
@@ -240,7 +264,10 @@ impl Prop {
         for tex in document.textures() {
             // If this texture is referenced by any material's base_color_texture,
             // the texture index was already recorded; we need the *image* index.
-            if materials.iter().any(|m| m.base_color_texture == Some(tex.index())) {
+            if materials
+                .iter()
+                .any(|m| m.base_color_texture == Some(tex.index()))
+            {
                 used_images.insert(tex.source().index());
             }
         }
@@ -426,7 +453,15 @@ fn walk(
 
     let under = under_mesh || node.mesh().is_some();
     for child in node.children() {
-        walk(&child, world, blob, vertices, primitives, layout, (part, under));
+        walk(
+            &child,
+            world,
+            blob,
+            vertices,
+            primitives,
+            layout,
+            (part, under),
+        );
     }
 }
 
@@ -572,7 +607,9 @@ mod tests {
             let prop = Prop::from_slice(bytes).expect("parses");
             assert!(!prop.vertices.is_empty(), "prop {id} has vertices");
             assert!(
-                prop.materials.iter().any(|m| m.base_color_texture.is_some()),
+                prop.materials
+                    .iter()
+                    .any(|m| m.base_color_texture.is_some()),
                 "prop {id} has PBR texture map"
             );
         }
@@ -582,7 +619,10 @@ mod tests {
     fn the_butterfly_handles_are_parts_and_the_karambit_has_a_spin_marker() {
         let butterfly = Prop::from_slice(weapon_glb("knife_butterfly").unwrap()).unwrap();
         let names: Vec<&str> = butterfly.parts.iter().map(|p| p.name.as_str()).collect();
-        assert!(names.contains(&"handle_bite") && names.contains(&"handle_safe"), "{names:?}");
+        assert!(
+            names.contains(&"handle_bite") && names.contains(&"handle_safe"),
+            "{names:?}"
+        );
         assert_eq!(butterfly.primitive_parts.len(), butterfly.primitives.len());
         assert!(butterfly.primitive_parts.iter().any(|&p| p == 0));
         let karambit = Prop::from_slice(weapon_glb("knife_karambit").unwrap()).unwrap();

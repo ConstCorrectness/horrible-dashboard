@@ -51,6 +51,10 @@ pub struct ChatState {
     pub input: String,
     /// Byte offset of the caret in `input`, always on a cluster boundary.
     pub cursor: usize,
+    /// Optional byte offset of the selection anchor for Shift/Ctrl-A selection.
+    pub selection_anchor: Option<usize>,
+    /// How many lines back from the newest message the open chat view is scrolled.
+    pub scroll: usize,
     /// Text an input method is still composing (CJK candidates). Drawn at the
     /// caret, never part of `input` until committed.
     pub preedit: String,
@@ -73,6 +77,8 @@ impl ChatState {
             channel: ChatChannel::All,
             input: String::new(),
             cursor: 0,
+            selection_anchor: None,
+            scroll: 0,
             preedit: String::new(),
             messages: VecDeque::with_capacity(MAX_CHAT_MESSAGES),
             revision: 0,
@@ -89,6 +95,8 @@ impl ChatState {
         self.input.clear();
         self.preedit.clear();
         self.cursor = 0;
+        self.selection_anchor = None;
+        self.scroll = 0;
         self.touch();
     }
 
@@ -97,6 +105,60 @@ impl ChatState {
         self.input.clear();
         self.preedit.clear();
         self.cursor = 0;
+        self.selection_anchor = None;
+        self.scroll = 0;
+        self.touch();
+    }
+
+    pub fn grapheme_count(&self) -> usize {
+        self.input.graphemes(true).count()
+    }
+
+    pub fn selection_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.selection_anchor?;
+        let a = anchor.min(self.input.len());
+        let b = self.cursor.min(self.input.len());
+        if a == b {
+            None
+        } else {
+            Some((a.min(b), a.max(b)))
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<&str> {
+        let (a, b) = self.selection_range()?;
+        self.input.get(a..b)
+    }
+
+    pub fn delete_selection(&mut self) -> bool {
+        if let Some((a, b)) = self.selection_range() {
+            self.input.replace_range(a..b, "");
+            self.cursor = self.snap(a);
+            self.selection_anchor = None;
+            self.touch();
+            return true;
+        }
+        false
+    }
+
+    pub fn select_all(&mut self) {
+        if self.input.is_empty() {
+            self.selection_anchor = None;
+            self.cursor = 0;
+        } else {
+            self.selection_anchor = Some(0);
+            self.cursor = self.input.len();
+        }
+        self.touch();
+    }
+
+    pub fn scroll_by(&mut self, delta: i32) {
+        let max_scroll = self.messages.len().saturating_sub(1);
+        if delta < 0 {
+            self.scroll = self.scroll.saturating_sub(delta.unsigned_abs() as usize);
+        } else {
+            self.scroll = (self.scroll + delta as usize).min(max_scroll);
+        }
         self.touch();
     }
 
@@ -150,9 +212,9 @@ impl ChatState {
 
     /// Insert text at the caret, as much of it as fits — cut between clusters.
     pub fn type_text(&mut self, text: &str) {
+        let mut changed = self.delete_selection();
         let mut clusters = self.input.graphemes(true).count();
         let mut bytes = self.input.len();
-        let mut changed = false;
         for cluster in text.graphemes(true) {
             if cluster.chars().any(|c| c.is_control()) {
                 continue;
@@ -181,6 +243,9 @@ impl ChatState {
 
     /// Delete the whole cluster before the caret.
     pub fn backspace(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if let Some(start) = self.prev_boundary(self.cursor) {
             self.input.replace_range(start..self.cursor, "");
             self.cursor = start;
@@ -190,33 +255,102 @@ impl ChatState {
 
     /// Delete the whole cluster after the caret.
     pub fn delete(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if let Some(end) = self.next_boundary(self.cursor) {
             self.input.replace_range(self.cursor..end, "");
             self.touch();
         }
     }
 
-    pub fn move_cursor_left(&mut self) {
-        if let Some(start) = self.prev_boundary(self.cursor) {
-            self.cursor = start;
+    pub fn delete_word_back(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
+        let start = self.prev_word_boundary(self.cursor);
+        if start < self.cursor {
+            self.input.replace_range(start..self.cursor, "");
+            self.cursor = self.snap(start);
             self.touch();
         }
+    }
+
+    pub fn move_cursor_left(&mut self) {
+        self.move_cursor_ext(-1, false, false);
     }
 
     pub fn move_cursor_right(&mut self) {
-        if let Some(end) = self.next_boundary(self.cursor) {
-            self.cursor = end;
+        self.move_cursor_ext(1, false, false);
+    }
+
+    pub fn move_cursor_ext(&mut self, delta: i32, by_word: bool, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else if let Some((a, b)) = self.selection_range() {
+            self.cursor = if delta < 0 { a } else { b };
+            self.selection_anchor = None;
             self.touch();
+            return;
+        } else {
+            self.selection_anchor = None;
         }
+        if delta < 0 {
+            self.cursor = if by_word {
+                self.prev_word_boundary(self.cursor)
+            } else {
+                self.prev_boundary(self.cursor).unwrap_or(0)
+            };
+        } else {
+            self.cursor = if by_word {
+                self.next_word_boundary(self.cursor)
+            } else {
+                self.next_boundary(self.cursor).unwrap_or(self.input.len())
+            };
+        }
+        if select && self.selection_anchor == Some(self.cursor) {
+            self.selection_anchor = None;
+        }
+        self.touch();
     }
 
     pub fn cursor_home(&mut self) {
+        self.cursor_home_ext(false);
+    }
+
+    pub fn cursor_home_ext(&mut self, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else {
+            self.selection_anchor = None;
+        }
         self.cursor = 0;
+        if select && self.selection_anchor == Some(0) {
+            self.selection_anchor = None;
+        }
         self.touch();
     }
 
     pub fn cursor_end(&mut self) {
+        self.cursor_end_ext(false);
+    }
+
+    pub fn cursor_end_ext(&mut self, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else {
+            self.selection_anchor = None;
+        }
         self.cursor = self.input.len();
+        if select && self.selection_anchor == Some(self.cursor) {
+            self.selection_anchor = None;
+        }
         self.touch();
     }
 
@@ -227,12 +361,51 @@ impl ChatState {
         let is_team = self.channel == ChatChannel::Team;
         self.input.clear();
         self.cursor = 0;
+        self.selection_anchor = None;
         self.touch();
         if raw.is_empty() {
             None
         } else {
             Some((raw, is_team))
         }
+    }
+
+    fn prev_word_boundary(&self, at: usize) -> usize {
+        let before = &self.input[..at.min(self.input.len())];
+        let mut iter = before.grapheme_indices(true).rev().peekable();
+        while let Some(&(_, g)) = iter.peek() {
+            if !g.trim().is_empty() {
+                break;
+            }
+            iter.next();
+        }
+        let mut out = 0;
+        for (i, g) in iter {
+            if g.trim().is_empty() {
+                out = i + g.len();
+                break;
+            }
+        }
+        out
+    }
+
+    fn next_word_boundary(&self, at: usize) -> usize {
+        let start = at.min(self.input.len());
+        let after = &self.input[start..];
+        let mut iter = after.grapheme_indices(true).peekable();
+        while let Some(&(_, g)) = iter.peek() {
+            if !g.trim().is_empty() {
+                break;
+            }
+            iter.next();
+        }
+        while let Some(&(_, g)) = iter.peek() {
+            if g.trim().is_empty() {
+                break;
+            }
+            iter.next();
+        }
+        iter.peek().map(|(i, _)| start + i).unwrap_or(self.input.len())
     }
 
     fn prev_boundary(&self, at: usize) -> Option<usize> {

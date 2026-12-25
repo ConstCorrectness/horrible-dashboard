@@ -17,7 +17,10 @@ fn main() {
     if target_os != "windows" {
         return;
     }
-    for symbol in ["NvOptimusEnablement", "AmdPowerXpressRequestHighPerformance"] {
+    for symbol in [
+        "NvOptimusEnablement",
+        "AmdPowerXpressRequestHighPerformance",
+    ] {
         if target_env == "msvc" {
             println!("cargo:rustc-link-arg-bins=/EXPORT:{symbol},DATA");
         } else {

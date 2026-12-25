@@ -436,11 +436,8 @@ macro_rules! include_wav {
     ($name:literal) => {
         (
             $name,
-            include_bytes!(concat!(
-                "../../web/public/sounds/hassault/",
-                $name,
-                ".wav"
-            )) as &'static [u8],
+            include_bytes!(concat!("../../web/public/sounds/hassault/", $name, ".wav"))
+                as &'static [u8],
         )
     };
 }
@@ -501,9 +498,7 @@ static STEP_PARITY: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUs
 /// variants on footstep surfaces so consecutive strides never sound identical.
 pub fn wav_samples_for_kind(kind: &str) -> Option<&'static [f32]> {
     let bank = wav_bank();
-    let alt = || -> usize {
-        STEP_PARITY.fetch_add(1, std::sync::atomic::Ordering::Relaxed) & 1
-    };
+    let alt = || -> usize { STEP_PARITY.fetch_add(1, std::sync::atomic::Ordering::Relaxed) & 1 };
     let key: &str = match kind {
         "step" | "step_concrete" | "step_asphalt" => {
             if alt() == 0 {
@@ -546,7 +541,9 @@ pub fn wav_samples_for_kind(kind: &str) -> Option<&'static [f32]> {
         "ping_utility" => "callout_utility",
         other => other,
     };
-    bank.get(key).map(|v| v.as_slice()).filter(|s| !s.is_empty())
+    bank.get(key)
+        .map(|v| v.as_slice())
+        .filter(|s| !s.is_empty())
 }
 
 /// Map- and elevation-aware footstep surface selector matching `footstepKindForMap` in `audio.ts`.
@@ -838,7 +835,8 @@ impl GameAudio {
                             voices.push(voice);
                         }
                     }
-                    let cutoff = f32::from_bits(muffle_in.load(std::sync::atomic::Ordering::Relaxed));
+                    let cutoff =
+                        f32::from_bits(muffle_in.load(std::sync::atomic::Ordering::Relaxed));
                     let open = cutoff >= crate::flashbang::FLASH_OPEN_HZ * 0.98;
                     let k = 1.0 - (-std::f32::consts::TAU * cutoff * dt).exp();
                     for frame in out.chunks_mut(channels) {
@@ -1192,7 +1190,8 @@ mod tests {
             let peak = samples.iter().fold(0.0f32, |m, &s| m.max(s.abs()));
             assert!(peak > 0.1 && peak <= 1.0, "{name} peak {peak}");
         }
-        let samples = wav_samples_for_kind("callout_fire_in_the_hole").expect("callout_fire_in_the_hole");
+        let samples =
+            wav_samples_for_kind("callout_fire_in_the_hole").expect("callout_fire_in_the_hole");
         let mut voice = Voice {
             timbre: timbre("callout_fire_in_the_hole"),
             gain: 0.8,

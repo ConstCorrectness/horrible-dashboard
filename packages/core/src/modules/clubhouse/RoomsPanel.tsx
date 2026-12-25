@@ -64,6 +64,12 @@ import { ClubhouseName } from './ClubhouseName';
 import { CloneSpeakerVoice } from './CloneSpeakerVoice';
 import { MediaInsightsModal } from './MediaInsightsModal';
 import { speakerAudioTrack } from './speakerVoiceSample';
+import {
+  pickCandidatesToTry,
+  resolveFirstPlayableTrack,
+  type DownloadedTrack,
+  type SongSearchCandidate,
+} from './songRequest';
 import { FANCY_STYLES, stylize, type FancyStyle } from './fancyText';
 import {
   CUSTOM_REACTION_STYLE_KEY,
@@ -2328,80 +2334,59 @@ export function RoomsPanel() {
       const searchRes = await fetch(searchUrl)
         .then((r) => (r.ok ? r.json() : null))
         .catch(() => null);
-      const cand = searchRes?.candidates?.[0] as
-        | {
-            source?: string;
-            ref?: string;
-            title?: string;
-            artist?: string;
-            url?: string;
-            track_id?: string | null;
-          }
-        | undefined;
+      const candidatesToTry = pickCandidatesToTry(
+        searchRes?.candidates as SongSearchCandidate[] | undefined,
+        ytId,
+        cleanQuery,
+      );
 
-      if (!cand && !ytId) {
+      if (candidatesToTry.length === 0) {
         toastsStore.add('warning', 'Clubhouse_DJ', `No song match found for "${cleanQuery}".`);
         postDjNotice(`⚠️ Could not find a song matching "${cleanQuery}".`);
         return;
       }
 
-      const displayTitle = cand
-        ? cand.artist && cand.title
-          ? `${cand.artist} - ${cand.title}`
-          : cand.title || cleanQuery
-        : cleanQuery;
-
-      const dlRes = await fetch(apiUrl('/api/music/download'), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          source: cand?.source || 'youtube',
-          ref: ytId || cand?.ref || '',
-          url: ytId ? `https://www.youtube.com/watch?v=${ytId}` : cand?.url || cleanQuery,
-          title: cand?.title || '',
-          artist: cand?.artist || '',
-          then: 'none',
-        }),
+      const { track, displayTitle } = await resolveFirstPlayableTrack({
+        candidates: candidatesToTry,
+        ytId,
+        cleanQuery,
+        startDownload: async (cand) => {
+          const dlRes = await fetch(apiUrl('/api/music/download'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              source: cand.source || 'youtube',
+              ref: ytId || cand.ref || '',
+              url: ytId ? `https://www.youtube.com/watch?v=${ytId}` : cand.url || cleanQuery,
+              title: cand.title || '',
+              artist: cand.artist || '',
+              then: 'none',
+            }),
+          });
+          if (!dlRes.ok) {
+            const errBody = (await dlRes.json().catch(() => null)) as { detail?: string } | null;
+            throw new Error(errBody?.detail || `Download failed (HTTP ${dlRes.status})`);
+          }
+          return (await dlRes.json()) as DownloadedTrack;
+        },
+        pollTrack: async (trackId) => {
+          const poll = await fetch(apiUrl(`/api/music/tracks/${trackId}`));
+          return poll.ok ? ((await poll.json()) as DownloadedTrack) : null;
+        },
+        onDownloading: (title, attemptIndex) => {
+          setLoadingSongRequest(title);
+          toastsStore.add(
+            'info',
+            'Clubhouse_DJ Downloading',
+            `Loading "${title}"${requester ? ` for ${requester}` : ''}…`,
+          );
+          if (attemptIndex === 0) {
+            postDjNotice(
+              `🎵 Loading "${title}"${requester ? ` (requested by ${requester})` : ''}…`,
+            );
+          }
+        },
       });
-      if (!dlRes.ok) {
-        const errBody = (await dlRes.json().catch(() => null)) as { detail?: string } | null;
-        throw new Error(errBody?.detail || `Download failed (HTTP ${dlRes.status})`);
-      }
-      let track = (await dlRes.json()) as {
-        id: string;
-        title: string;
-        artist: string;
-        status: string;
-        error?: string | null;
-      };
-
-      if (track.status !== 'ready') {
-        setLoadingSongRequest(displayTitle);
-        toastsStore.add(
-          'info',
-          'Clubhouse_DJ Downloading',
-          `Loading "${displayTitle}"${requester ? ` for ${requester}` : ''}…`,
-        );
-        postDjNotice(
-          `🎵 Loading "${displayTitle}"${requester ? ` (requested by ${requester})` : ''}…`,
-        );
-
-        const deadline = Date.now() + 180_000;
-        while (track.status !== 'ready' && Date.now() < deadline) {
-          if (track.status === 'failed') {
-            throw new Error(track.error || 'Track download failed.');
-          }
-          await new Promise((r) => setTimeout(r, 1200));
-          const poll = await fetch(apiUrl(`/api/music/tracks/${track.id}`));
-          if (poll.ok) {
-            track = (await poll.json()) as typeof track;
-          }
-        }
-      }
-
-      if (track.status !== 'ready') {
-        throw new Error(`Timed out downloading "${displayTitle}".`);
-      }
 
       const finalTitle =
         track.artist && track.title

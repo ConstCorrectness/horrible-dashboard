@@ -21,7 +21,9 @@ try:
     import bmesh
     from mathutils import Vector, Matrix, Euler
 except ImportError:
-    print("Error: generate_mirage.py must be run from within Blender (e.g. `blender --background --python ...`)")
+    print(
+        "Error: generate_mirage.py must be run from within Blender (e.g. `blender --background --python ...`)"
+    )
     sys.exit(1)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -46,7 +48,17 @@ def get_or_create_collection(name):
     return col
 
 
-def create_pbr_material(name, base_color, metallic=0.0, roughness=0.7, emission_color=None, emission_strength=0.0, alpha=1.0, bump_strength=0.0, bump_scale=24.0):
+def create_pbr_material(
+    name,
+    base_color,
+    metallic=0.0,
+    roughness=0.7,
+    emission_color=None,
+    emission_strength=0.0,
+    alpha=1.0,
+    bump_strength=0.0,
+    bump_scale=24.0,
+):
     mat = bpy.data.materials.get(name)
     if mat:
         return mat
@@ -74,7 +86,7 @@ def create_pbr_material(name, base_color, metallic=0.0, roughness=0.7, emission_
             bsdf.inputs["Transmission Weight"].default_value = 1.0 - alpha
         elif "Transmission" in bsdf.inputs:
             bsdf.inputs["Transmission"].default_value = 1.0 - alpha
-        mat.blend_method = 'BLEND'
+        mat.blend_method = "BLEND"
 
     if bump_strength > 0.0:
         tex_coord = nodes.new(type="ShaderNodeTexCoord")
@@ -99,29 +111,137 @@ def create_pbr_material(name, base_color, metallic=0.0, roughness=0.7, emission_
 def setup_materials():
     mats = {}
     # Sandstone & Moorish Plaster with rich surface roughness
-    mats["sandstone_paving"] = create_pbr_material("mat_mirage_sandstone_paving", (0.76, 0.70, 0.58), metallic=0.01, roughness=0.85, bump_strength=0.18, bump_scale=20.0)
-    mats["sandstone_light"] = create_pbr_material("mat_mirage_sandstone_light", (0.84, 0.76, 0.62), metallic=0.01, roughness=0.82, bump_strength=0.16, bump_scale=18.0)
-    mats["sandstone_ochre"] = create_pbr_material("mat_mirage_sandstone_ochre", (0.78, 0.58, 0.38), metallic=0.01, roughness=0.88, bump_strength=0.20, bump_scale=18.0)
-    mats["moorish_plaster_warm"] = create_pbr_material("mat_mirage_moorish_plaster_warm", (0.88, 0.82, 0.72), metallic=0.01, roughness=0.90, bump_strength=0.15, bump_scale=25.0)
-    mats["mosaic_tile_blue"] = create_pbr_material("mat_mirage_mosaic_tile_blue", (0.10, 0.38, 0.68), metallic=0.08, roughness=0.35, bump_strength=0.06, bump_scale=35.0)
+    mats["sandstone_paving"] = create_pbr_material(
+        "mat_mirage_sandstone_paving",
+        (0.76, 0.70, 0.58),
+        metallic=0.01,
+        roughness=0.85,
+        bump_strength=0.18,
+        bump_scale=20.0,
+    )
+    mats["sandstone_light"] = create_pbr_material(
+        "mat_mirage_sandstone_light",
+        (0.84, 0.76, 0.62),
+        metallic=0.01,
+        roughness=0.82,
+        bump_strength=0.16,
+        bump_scale=18.0,
+    )
+    mats["sandstone_ochre"] = create_pbr_material(
+        "mat_mirage_sandstone_ochre",
+        (0.78, 0.58, 0.38),
+        metallic=0.01,
+        roughness=0.88,
+        bump_strength=0.20,
+        bump_scale=18.0,
+    )
+    mats["moorish_plaster_warm"] = create_pbr_material(
+        "mat_mirage_moorish_plaster_warm",
+        (0.88, 0.82, 0.72),
+        metallic=0.01,
+        roughness=0.90,
+        bump_strength=0.15,
+        bump_scale=25.0,
+    )
+    mats["mosaic_tile_blue"] = create_pbr_material(
+        "mat_mirage_mosaic_tile_blue",
+        (0.10, 0.38, 0.68),
+        metallic=0.08,
+        roughness=0.35,
+        bump_strength=0.06,
+        bump_scale=35.0,
+    )
 
     # Woods & Metals
-    mats["cedar_wood"] = create_pbr_material("mat_mirage_cedar_wood", (0.36, 0.24, 0.16), metallic=0.0, roughness=0.75, bump_strength=0.28, bump_scale=12.0)
-    mats["wood_crate"] = create_pbr_material("mat_mirage_wood_crate", (0.54, 0.40, 0.26), metallic=0.0, roughness=0.65, bump_strength=0.25, bump_scale=14.0)
-    mats["wrought_iron"] = create_pbr_material("mat_wrought_iron", (0.18, 0.18, 0.20), metallic=0.85, roughness=0.45, bump_strength=0.10, bump_scale=32.0)
-    mats["van_metal_olive"] = create_pbr_material("mat_van_metal_olive", (0.32, 0.38, 0.28), metallic=0.45, roughness=0.55, bump_strength=0.10, bump_scale=25.0)
+    mats["cedar_wood"] = create_pbr_material(
+        "mat_mirage_cedar_wood",
+        (0.36, 0.24, 0.16),
+        metallic=0.0,
+        roughness=0.75,
+        bump_strength=0.28,
+        bump_scale=12.0,
+    )
+    mats["wood_crate"] = create_pbr_material(
+        "mat_mirage_wood_crate",
+        (0.54, 0.40, 0.26),
+        metallic=0.0,
+        roughness=0.65,
+        bump_strength=0.25,
+        bump_scale=14.0,
+    )
+    mats["wrought_iron"] = create_pbr_material(
+        "mat_wrought_iron",
+        (0.18, 0.18, 0.20),
+        metallic=0.85,
+        roughness=0.45,
+        bump_strength=0.10,
+        bump_scale=32.0,
+    )
+    mats["van_metal_olive"] = create_pbr_material(
+        "mat_van_metal_olive",
+        (0.32, 0.38, 0.28),
+        metallic=0.45,
+        roughness=0.55,
+        bump_strength=0.10,
+        bump_scale=25.0,
+    )
 
     # Fabrics & foliage
-    mats["canopy_crimson"] = create_pbr_material("mat_mirage_canopy_crimson", (0.65, 0.15, 0.18), metallic=0.0, roughness=0.92, bump_strength=0.14, bump_scale=30.0)
-    mats["canopy_indigo"] = create_pbr_material("mat_mirage_canopy_indigo", (0.15, 0.25, 0.60), metallic=0.0, roughness=0.92, bump_strength=0.14, bump_scale=30.0)
-    mats["palm_bark"] = create_pbr_material("mat_mirage_palm_bark", (0.32, 0.24, 0.18), metallic=0.0, roughness=0.95, bump_strength=0.32, bump_scale=10.0)
-    mats["palm_fronds"] = create_pbr_material("mat_palm_fronds", (0.16, 0.38, 0.12), metallic=0.0, roughness=0.80)
-    mats["sack"] = create_pbr_material("mat_mirage_sack_burlap", (0.60, 0.48, 0.30), metallic=0.0, roughness=0.95, bump_strength=0.2, bump_scale=40.0)
-    mats["terracotta_urn"] = create_pbr_material("mat_terracotta_urn", (0.72, 0.34, 0.20), metallic=0.0, roughness=0.78, bump_strength=0.22, bump_scale=16.0)
+    mats["canopy_crimson"] = create_pbr_material(
+        "mat_mirage_canopy_crimson",
+        (0.65, 0.15, 0.18),
+        metallic=0.0,
+        roughness=0.92,
+        bump_strength=0.14,
+        bump_scale=30.0,
+    )
+    mats["canopy_indigo"] = create_pbr_material(
+        "mat_mirage_canopy_indigo",
+        (0.15, 0.25, 0.60),
+        metallic=0.0,
+        roughness=0.92,
+        bump_strength=0.14,
+        bump_scale=30.0,
+    )
+    mats["palm_bark"] = create_pbr_material(
+        "mat_mirage_palm_bark",
+        (0.32, 0.24, 0.18),
+        metallic=0.0,
+        roughness=0.95,
+        bump_strength=0.32,
+        bump_scale=10.0,
+    )
+    mats["palm_fronds"] = create_pbr_material(
+        "mat_palm_fronds", (0.16, 0.38, 0.12), metallic=0.0, roughness=0.80
+    )
+    mats["sack"] = create_pbr_material(
+        "mat_mirage_sack_burlap",
+        (0.60, 0.48, 0.30),
+        metallic=0.0,
+        roughness=0.95,
+        bump_strength=0.2,
+        bump_scale=40.0,
+    )
+    mats["terracotta_urn"] = create_pbr_material(
+        "mat_terracotta_urn",
+        (0.72, 0.34, 0.20),
+        metallic=0.0,
+        roughness=0.78,
+        bump_strength=0.22,
+        bump_scale=16.0,
+    )
 
     # Breakable glass windows
-    mats["glass_window"] = create_pbr_material("mat_glass_window", (0.82, 0.92, 0.98), metallic=0.05, roughness=0.06, alpha=0.35)
-    mats["window_dark"] = create_pbr_material("mat_mirage_window_dark", (0.09, 0.11, 0.14), metallic=0.25, roughness=0.18)
+    mats["glass_window"] = create_pbr_material(
+        "mat_glass_window",
+        (0.82, 0.92, 0.98),
+        metallic=0.05,
+        roughness=0.06,
+        alpha=0.35,
+    )
+    mats["window_dark"] = create_pbr_material(
+        "mat_mirage_window_dark", (0.09, 0.11, 0.14), metallic=0.25, roughness=0.18
+    )
     return mats
 
 
@@ -155,7 +275,7 @@ def add_cylinder(collection, name, center, radius, height, material, segments=16
         segments=segments,
         radius1=radius,
         radius2=radius,
-        depth=height
+        depth=height,
     )
     bmesh.ops.translate(bm, vec=Vector(center), verts=bm.verts)
     bm.to_mesh(mesh)
@@ -178,13 +298,21 @@ def add_arch(collection, name, center, span, height, depth, material, segments=8
     # Left pillar
     bmesh.ops.create_cube(bm, size=1.0)
     bmesh.ops.scale(bm, vec=Vector((pillar_w, depth, pillar_h)), verts=bm.verts)
-    bmesh.ops.translate(bm, vec=Vector((-span * 0.5 - pillar_w * 0.5, 0.0, pillar_h * 0.5)), verts=bm.verts)
+    bmesh.ops.translate(
+        bm,
+        vec=Vector((-span * 0.5 - pillar_w * 0.5, 0.0, pillar_h * 0.5)),
+        verts=bm.verts,
+    )
 
     # Right pillar
     r_bm = bmesh.new()
     bmesh.ops.create_cube(r_bm, size=1.0)
     bmesh.ops.scale(r_bm, vec=Vector((pillar_w, depth, pillar_h)), verts=r_bm.verts)
-    bmesh.ops.translate(r_bm, vec=Vector((span * 0.5 + pillar_w * 0.5, 0.0, pillar_h * 0.5)), verts=r_bm.verts)
+    bmesh.ops.translate(
+        r_bm,
+        vec=Vector((span * 0.5 + pillar_w * 0.5, 0.0, pillar_h * 0.5)),
+        verts=r_bm.verts,
+    )
     for v in r_bm.verts:
         bm.verts.new(v.co)
     r_bm.free()
@@ -202,10 +330,18 @@ def add_arch(collection, name, center, span, height, depth, material, segments=8
         seg_bm = bmesh.new()
         bmesh.ops.create_cube(seg_bm, size=1.0)
         seg_len = math.hypot(x1 - x0, z1 - z0)
-        bmesh.ops.scale(seg_bm, vec=Vector((seg_len * 1.05, depth * 1.05, 0.55)), verts=seg_bm.verts)
+        bmesh.ops.scale(
+            seg_bm, vec=Vector((seg_len * 1.05, depth * 1.05, 0.55)), verts=seg_bm.verts
+        )
         ang = math.atan2(z1 - z0, x1 - x0)
-        bmesh.ops.rotate(seg_bm, matrix=Euler((0.0, -ang, 0.0)).to_matrix(), verts=seg_bm.verts)
-        bmesh.ops.translate(seg_bm, vec=Vector(((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5)), verts=seg_bm.verts)
+        bmesh.ops.rotate(
+            seg_bm, matrix=Euler((0.0, -ang, 0.0)).to_matrix(), verts=seg_bm.verts
+        )
+        bmesh.ops.translate(
+            seg_bm,
+            vec=Vector(((x0 + x1) * 0.5, 0.0, (z0 + z1) * 0.5)),
+            verts=seg_bm.verts,
+        )
         for v in seg_bm.verts:
             bm.verts.new(v.co)
         seg_bm.free()
@@ -227,8 +363,24 @@ def add_detailed_palm(collection, name_prefix, base_pos, mats, trunk_height=7.0)
     for i in range(num_segs):
         sz = bz + i * seg_h + seg_h * 0.5
         rad = 0.36 - (i / num_segs) * 0.10
-        add_cylinder(collection, f"{name_prefix}_trunk_{i}", (bx, by, sz), radius=rad, height=seg_h * 1.02, material=mats["palm_bark"], segments=10)
-        add_cylinder(collection, f"{name_prefix}_ring_{i}_NonCol", (bx, by, sz + seg_h * 0.5), radius=rad * 1.15, height=0.08, material=mats["palm_bark"], segments=10)
+        add_cylinder(
+            collection,
+            f"{name_prefix}_trunk_{i}",
+            (bx, by, sz),
+            radius=rad,
+            height=seg_h * 1.02,
+            material=mats["palm_bark"],
+            segments=10,
+        )
+        add_cylinder(
+            collection,
+            f"{name_prefix}_ring_{i}_NonCol",
+            (bx, by, sz + seg_h * 0.5),
+            radius=rad * 1.15,
+            height=0.08,
+            material=mats["palm_bark"],
+            segments=10,
+        )
 
     # Fronds
     top_z = bz + trunk_height
@@ -244,7 +396,13 @@ def add_detailed_palm(collection, name_prefix, base_pos, mats, trunk_height=7.0)
             bm = bmesh.new()
             bmesh.ops.create_cube(bm, size=1.0)
             bmesh.ops.scale(bm, vec=Vector((0.55, f_len, 0.05)), verts=bm.verts)
-            bmesh.ops.rotate(bm, matrix=Euler((math.radians(droop_deg), 0.0, -ang + math.pi*0.5)).to_matrix(), verts=bm.verts)
+            bmesh.ops.rotate(
+                bm,
+                matrix=Euler(
+                    (math.radians(droop_deg), 0.0, -ang + math.pi * 0.5)
+                ).to_matrix(),
+                verts=bm.verts,
+            )
             bmesh.ops.translate(bm, vec=Vector((fx, fy, fz)), verts=bm.verts)
             bm.to_mesh(mesh)
             bm.free()
@@ -256,18 +414,48 @@ def add_delivery_van(collection, mats):
     cx, cy, cz = 18.0, 46.0, 0.0
     L, W, H = 4.8, 2.0, 2.2
     # Chassis frame
-    add_box(collection, "Van_Chassis", (cx, cy, cz + 0.4), (L, W, 0.4), mats["wrought_iron"])
-    # Cabin
-    add_box(collection, "Van_Cabin", (cx - 1.2, cy, cz + 1.2), (1.6, W * 0.95, 1.2), mats["van_metal_olive"])
-    # Rear Cargo Box
-    add_box(collection, "Van_Cargo_Box", (cx + 0.8, cy, cz + 1.4), (3.0, W, 1.6), mats["moorish_plaster_warm"])
+    add_box(
+        collection, "Van_Chassis", (cx, cy, cz + 0.4), (L, W, 0.4), mats["wrought_iron"]
+    )
+    # Cabin (1.8m = 5-cube crouch-jump from ground)
+    add_box(
+        collection,
+        "Van_Cabin",
+        (cx - 1.2, cy, cz + 1.2),
+        (1.6, W * 0.95, 1.2),
+        mats["van_metal_olive"],
+    )
+    # Rear Cargo Box (2.0m = 6 cubes: +1 cube step from Van_Cabin toward B Apts)
+    add_box(
+        collection,
+        "Van_Cargo_Box",
+        (cx + 0.8, cy, cz + 1.25),
+        (3.0, W, 1.3),
+        mats["moorish_plaster_warm"],
+    )
     # Wheels (NonCol)
     for wx in [cx - 1.4, cx + 1.4]:
         for wy in [cy - W * 0.5, cy + W * 0.5]:
-            add_cylinder(collection, f"Van_Wheel_{int(wx*10)}_{int(wy*10)}_NonCol", (wx, wy, cz + 0.4), radius=0.4, height=0.3, material=mats["wrought_iron"], segments=12)
+            add_cylinder(
+                collection,
+                f"Van_Wheel_{int(wx * 10)}_{int(wy * 10)}_NonCol",
+                (wx, wy, cz + 0.4),
+                radius=0.4,
+                height=0.3,
+                material=mats["wrought_iron"],
+                segments=12,
+            )
     # Headlights (NonCol)
     for hy in [cy - 0.6, cy + 0.6]:
-        add_cylinder(collection, f"Van_Headlight_{int(hy*10)}_NonCol", (cx - 2.05, hy, cz + 0.9), radius=0.15, height=0.1, material=mats["mosaic_tile_blue"], segments=8)
+        add_cylinder(
+            collection,
+            f"Van_Headlight_{int(hy * 10)}_NonCol",
+            (cx - 2.05, hy, cz + 0.9),
+            radius=0.15,
+            height=0.1,
+            material=mats["mosaic_tile_blue"],
+            segments=8,
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -292,86 +480,267 @@ add_detailed_palm = W.composite(add_detailed_palm, 2)
 
 def build_mirage_perimeter_and_terrain(col, mats):
     """Paving slabs, perimeter desert masonry, and mosaic trims."""
-    add_box(col, "Terrain_Paving", (35.0, 35.0, -0.5), (70.0, 70.0, 1.0), mats["sandstone_paving"])
+    add_box(
+        col,
+        "Terrain_Paving",
+        (35.0, 35.0, -0.5),
+        (70.0, 70.0, 1.0),
+        mats["sandstone_paving"],
+    )
 
     # High Perimeter Desert Stucco Walls (10.0m)
-    add_box(col, "Wall_Perimeter_S", (35.0, 4.0, 5.0), (62.0, 1.2, 10.0), mats["sandstone_light"])
-    add_box(col, "Wall_Perimeter_N", (35.0, 66.0, 5.0), (62.0, 1.2, 10.0), mats["sandstone_light"])
-    add_box(col, "Wall_Perimeter_E", (66.0, 35.0, 5.0), (1.2, 62.0, 10.0), mats["sandstone_ochre"])
-    add_box(col, "Wall_Perimeter_W", (4.0, 35.0, 5.0), (1.2, 62.0, 10.0), mats["sandstone_ochre"])
+    add_box(
+        col,
+        "Wall_Perimeter_S",
+        (35.0, 4.0, 5.0),
+        (62.0, 1.2, 10.0),
+        mats["sandstone_light"],
+    )
+    add_box(
+        col,
+        "Wall_Perimeter_N",
+        (35.0, 66.0, 5.0),
+        (62.0, 1.2, 10.0),
+        mats["sandstone_light"],
+    )
+    add_box(
+        col,
+        "Wall_Perimeter_E",
+        (66.0, 35.0, 5.0),
+        (1.2, 62.0, 10.0),
+        mats["sandstone_ochre"],
+    )
+    add_box(
+        col,
+        "Wall_Perimeter_W",
+        (4.0, 35.0, 5.0),
+        (1.2, 62.0, 10.0),
+        mats["sandstone_ochre"],
+    )
 
     # Blue mosaic tile decorative trim band
-    add_box(col, "Mosaic_Trim_S", (35.0, 4.6, 9.8), (62.0, 0.4, 0.4), mats["mosaic_tile_blue"])
-    add_box(col, "Mosaic_Trim_N", (35.0, 65.4, 9.8), (62.0, 0.4, 0.4), mats["mosaic_tile_blue"])
+    add_box(
+        col,
+        "Mosaic_Trim_S",
+        (35.0, 4.6, 9.8),
+        (62.0, 0.4, 0.4),
+        mats["mosaic_tile_blue"],
+    )
+    add_box(
+        col,
+        "Mosaic_Trim_N",
+        (35.0, 65.4, 9.8),
+        (62.0, 0.4, 0.4),
+        mats["mosaic_tile_blue"],
+    )
 
 
 def build_site_a(col, mats):
     """Site A Palace interior colonnade, Tetris, Triple, Ticket booth."""
     # Palace interior raised floor at Z = 2.8m (X: 48..62, Y: 18..36)
-    add_box(col, "Palace_Floor_Raised", (55.0, 27.0, 1.4), (14.0, 18.0, 2.8), mats["sandstone_paving"])
+    add_box(
+        col,
+        "Palace_Floor_Raised",
+        (55.0, 27.0, 1.4),
+        (14.0, 18.0, 2.8),
+        mats["sandstone_paving"],
+    )
     # Palace interior outer wall
-    add_box(col, "Palace_Outer_Wall_E", (62.0, 27.0, 6.0), (1.2, 18.0, 6.4), mats["moorish_plaster_warm"])
+    add_box(
+        col,
+        "Palace_Outer_Wall_E",
+        (62.0, 27.0, 6.0),
+        (1.2, 18.0, 6.4),
+        mats["moorish_plaster_warm"],
+    )
 
     # Palace Colonnade Columns along Palace entrance (X: 48.0)
     for col_y in [20.0, 24.0, 28.0, 32.0]:
-        add_cylinder(col, f"Palace_Column_{int(col_y)}", (48.0, col_y, 4.2), radius=0.45, height=2.8, material=mats["sandstone_light"], segments=16)
+        add_cylinder(
+            col,
+            f"Palace_Column_{int(col_y)}",
+            (48.0, col_y, 4.2),
+            radius=0.45,
+            height=2.8,
+            material=mats["sandstone_light"],
+            segments=16,
+        )
 
     # Tetris Box Stack (48.0, 40.0)
     add_box(col, "Tetris_Box_1", (48.0, 40.0, 0.6), (1.4, 1.4, 1.2), mats["wood_crate"])
     add_box(col, "Tetris_Box_2", (48.0, 41.5, 0.6), (1.4, 1.4, 1.2), mats["wood_crate"])
-    add_box(col, "Tetris_Box_Top", (48.0, 40.0, 1.7), (1.2, 1.2, 1.0), mats["wood_crate"])
+    add_box(
+        col, "Tetris_Box_Top", (48.0, 40.0, 1.7), (1.2, 1.2, 1.0), mats["wood_crate"]
+    )
 
     # Triple Box Stack (52.0, 48.0)
     add_box(col, "Triple_Box_1", (52.0, 48.0, 0.6), (1.3, 1.3, 1.2), mats["wood_crate"])
     add_box(col, "Triple_Box_2", (52.0, 49.4, 0.6), (1.3, 1.3, 1.2), mats["wood_crate"])
     add_box(col, "Triple_Box_3", (53.4, 48.0, 0.6), (1.3, 1.3, 1.2), mats["wood_crate"])
 
-    # Ticket Booth at CT ramp entrance (58.0, 56.0)
-    add_box(col, "Ticket_Booth_Body", (58.0, 56.0, 1.2), (3.0, 3.0, 2.4), mats["sandstone_ochre"])
-    add_box(col, "Ticket_Booth_Window", (56.4, 56.0, 1.4), (0.2, 1.6, 0.8), mats["cedar_wood"])
+    # Ticket Booth at CT ramp entrance (58.0, 56.0) + 4-cube boost crate
+    add_box(
+        col,
+        "Ticket_Booth_Body",
+        (58.0, 56.0, 1.2),
+        (3.0, 3.0, 2.4),
+        mats["sandstone_ochre"],
+    )
+    add_box(
+        col,
+        "Ticket_Boost_Crate",
+        (58.0, 53.7, 0.65),
+        (1.4, 1.4, 1.3),
+        mats["wood_crate"],
+    )
+    add_box(
+        col,
+        "Ticket_Booth_Window",
+        (56.4, 56.0, 1.4),
+        (0.2, 1.6, 0.8),
+        mats["cedar_wood"],
+    )
 
     # CT Ramp ascending to Ticket booth
-    add_wedge(col, "CT_Ramp_Slope", (58.0, 50.0, 0.5), (3.0, 6.0, 1.0), mats["sandstone_paving"], "+y")
+    add_wedge(
+        col,
+        "CT_Ramp_Slope",
+        (58.0, 50.0, 0.5),
+        (3.0, 6.0, 1.0),
+        mats["sandstone_paving"],
+        "+y",
+    )
 
 
 def build_middle_and_underpass(col, mats):
     """Mid street, Sniper's Nest (Window Room z=2.4m), Catwalk, Connector, Underpass."""
     # Sniper's Nest / Window Room (X: 34..44, Y: 46..54, Z: 0..4.8)
-    add_box(col, "Window_Room_Floor", (39.0, 50.0, 1.2), (10.0, 8.0, 2.4), mats["sandstone_paving"])
-    add_box(col, "Window_Room_Wall_S", (39.0, 46.0, 3.6), (10.0, 0.8, 2.4), mats["sandstone_light"])
+    add_box(
+        col,
+        "Window_Room_Floor",
+        (39.0, 50.0, 1.2),
+        (10.0, 8.0, 2.4),
+        mats["sandstone_paving"],
+    )
+    add_box(
+        col,
+        "Window_Room_Wall_S",
+        (39.0, 46.0, 3.6),
+        (10.0, 0.8, 2.4),
+        mats["sandstone_light"],
+    )
     # Sniper Window cutout at (39.0, 46.0, Z=2.4m)
-    add_box(col, "Sniper_Window_Sill", (39.0, 46.0, 2.8), (2.4, 0.8, 0.2), mats["cedar_wood"])
+    add_box(
+        col,
+        "Sniper_Window_Sill",
+        (39.0, 46.0, 2.8),
+        (2.4, 0.8, 0.2),
+        mats["cedar_wood"],
+    )
 
     # Connector: a ramp up the east side of the Window Room to its floor, so the
     # sniper's nest is a place to fight from rather than a block to walk round.
-    add_wedge(col, "Connector_Ramp", (45.5, 43.5, 1.2), (3.0, 8.0, 2.4), mats["sandstone_paving"], "+y")
+    add_wedge(
+        col,
+        "Connector_Ramp",
+        (45.5, 43.5, 1.2),
+        (3.0, 8.0, 2.4),
+        mats["sandstone_paving"],
+        "+y",
+    )
 
     # Underpass tunnel beneath Mid (X: 30..36, Y: 28..38, Z: -1.5m)
-    add_box(col, "Underpass_Trench_Floor", (33.0, 33.0, -0.75), (5.0, 10.0, 1.5), mats["sandstone_ochre"])
+    add_box(
+        col,
+        "Underpass_Trench_Floor",
+        (33.0, 33.0, -0.75),
+        (5.0, 10.0, 1.5),
+        mats["sandstone_ochre"],
+    )
 
-    # Mid Catwalk wooden planks (Z = 1.6m)
-    add_box(col, "Catwalk_Deck", (26.0, 36.0, 1.6), (3.0, 12.0, 0.3), mats["cedar_wood"])
-    add_box(col, "Catwalk_Railing_NonCol", (27.4, 36.0, 2.2), (0.1, 12.0, 0.9), mats["wrought_iron"])
+    # Mid Catwalk wooden planks (top Z = 1.65m = 5-cube crouch-jump) + 4-cube north step crate
+    add_box(
+        col, "Catwalk_Deck", (26.0, 36.0, 1.50), (3.0, 12.0, 0.3), mats["cedar_wood"]
+    )
+    add_box(
+        col,
+        "Catwalk_Step_Crate",
+        (25.2, 42.2, 0.65),
+        (1.4, 1.4, 1.3),
+        mats["wood_crate"],
+    )
+    add_box(
+        col,
+        "Catwalk_Railing_NonCol",
+        (27.4, 36.0, 2.1),
+        (0.1, 12.0, 0.9),
+        mats["wrought_iron"],
+    )
 
 
 def build_site_b(col, mats):
     """Site B Apartments, Kitchen/Market, delivery Van barricade, Site B Pillar."""
     # B Apartments (X: 12..24, Y: 18..32, Z: 0..5.6)
-    add_box(col, "B_Apts_Floor_2nd", (18.0, 25.0, 2.8), (12.0, 14.0, 0.3), mats["cedar_wood"])
-    add_box(col, "B_Apts_Wall_E", (24.0, 25.0, 4.2), (0.8, 14.0, 2.8), mats["moorish_plaster_warm"])
+    add_box(
+        col,
+        "B_Apts_Floor_2nd",
+        (18.0, 25.0, 2.8),
+        (12.0, 14.0, 0.3),
+        mats["cedar_wood"],
+    )
+    add_box(
+        col,
+        "B_Apts_Wall_E",
+        (24.0, 25.0, 4.2),
+        (0.8, 14.0, 2.8),
+        mats["moorish_plaster_warm"],
+    )
 
     # B jump window overlooking Site B at (24.0, 28.0, Z=2.8m)
-    add_arch(col, "B_Apts_Jump_Window", (24.0, 28.0, 2.8), span=2.2, height=2.4, depth=0.8, material=mats["sandstone_light"])
+    add_arch(
+        col,
+        "B_Apts_Jump_Window",
+        (24.0, 28.0, 2.8),
+        span=2.2,
+        height=2.4,
+        depth=0.8,
+        material=mats["sandstone_light"],
+    )
 
     # Central massive Site B stone pillar at (22.0, 52.0)
-    add_box(col, "SiteB_Central_Pillar", (22.0, 52.0, 2.5), (2.8, 2.8, 5.0), mats["sandstone_ochre"])
+    add_box(
+        col,
+        "SiteB_Central_Pillar",
+        (22.0, 52.0, 2.5),
+        (2.8, 2.8, 5.0),
+        mats["sandstone_ochre"],
+    )
 
     # Delivery Van barricade
     add_delivery_van(col, mats)
 
     # Market / Kitchen room at North side of B (X: 28..36, Y: 52..62)
-    add_box(col, "Market_Wall_W", (28.0, 57.0, 2.5), (0.8, 10.0, 5.0), mats["moorish_plaster_warm"])
-    add_box(col, "Market_Service_Counter", (30.0, 54.0, 0.55), (3.6, 1.0, 1.1), mats["cedar_wood"])
+    add_box(
+        col,
+        "Market_Wall_W",
+        (28.0, 57.0, 2.5),
+        (0.8, 10.0, 5.0),
+        mats["moorish_plaster_warm"],
+    )
+    add_box(
+        col,
+        "Market_Service_Counter",
+        (30.0, 54.0, 0.55),
+        (3.6, 1.0, 1.1),
+        mats["cedar_wood"],
+    )
+    add_box(
+        col,
+        "Market_Jump_Crate",
+        (31.5, 51.6, 0.65),
+        (1.3, 1.3, 1.3),
+        mats["wood_crate"],
+    )
 
 
 def build_props_and_foliage(col, mats):
@@ -384,17 +753,43 @@ def build_props_and_foliage(col, mats):
     add_detailed_palm(col, "CT_Palm_1", (48.0, 60.0, 0.0), mats, trunk_height=7.2)
 
     # Sun Canopies over market alleys (NonCol)
-    add_box(col, "Canopy_Market_Crimson_NonCol", (28.0, 46.0, 4.2), (6.0, 4.0, 0.1), mats["canopy_crimson"])
-    add_box(col, "Canopy_Palace_Indigo_NonCol", (52.0, 36.0, 4.5), (5.0, 6.0, 0.1), mats["canopy_indigo"])
+    add_box(
+        col,
+        "Canopy_Market_Crimson_NonCol",
+        (28.0, 46.0, 4.2),
+        (6.0, 4.0, 0.1),
+        mats["canopy_crimson"],
+    )
+    add_box(
+        col,
+        "Canopy_Palace_Indigo_NonCol",
+        (52.0, 36.0, 4.5),
+        (5.0, 6.0, 0.1),
+        mats["canopy_indigo"],
+    )
 
     # Terracotta urns. Solid: a 0.9 m urn is cover, not something to walk through.
     for ux, uy in [(22.0, 12.0), (34.0, 12.0), (54.0, 54.0), (20.0, 56.0)]:
-        add_cylinder(col, f"Urn_{int(ux)}_{int(uy)}", (ux, uy, 0.45), radius=0.35, height=0.9, material=mats["terracotta_urn"], segments=12)
+        add_cylinder(
+            col,
+            f"Urn_{int(ux)}_{int(uy)}",
+            (ux, uy, 0.45),
+            radius=0.35,
+            height=0.9,
+            material=mats["terracotta_urn"],
+            segments=12,
+        )
 
     # Breakable window in the B apartments' east wall. Three more (two "sniper nest",
     # one palace balcony) stood in open space with no wall around them and are gone:
     # a window needs a wall with an opening; add both together.
-    add_box(col, "Window_Glass_B_Apts", (24.0, 28.0, 3.6), (0.12, 2.0, 1.4), mats["glass_window"])
+    add_box(
+        col,
+        "Window_Glass_B_Apts",
+        (24.0, 28.0, 3.6),
+        (0.12, 2.0, 1.4),
+        mats["glass_window"],
+    )
 
 
 def build_layout_revision(col, mats):
@@ -407,11 +802,50 @@ def build_layout_revision(col, mats):
     - Two houses in mid and a wall short of B break the sightlines that let
       each spawn see the other and B from T spawn.
     """
-    add_stairs(col, "Palace_Stairs_South", (55.0, 11.0, 0.0), 4.0, 2.8, 7.0, 9, "+y", mats["sandstone_paving"])
-    add_stairs(col, "Palace_Stairs_North", (55.0, 42.5, 0.0), 4.0, 2.8, 6.5, 9, "-y", mats["sandstone_paving"])
+    add_stairs(
+        col,
+        "Palace_Stairs_South",
+        (55.0, 11.0, 0.0),
+        4.0,
+        2.8,
+        7.0,
+        9,
+        "+y",
+        mats["sandstone_paving"],
+    )
+    add_stairs(
+        col,
+        "Palace_Stairs_North",
+        (55.0, 42.5, 0.0),
+        4.0,
+        2.8,
+        6.5,
+        9,
+        "-y",
+        mats["sandstone_paving"],
+    )
 
-    add_stairs(col, "B_Apts_Stairs", (10.5, 20.0, 0.0), 3.0, 2.95, 8.0, 9, "+y", mats["sandstone_paving"])
-    add_wall_with_door(col, "B_Apts_Wall_Ground", (24.0, 25.0, 1.4), (0.8, 14.0, 2.8), mats["moorish_plaster_warm"], 25.0, 2.0, 2.6)
+    add_stairs(
+        col,
+        "B_Apts_Stairs",
+        (10.5, 20.0, 0.0),
+        3.0,
+        2.95,
+        8.0,
+        9,
+        "+y",
+        mats["sandstone_paving"],
+    )
+    add_wall_with_door(
+        col,
+        "B_Apts_Wall_Ground",
+        (24.0, 25.0, 1.4),
+        (0.8, 14.0, 2.8),
+        mats["moorish_plaster_warm"],
+        25.0,
+        2.0,
+        2.6,
+    )
 
     houses = [
         ("Mid_House", (31.0, 24.5, 3.0), (6.0, 5.0, 6.0)),
@@ -421,10 +855,30 @@ def build_layout_revision(col, mats):
         add_box(col, name, center, size, mats["moorish_plaster_warm"])
         cx, cy, cz = center
         sx, sy, sz = size
-        add_box(col, f"{name}_Cornice_NonCol", (cx, cy, cz + sz / 2 + 0.1), (sx + 0.3, sy + 0.3, 0.2), mats["sandstone_ochre"])
-        add_box(col, f"{name}_Mosaic_NonCol", (cx, cy, cz + sz / 2 - 0.5), (sx + 0.06, sy + 0.06, 0.3), mats["mosaic_tile_blue"])
-    add_box(col, "B_Short_Wall", (9.75, 36.0, 2.5), (9.5, 1.0, 5.0), mats["sandstone_light"])
-    add_box(col, "B_Short_Wall_Cap_NonCol", (9.75, 36.0, 5.1), (9.8, 1.3, 0.2), mats["sandstone_ochre"])
+        add_box(
+            col,
+            f"{name}_Cornice_NonCol",
+            (cx, cy, cz + sz / 2 + 0.1),
+            (sx + 0.3, sy + 0.3, 0.2),
+            mats["sandstone_ochre"],
+        )
+        add_box(
+            col,
+            f"{name}_Mosaic_NonCol",
+            (cx, cy, cz + sz / 2 - 0.5),
+            (sx + 0.06, sy + 0.06, 0.3),
+            mats["mosaic_tile_blue"],
+        )
+    add_box(
+        col, "B_Short_Wall", (9.75, 36.0, 2.5), (9.5, 1.0, 5.0), mats["sandstone_light"]
+    )
+    add_box(
+        col,
+        "B_Short_Wall_Cap_NonCol",
+        (9.75, 36.0, 5.1),
+        (9.8, 1.3, 0.2),
+        mats["sandstone_ochre"],
+    )
 
 
 def build_dressing_and_lights(col, mats):
@@ -449,32 +903,73 @@ def build_dressing_and_lights(col, mats):
     add_boxes(col, "Trim_Vigas_NonCol", vigas, mats["cedar_wood"])
 
     # Awnings over the doors people fight through.
-    add_boxes(col, "Awning_Crimson_NonCol", [
-        ((24.9, 25.0, 3.0), (1.2, 3.0, 0.05)),
-        ((31.0, 27.4, 3.4), (3.0, 1.2, 0.05)),
-    ], mats["canopy_crimson"])
-    add_boxes(col, "Awning_Indigo_NonCol", [
-        ((39.0, 37.6, 3.2), (3.0, 1.2, 0.05)),
-        ((45.5, 47.0, 4.4), (3.2, 1.6, 0.05)),
-    ], mats["canopy_indigo"])
+    add_boxes(
+        col,
+        "Awning_Crimson_NonCol",
+        [
+            ((24.9, 25.0, 3.0), (1.2, 3.0, 0.05)),
+            ((31.0, 27.4, 3.4), (3.0, 1.2, 0.05)),
+        ],
+        mats["canopy_crimson"],
+    )
+    add_boxes(
+        col,
+        "Awning_Indigo_NonCol",
+        [
+            ((39.0, 37.6, 3.2), (3.0, 1.2, 0.05)),
+            ((45.5, 47.0, 4.4), (3.2, 1.6, 0.05)),
+        ],
+        mats["canopy_indigo"],
+    )
 
     # Pots and planters along the walls.
-    pots = [(6.0, 20.0), (6.0, 44.0), (26.0, 6.0), (44.0, 6.0), (64.0, 12.0), (64.0, 44.0), (40.0, 64.0), (14.0, 64.0)]
+    pots = [
+        (6.0, 20.0),
+        (6.0, 44.0),
+        (26.0, 6.0),
+        (44.0, 6.0),
+        (64.0, 12.0),
+        (64.0, 44.0),
+        (40.0, 64.0),
+        (14.0, 64.0),
+    ]
     for i, (x, y) in enumerate(pots):
         # The pot is solid and wider than the leaves, so no body stands in the leaves.
-        add_cylinder(col, f"Planter_Pot_{i}", (x, y, 0.35), radius=0.4, height=0.7, material=mats["terracotta_urn"], segments=10)
-    add_boxes(col, "Planter_Leaves_NonCol", [((x, y, 0.95), (0.7, 0.7, 0.5)) for x, y in pots], mats["palm_fronds"])
+        add_cylinder(
+            col,
+            f"Planter_Pot_{i}",
+            (x, y, 0.35),
+            radius=0.4,
+            height=0.7,
+            material=mats["terracotta_urn"],
+            segments=10,
+        )
+    add_boxes(
+        col,
+        "Planter_Leaves_NonCol",
+        [((x, y, 0.95), (0.7, 0.7, 0.5)) for x, y in pots],
+        mats["palm_fronds"],
+    )
 
     # Lanterns in the shade: under the apartments, at the mid doors, the market.
     add_lantern(col, "Lantern_Apts_S", (18.0, 21.0, 2.65), hang=0.3)
     add_lantern(col, "Lantern_Apts_N", (18.0, 29.0, 2.65), hang=0.3)
     add_lantern(col, "Lantern_Market", (28.0, 46.0, 4.15), hang=0.5)
-    add_lantern(col, "Lantern_MidHouse", (31.0, 28.3, 3.8), hang=0.35, radius=6.0, intensity=1.6)
-    add_lantern(col, "Lantern_TopMid", (39.0, 37.3, 3.6), hang=0.35, radius=6.0, intensity=1.6)
-    add_boxes(col, "Lantern_Brackets_NonCol", [
-        ((31.0, 27.65, 3.8), (0.05, 1.3, 0.05)),
-        ((39.0, 37.65, 3.6), (0.05, 1.3, 0.05)),
-    ], mats["wrought_iron"])
+    add_lantern(
+        col, "Lantern_MidHouse", (31.0, 28.3, 3.8), hang=0.35, radius=6.0, intensity=1.6
+    )
+    add_lantern(
+        col, "Lantern_TopMid", (39.0, 37.3, 3.6), hang=0.35, radius=6.0, intensity=1.6
+    )
+    add_boxes(
+        col,
+        "Lantern_Brackets_NonCol",
+        [
+            ((31.0, 27.65, 3.8), (0.05, 1.3, 0.05)),
+            ((39.0, 37.65, 3.6), (0.05, 1.3, 0.05)),
+        ],
+        mats["wrought_iron"],
+    )
 
     maplib.set_atmosphere(
         "desert_noon",
@@ -491,9 +986,19 @@ _COURT = {"jars": 4, "sacks": 3, "crates": 2, "barrels": 1}
 _WORK = {"crates": 4, "barrels": 3, "jars": 1, "sacks": 1}
 _ZONES = [
     ((5, 5, 62, 20), 1.2, _COURT, None),  # the T courtyard
-    ((5, 17, 27, 62), 0.9, {"crates": 3, "barrels": 2, "jars": 2, "sacks": 2}, None),  # B
+    (
+        (5, 17, 27, 62),
+        0.9,
+        {"crates": 3, "barrels": 2, "jars": 2, "sacks": 2},
+        None,
+    ),  # B
     ((27, 20, 47, 62), 0.5, _WORK, (0.0, 1.0)),  # the middle street
-    ((47, 17, 65, 62), 0.8, {"crates": 4, "barrels": 2, "jars": 2, "sacks": 1}, None),  # A
+    (
+        (47, 17, 65, 62),
+        0.8,
+        {"crates": 4, "barrels": 2, "jars": 2, "sacks": 1},
+        None,
+    ),  # A
     ((5, 56, 65, 65), 0.8, _COURT, None),  # the CT courtyard
 ]
 _DRESS_SEED = 20261007
@@ -523,7 +1028,9 @@ def build_natural_dressing(col, mats):
     import random
 
     with open(
-        os.path.join(maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_mirage.json"),
+        os.path.join(
+            maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_mirage.json"
+        ),
         encoding="utf-8",
     ) as f:
         placed = json.load(f)
@@ -546,7 +1053,10 @@ def build_natural_dressing(col, mats):
     if os.environ.get("HASSAULT_MIRAGE_PLAN"):
         with open(os.environ["HASSAULT_MIRAGE_PLAN"], "w") as f:
             json.dump(
-                [[n, [[p.kind, p.x, p.y, p.size[0], p.size[1], p.yaw] for p in ps]] for n, ps in vignettes],
+                [
+                    [n, [[p.kind, p.x, p.y, p.size[0], p.size[1], p.yaw] for p in ps]]
+                    for n, ps in vignettes
+                ],
                 f,
             )
 
@@ -602,9 +1112,13 @@ def build_architectural_detail(col, mats):
         palace_stone.append(((55.0, cy, 9.15), (1.4, 1.4, 0.48)))
 
     add_boxes(col, "Palace_Column_Plinths", palace_plinths, mats["sandstone_light"])
-    add_boxes(col, "Palace_ArchDetail_Stone_NonCol", palace_stone, mats["sandstone_light"])
+    add_boxes(
+        col, "Palace_ArchDetail_Stone_NonCol", palace_stone, mats["sandstone_light"]
+    )
     add_boxes(col, "Palace_ArchDetail_Wood_NonCol", palace_wood, mats["cedar_wood"])
-    add_boxes(col, "Palace_ArchDetail_Mosaic_NonCol", palace_mosaic, mats["mosaic_tile_blue"])
+    add_boxes(
+        col, "Palace_ArchDetail_Mosaic_NonCol", palace_mosaic, mats["mosaic_tile_blue"]
+    )
 
     # Palace East interior facade windows (lower & clerestory tiers)
     maplib.add_window_row(
@@ -638,7 +1152,13 @@ def build_architectural_detail(col, mats):
     nest_wood = []
     # Back wall enclosing the Sniper's Nest room. Solid: it stands on the room's
     # floor, and a body walked into it.
-    add_box(col, "Mid_Nest_Back_Wall", (39.0, 53.8, 3.7), (9.8, 0.5, 2.6), mats["sandstone_ochre"])
+    add_box(
+        col,
+        "Mid_Nest_Back_Wall",
+        (39.0, 53.8, 3.7),
+        (9.8, 0.5, 2.6),
+        mats["sandstone_ochre"],
+    )
     nest_stone = [
         # Carved sandstone pilasters framing the central sniper embrasure
         ((37.5, 45.52, 3.6), (0.36, 0.16, 2.3)),
@@ -798,17 +1318,83 @@ def build_architectural_detail(col, mats):
     )
 
     horizon_specs = [
-        {"center": (16.0, -3.5, 0.0), "size": (14.0, 8.0, 14.5), "wall": "moorish_plaster_warm", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "mosaic_tile_blue", "stories": 4},
-        {"center": (46.0, -4.0, 0.0), "size": (16.0, 9.0, 16.0), "wall": "sandstone_light", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "sandstone_ochre", "stories": 4},
-        {"center": (20.0, 73.5, 0.0), "size": (15.0, 8.5, 15.0), "wall": "sandstone_light", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "mosaic_tile_blue", "stories": 4},
-        {"center": (50.0, 74.0, 0.0), "size": (14.0, 8.0, 14.0), "wall": "moorish_plaster_warm", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "sandstone_ochre", "stories": 4},
-        {"center": (-3.5, 22.0, 0.0), "size": (8.0, 14.0, 14.5), "wall": "moorish_plaster_warm", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "sandstone_ochre", "stories": 4},
-        {"center": (-4.0, 50.0, 0.0), "size": (8.5, 15.0, 15.5), "wall": "sandstone_light", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "mosaic_tile_blue", "stories": 4},
-        {"center": (73.5, 18.0, 0.0), "size": (8.0, 13.0, 15.0), "wall": "sandstone_ochre", "trim": "sandstone_light", "pane": "window_dark", "roof": "mosaic_tile_blue", "stories": 4},
+        {
+            "center": (16.0, -3.5, 0.0),
+            "size": (14.0, 8.0, 14.5),
+            "wall": "moorish_plaster_warm",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "mosaic_tile_blue",
+            "stories": 4,
+        },
+        {
+            "center": (46.0, -4.0, 0.0),
+            "size": (16.0, 9.0, 16.0),
+            "wall": "sandstone_light",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "sandstone_ochre",
+            "stories": 4,
+        },
+        {
+            "center": (20.0, 73.5, 0.0),
+            "size": (15.0, 8.5, 15.0),
+            "wall": "sandstone_light",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "mosaic_tile_blue",
+            "stories": 4,
+        },
+        {
+            "center": (50.0, 74.0, 0.0),
+            "size": (14.0, 8.0, 14.0),
+            "wall": "moorish_plaster_warm",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "sandstone_ochre",
+            "stories": 4,
+        },
+        {
+            "center": (-3.5, 22.0, 0.0),
+            "size": (8.0, 14.0, 14.5),
+            "wall": "moorish_plaster_warm",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "sandstone_ochre",
+            "stories": 4,
+        },
+        {
+            "center": (-4.0, 50.0, 0.0),
+            "size": (8.5, 15.0, 15.5),
+            "wall": "sandstone_light",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "mosaic_tile_blue",
+            "stories": 4,
+        },
+        {
+            "center": (73.5, 18.0, 0.0),
+            "size": (8.0, 13.0, 15.0),
+            "wall": "sandstone_ochre",
+            "trim": "sandstone_light",
+            "pane": "window_dark",
+            "roof": "mosaic_tile_blue",
+            "stories": 4,
+        },
         # Tall Moroccan minaret tower on the eastern skyline
-        {"center": (74.0, 48.0, 0.0), "size": (6.5, 6.5, 22.0), "wall": "sandstone_light", "trim": "sandstone_ochre", "pane": "window_dark", "roof": "mosaic_tile_blue", "stories": 6},
+        {
+            "center": (74.0, 48.0, 0.0),
+            "size": (6.5, 6.5, 22.0),
+            "wall": "sandstone_light",
+            "trim": "sandstone_ochre",
+            "pane": "window_dark",
+            "roof": "mosaic_tile_blue",
+            "stories": 6,
+        },
     ]
-    maplib.add_horizon_buildings(col, "Mirage_Horizon", horizon_specs, mats, boxes_fn=add_boxes)
+    maplib.add_horizon_buildings(
+        col, "Mirage_Horizon", horizon_specs, mats, boxes_fn=add_boxes
+    )
 
 
 def build_mirage_scene():
@@ -828,7 +1414,9 @@ def build_mirage_scene():
     build_props_and_foliage(c_props, mats)
     build_layout_revision(get_or_create_collection("Revision"), mats)
     build_dressing_and_lights(get_or_create_collection("Dressing"), mats)
-    build_natural_dressing(get_or_create_collection("Clutter"), mats)  # last: it plans on all of the above
+    build_natural_dressing(
+        get_or_create_collection("Clutter"), mats
+    )  # last: it plans on all of the above
     build_architectural_detail(get_or_create_collection("Architecture"), mats)
 
     print("=== Desert Courtyard (hd_mirage) Built Successfully! ===")

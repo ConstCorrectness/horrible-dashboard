@@ -75,6 +75,12 @@ def isolate_data_dir(tmp_path, monkeypatch):
     monkeypatch.setenv(
         "HORRIBLE_CACHE_DIR", str(tmp_path.with_name(f"{tmp_path.name}-cache"))
     )
+    # Keep tests off a live Unsloth Desktop's `~/.unsloth/studio` runtime files,
+    # which otherwise advertise whatever port (e.g. 8889) the developer's local
+    # instance stepped up to when port 8888 was busy.
+    monkeypatch.setenv(
+        "UNSLOTH_STUDIO_HOME", str(tmp_path.with_name(f"{tmp_path.name}-unsloth"))
+    )
 
 
 @pytest.fixture(autouse=True)

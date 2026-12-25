@@ -572,6 +572,294 @@ export function WeaponSilhouette({
           </g>
         )}
 
+        {/* HAND CANNON */}
+        {weaponId === 'hand_cannon' && (
+          <g>
+            {/* Long heavy slab slide/ribbed barrel + muzzle brake */}
+            <path
+              d="M 42,27 L 204,27 L 208,39 L 204,49 L 42,52 Z"
+              fill={paint}
+              stroke={STEEL}
+              strokeWidth="1.1"
+            />
+            <path d="M 42,27 L 204,27 L 208,39 L 204,49 L 42,52 Z" fill={`url(#${patternId})`} />
+            <path d="M 42,27 L 204,27 L 208,39 L 204,49 L 42,52 Z" fill={`url(#${glossId})`} />
+            <rect x="44" y="24" width="146" height="3.5" fill={STEEL} />
+            <rect x="194" y="21" width="6" height="6" fill={accentColor} />
+            <rect x="108" y="31" width="38" height="10" rx="1.5" fill={BORE} opacity="0.85" />
+            {[178, 186, 194].map((x) => (
+              <rect key={x} x={x} y="30" width="4" height="7" rx="1" fill={BORE} opacity="0.8" />
+            ))}
+            <path
+              d="M 54,52 L 94,52 L 82,92 L 50,89 Z"
+              fill={POLYMER}
+              stroke={STEEL}
+              strokeWidth="1.2"
+            />
+            <path d="M 94,52 Q 118,62 114,76 L 94,76" fill="none" stroke={POLYMER} strokeWidth="4.2" />
+            <path d="M 96,57 Q 100,66 95,72" fill="none" stroke={accentColor} strokeWidth="2.4" />
+            <path d="M 118,49 L 194,49 L 192,58 L 118,58 Z" fill={STEEL} />
+          </g>
+        )}
+
+        {/* ARC VIPER SMG */}
+        {weaponId === 'smg' && (
+          <g>
+            {/* Compact PDW receiver + folding stock + straight stick mag */}
+            <path d="M 18,40 L 56,40 L 56,46 L 18,46 Z" fill={STEEL} />
+            <path d="M 14,38 L 22,38 L 22,64 L 14,62 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 22,55 L 56,48 L 56,53 L 22,61 Z" fill={STEEL} />
+            <path
+              d="M 56,36 L 166,36 L 166,57 L 56,58 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path d="M 56,36 L 166,36 L 166,57 L 56,58 Z" fill={`url(#${patternId})`} />
+            <path d="M 56,36 L 166,36 L 166,57 L 56,58 Z" fill={`url(#${glossId})`} />
+            <rect x="70" y="31" width="84" height="5" fill={POLYMER} />
+            <rect x="92" y="25" width="24" height="6" rx="1.5" fill={STEEL} />
+            <rect x="98" y="27" width="8" height="3" fill={accentColor} opacity="0.85" />
+            <rect x="166" y="40" width="44" height="12" rx="2" fill={STEEL} />
+            <rect x="210" y="43" width="14" height="6" fill={BORE} />
+            {/* Straight angled SMG magazine */}
+            <path d="M 122,57 L 138,57 L 130,90 L 115,88 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 68,58 L 84,58 L 76,84 L 60,81 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 84,58 Q 98,66 94,76 L 82,76" fill="none" stroke={POLYMER} strokeWidth="3.5" />
+            <path d="M 86,61 Q 89,68 85,72" fill="none" stroke={accentColor} strokeWidth="2.2" />
+          </g>
+        )}
+
+        {/* ARC RAIDER (T RIFLE) */}
+        {weaponId === 'raider' && (
+          <g>
+            {/* Slanted wood/amber buttstock + stamped steel receiver + curved 7.62 mag */}
+            <path
+              d="M 10,47 L 54,40 L 54,60 L 10,69 Z"
+              fill={POLYMER}
+              stroke={STEEL}
+              strokeWidth="1.1"
+            />
+            <path d="M 10,47 L 16,46 L 16,68 L 10,69 Z" fill={STEEL} />
+            <path
+              d="M 54,39 L 146,39 L 146,59 L 54,60 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path d="M 54,39 L 146,39 L 146,59 L 54,60 Z" fill={`url(#${patternId})`} />
+            <path d="M 54,39 L 146,39 L 146,59 L 54,60 Z" fill={`url(#${glossId})`} />
+            <rect x="86" y="42" width="32" height="7" rx="1.5" fill={BORE} opacity="0.82" />
+            <path
+              d="M 146,41 L 194,41 L 190,56 L 146,57 Z"
+              fill={accentColor}
+              opacity="0.88"
+              stroke={STEEL}
+            />
+            <path d="M 148,37 L 190,37 L 195,41 L 148,41 Z" fill={STEEL} />
+            <rect x="190" y="44" width="34" height="5.5" fill={BORE} />
+            <path d="M 210,33 L 214,33 L 214,45 L 210,45 Z" fill={STEEL} />
+            <path d="M 224,42 L 234,40 L 234,51 L 224,50 Z" fill={STEEL} />
+            <path
+              d="M 110,59 Q 128,74 128,90 L 111,92 Q 110,75 98,59 Z"
+              fill={POLYMER}
+              stroke={STEEL}
+              strokeWidth="1"
+            />
+            <path d="M 62,60 L 78,60 L 68,85 L 54,82 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 78,60 Q 92,67 88,77 L 76,77" fill="none" stroke={POLYMER} strokeWidth="3.2" />
+            <path d="M 80,62 Q 83,68 79,73" fill="none" stroke={accentColor} strokeWidth="2.2" />
+          </g>
+        )}
+
+        {/* HALON LANCER (CT RIFLE) */}
+        {weaponId === 'lancer' && (
+          <g>
+            {/* Tactical CT crane stock, monolithic quad-rail & holo optic, straight STANAG mag */}
+            <path d="M 10,43 L 20,43 L 20,63 L 10,61 Z" fill={STEEL} />
+            <path d="M 20,40 L 52,39 L 52,58 L 20,62 Z" fill={POLYMER} stroke={STEEL} />
+            <path
+              d="M 52,36 L 198,36 L 198,57 L 52,59 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path d="M 52,36 L 198,36 L 198,57 L 52,59 Z" fill={`url(#${patternId})`} />
+            <path d="M 52,36 L 198,36 L 198,57 L 52,59 Z" fill={`url(#${glossId})`} />
+            <rect x="64" y="31" width="124" height="5" fill={POLYMER} />
+            <rect x="92" y="23" width="28" height="8" rx="1.5" fill={STEEL} />
+            <rect x="102" y="25" width="8" height="4" fill={accentColor} opacity="0.9" />
+            <rect x="198" y="43" width="26" height="5.5" fill={BORE} />
+            <path d="M 224,40 L 235,40 L 235,51 L 224,51 Z" fill={STEEL} />
+            {/* Straight STANAG mag */}
+            <path d="M 106,58 L 124,58 L 121,88 L 103,87 Z" fill={STEEL} stroke={BORE} strokeWidth="0.9" />
+            <path d="M 66,59 L 82,59 L 74,84 L 58,81 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 82,59 Q 96,67 92,77 L 80,77" fill="none" stroke={POLYMER} strokeWidth="3.5" />
+            <path d="M 84,62 Q 87,68 83,73" fill="none" stroke={accentColor} strokeWidth="2.2" />
+          </g>
+        )}
+
+        {/* HALON LANCER-S (SUPPRESSED CT RIFLE) */}
+        {weaponId === 'lancer_s' && (
+          <g>
+            {/* Suppressed carbine with sleek integrated cylinder suppressor */}
+            <path d="M 8,43 L 18,43 L 18,62 L 8,60 Z" fill={STEEL} />
+            <path d="M 18,41 L 50,39 L 50,58 L 18,61 Z" fill={POLYMER} stroke={STEEL} />
+            <path
+              d="M 50,37 L 170,37 L 170,57 L 50,58 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path d="M 50,37 L 170,37 L 170,57 L 50,58 Z" fill={`url(#${patternId})`} />
+            <path d="M 50,37 L 170,37 L 170,57 L 50,58 Z" fill={`url(#${glossId})`} />
+            <rect x="64" y="32" width="96" height="5" fill={POLYMER} />
+            <rect x="92" y="25" width="22" height="7" rx="1.5" fill={STEEL} />
+            {/* Sound suppressor */}
+            <rect x="170" y="40" width="64" height="12" rx="3" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <rect x="174" y="43" width="56" height="3" fill="rgba(255,255,255,0.14)" />
+            <line x1="186" y1="40" x2="186" y2="52" stroke={accentColor} strokeWidth="1.4" opacity="0.8" />
+            <path d="M 104,58 L 122,58 L 120,86 L 102,85 Z" fill={STEEL} stroke={BORE} strokeWidth="0.9" />
+            <path d="M 64,58 L 80,58 L 72,83 L 56,80 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 80,58 Q 94,66 90,76 L 78,76" fill="none" stroke={POLYMER} strokeWidth="3.5" />
+            <path d="M 82,61 Q 85,68 81,72" fill="none" stroke={accentColor} strokeWidth="2.2" />
+          </g>
+        )}
+
+        {/* SCOUT (LIGHT SNIPER) */}
+        {weaponId === 'scout' && (
+          <g>
+            {/* Slim free-floating barrel & streamlined polymer rifle stock */}
+            <path
+              d="M 8,45 L 54,40 L 142,40 L 142,56 L 58,59 L 18,65 L 8,63 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.22)"
+              strokeWidth="1"
+            />
+            <path
+              d="M 8,45 L 54,40 L 142,40 L 142,56 L 58,59 L 18,65 L 8,63 Z"
+              fill={`url(#${patternId})`}
+            />
+            <path
+              d="M 8,45 L 54,40 L 142,40 L 142,56 L 58,59 L 18,65 L 8,63 Z"
+              fill={`url(#${glossId})`}
+            />
+            <rect x="64" y="42" width="28" height="5" rx="2.5" fill={STEEL} />
+            <rect x="142" y="42" width="88" height="5" fill={BORE} />
+            <rect x="226" y="41" width="8" height="7" rx="1" fill={STEEL} />
+            <rect x="74" y="25" width="46" height="9" rx="2" fill={POLYMER} stroke={STEEL} />
+            <path d="M 120,25 L 130,22 L 130,37 L 120,34 Z" fill={POLYMER} stroke={STEEL} />
+            <rect x="82" y="34" width="5" height="6" fill={STEEL} />
+            <rect x="108" y="34" width="5" height="6" fill={STEEL} />
+            <rect x="92" y="57" width="16" height="12" rx="1" fill={POLYMER} stroke={STEEL} />
+            <path d="M 56,59 L 71,59 L 64,80 L 49,77 Z" fill={POLYMER} stroke={STEEL} />
+            <path d="M 71,59 Q 84,66 80,74 L 70,74" fill="none" stroke={POLYMER} strokeWidth="3.2" />
+          </g>
+        )}
+
+        {/* BREACHER (HEAVY AUTO-CANNON / LMG) */}
+        {weaponId === 'breacher' && (
+          <g>
+            {/* Heavy shroud, feed tray, box magazine, top handle */}
+            <path d="M 6,42 L 48,38 L 48,64 L 6,66 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1.2" />
+            <path
+              d="M 48,34 L 182,34 L 182,60 L 48,62 Z"
+              fill={paint}
+              stroke="rgba(255,255,255,0.24)"
+              strokeWidth="1"
+            />
+            <path d="M 48,34 L 182,34 L 182,60 L 48,62 Z" fill={`url(#${patternId})`} />
+            <path d="M 48,34 L 182,34 L 182,60 L 48,62 Z" fill={`url(#${glossId})`} />
+            {/* Barrel vents along forend shroud */}
+            {[132, 144, 156, 168].map((x) => (
+              <rect key={x} x={x} y="41" width="7" height="10" rx="1.5" fill={BORE} opacity="0.85" />
+            ))}
+            <path d="M 96,24 L 146,24 L 150,34 L 92,34 Z" fill="none" stroke={STEEL} strokeWidth="3" />
+            <rect x="182" y="42" width="42" height="7" fill={BORE} />
+            <rect x="224" y="39" width="10" height="13" rx="1" fill={STEEL} />
+            {/* Large box/drum mag */}
+            <rect x="98" y="61" width="42" height="28" rx="3" fill={POLYMER} stroke={STEEL} strokeWidth="1.2" />
+            <rect x="104" y="66" width="30" height="5" fill={accentColor} opacity="0.65" />
+            <path d="M 62,62 L 78,62 L 70,86 L 54,83 Z" fill={POLYMER} stroke={STEEL} strokeWidth="1" />
+            <path d="M 78,62 Q 92,70 88,80 L 76,80" fill="none" stroke={POLYMER} strokeWidth="3.5" />
+          </g>
+        )}
+
+        {/* AK-47 (classic wooden stock + curved banana mag) */}
+        {weaponId === 'ak47' && (
+          <g>
+            <path d="M 6,46 L 56,40 L 56,60 L 6,68 Z" fill="#7c4724" stroke={STEEL} strokeWidth="1" />
+            <path d="M 56,36 L 146,36 L 146,56 L 56,58 Z" fill={paint} stroke="rgba(255,255,255,0.22)" />
+            <path d="M 56,36 L 146,36 L 146,56 L 56,58 Z" fill={`url(#${patternId})`} />
+            <rect x="146" y="39" width="38" height="14" rx="2" fill="#7c4724" stroke={STEEL} strokeWidth="0.8" />
+            <rect x="184" y="42" width="44" height="5" fill={BORE} />
+            <path d="M 110,56 Q 114,76 130,90 L 116,92 Q 100,76 96,56 Z" fill={POLYMER} stroke={STEEL} />
+            <path d="M 66,58 L 80,58 L 72,82 L 58,79 Z" fill="#7c4724" stroke={STEEL} />
+            <path d="M 218,34 L 224,34 L 224,44 L 218,44 Z" fill={STEEL} />
+          </g>
+        )}
+
+        {/* P90 (bullpup PDW with horizontal top mag) */}
+        {weaponId === 'p90' && (
+          <g>
+            <path d="M 30,36 L 188,36 L 194,68 L 128,74 L 108,66 L 30,72 Z" fill={paint} stroke="rgba(255,255,255,0.22)" />
+            <path d="M 30,36 L 188,36 L 194,68 L 128,74 L 108,66 L 30,72 Z" fill={`url(#${patternId})`} />
+            <rect x="52" y="29" width="96" height="8" rx="2" fill="#475569" stroke={STEEL} />
+            <rect x="142" y="21" width="36" height="16" rx="2" fill={POLYMER} stroke={STEEL} />
+            <rect x="194" y="44" width="18" height="8" fill={BORE} />
+            <rect x="66" y="48" width="26" height="16" rx="4" fill={BORE} opacity="0.65" />
+          </g>
+        )}
+
+        {/* FAMAS F1 (bullpup + tall carry handle) */}
+        {weaponId === 'famas' && (
+          <g>
+            <path d="M 24,38 L 166,38 L 166,58 L 24,64 Z" fill={paint} stroke="rgba(255,255,255,0.22)" />
+            <path d="M 24,38 L 166,38 L 166,58 L 24,64 Z" fill={`url(#${patternId})`} />
+            <path d="M 48,20 L 146,20 L 154,38 L 40,38 Z" fill="none" stroke={POLYMER} strokeWidth="6" />
+            <rect x="166" y="42" width="58" height="5" fill={BORE} />
+            <rect x="44" y="60" width="18" height="28" rx="1" fill={POLYMER} stroke={STEEL} />
+            <path d="M 94,58 L 108,58 L 102,82 L 88,80 Z" fill={POLYMER} stroke={STEEL} />
+          </g>
+        )}
+
+        {/* Galil AR (skeleton stock + long steel mag) */}
+        {weaponId === 'galil' && (
+          <g>
+            <path d="M 10,42 L 54,40 L 54,58 L 10,60 Z" fill="none" stroke={STEEL} strokeWidth="4" />
+            <path d="M 54,36 L 148,36 L 148,56 L 54,58 Z" fill={paint} stroke="rgba(255,255,255,0.22)" />
+            <path d="M 54,36 L 148,36 L 148,56 L 54,58 Z" fill={`url(#${patternId})`} />
+            <rect x="148" y="38" width="40" height="15" rx="2" fill="#3f4a3c" stroke={STEEL} />
+            <rect x="188" y="42" width="42" height="5" fill={BORE} />
+            <path d="M 106,56 L 122,92 L 108,94 L 94,56 Z" fill={POLYMER} stroke={STEEL} />
+            <path d="M 62,58 L 76,58 L 68,82 L 54,80 Z" fill={POLYMER} stroke={STEEL} />
+          </g>
+        )}
+
+        {/* USP-S (suppressed sidearm) */}
+        {weaponId === 'usp_s' && (
+          <g>
+            <rect x="50" y="34" width="90" height="16" rx="2" fill={paint} stroke="rgba(255,255,255,0.22)" />
+            <rect x="50" y="34" width="90" height="16" rx="2" fill={`url(#${patternId})`} />
+            <rect x="140" y="36" width="66" height="12" rx="3" fill="#27272a" stroke={STEEL} />
+            <rect x="52" y="50" width="82" height="8" rx="1" fill={POLYMER} />
+            <path d="M 56,56 L 78,56 L 68,88 L 46,84 Z" fill={POLYMER} stroke={STEEL} />
+          </g>
+        )}
+
+        {/* M249 SAW (heavy LMG + box drum) */}
+        {weaponId === 'm249' && (
+          <g>
+            <path d="M 6,40 L 50,36 L 50,60 L 6,64 Z" fill={POLYMER} stroke={STEEL} />
+            <path d="M 50,32 L 182,32 L 182,58 L 50,60 Z" fill={paint} stroke="rgba(255,255,255,0.24)" />
+            <path d="M 50,32 L 182,32 L 182,58 L 50,60 Z" fill={`url(#${patternId})`} />
+            <rect x="102" y="58" width="46" height="32" rx="3" fill="#3f4a3c" stroke={STEEL} />
+            <rect x="182" y="40" width="48" height="7" fill={BORE} />
+            <rect x="226" y="37" width="10" height="13" rx="1" fill={STEEL} />
+            <path d="M 64,60 L 80,60 L 72,86 L 56,82 Z" fill={POLYMER} stroke={STEEL} />
+          </g>
+        )}
+
         {/* Wear last, so the scratches sit on top of everything they mark. */}
         <Wear seed={patternSeed} floatValue={floatValue} />
       </svg>

@@ -55,7 +55,7 @@ const FADE = 0.22;
 
 interface LiveItem {
   group: THREE.Group;
-  body: THREE.Mesh;
+  body: THREE.Object3D;
   ring: THREE.Mesh;
   kind: string;
   z: number;
@@ -69,6 +69,7 @@ export class ItemPool {
   private items = new Map<number, LiveItem>();
   private readonly ringGeo: THREE.RingGeometry;
   private readonly geos: THREE.BufferGeometry[] = [];
+  private readonly extraMats: THREE.MeshLambertMaterial[] = [];
   private readonly mats = new Map<string, THREE.MeshLambertMaterial>();
   private readonly ringMats = new Map<string, THREE.MeshBasicMaterial>();
   private elapsed = 0;
@@ -99,7 +100,7 @@ export class ItemPool {
       const mat = this.mats.get(row.kind);
       if (!mat) continue; // an item kind this client is too old to draw
       const group = new this.three.Group();
-      const body = new this.three.Mesh(this.shapeFor(row.kind), mat);
+      const body = this.buildBodyFor(row.kind, mat);
       body.frustumCulled = true;
       group.add(body);
 
@@ -168,6 +169,8 @@ export class ItemPool {
     this.ringGeo.dispose();
     for (const geo of this.geos) geo.dispose();
     this.geos.length = 0;
+    for (const mat of this.extraMats) mat.dispose();
+    this.extraMats.length = 0;
     for (const mat of this.mats.values()) mat.dispose();
     for (const mat of this.ringMats.values()) mat.dispose();
   }
@@ -184,6 +187,47 @@ export class ItemPool {
    * dozen items on a map, they are built once on join, and a cross needs two
    * boxes merged into one buffer anyway.
    */
+  private buildBodyFor(kind: string, mat: THREE.MeshLambertMaterial): THREE.Object3D {
+    if (kind === 'health') {
+      const three = this.three;
+      const caseGroup = new three.Group();
+      const shellMat = new three.MeshLambertMaterial({ color: 0xf1f5f9 });
+      const darkMat = new three.MeshLambertMaterial({ color: 0x1e293b });
+      const greenMat = new three.MeshLambertMaterial({ color: 0x22c55e });
+      this.extraMats.push(shellMat, darkMat, greenMat);
+
+      const addBox = (
+        w: number,
+        h: number,
+        d: number,
+        m: THREE.MeshLambertMaterial,
+        x = 0,
+        y = 0,
+        z = 0,
+      ) => {
+        const g = new three.BoxGeometry(w, h, d);
+        this.geos.push(g);
+        const mesh = new three.Mesh(g, m);
+        mesh.position.set(x, y, z);
+        caseGroup.add(mesh);
+      };
+
+      // Halo 3-inspired tactical white trauma hardcase with protective bumpers
+      addBox(0.84, 0.56, 0.34, shellMat);
+      addBox(0.88, 0.12, 0.36, darkMat, 0, -0.22, 0);
+      addBox(0.32, 0.08, 0.10, darkMat, 0, 0.32, 0);
+      addBox(0.10, 0.08, 0.10, darkMat, -0.14, 0.28, 0);
+      addBox(0.10, 0.08, 0.10, darkMat, 0.14, 0.28, 0);
+      // Subtle glowing medic status strip
+      addBox(0.24, 0.05, 0.37, greenMat, 0, -0.22, 0);
+      // Crisp raised crimson medical cross on both front and back faces
+      addBox(0.38, 0.12, 0.38, mat, 0, 0.02, 0);
+      addBox(0.12, 0.38, 0.38, mat, 0, 0.02, 0);
+      return caseGroup;
+    }
+    return new this.three.Mesh(this.shapeFor(kind), mat);
+  }
+
   private shapeFor(kind: string): THREE.BufferGeometry {
     const three = this.three;
     let geo: THREE.BufferGeometry;

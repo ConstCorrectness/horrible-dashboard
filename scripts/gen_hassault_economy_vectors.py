@@ -24,7 +24,9 @@ OUT = Path("packages/core/src/modules/hassault/__tests__/economy-vectors.json")
 #: The menu's groups, in order, with the labels both clients show.
 GROUPS = (
     ("secondary", "PISTOLS"),
-    ("primary", "PRIMARY"),
+    ("smg", "SMGS"),
+    ("rifle", "RIFLES"),
+    ("heavy", "HEAVY"),
     ("gear", "GEAR"),
     ("grenade", "GRENADES"),
 )

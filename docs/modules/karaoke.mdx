@@ -166,6 +166,12 @@ takes effect on the next song without a restart:
 | Video, no ffmpeg | `NO_FFMPEG_FORMAT`: `b[ext=mp4]/b/ba[ext=m4a]/ba` | a pre-muxed file if the video still has one, else **audio only** |
 | Audio only (`start_download(..., audio_only=True)`) | `AUDIO_FORMAT`: `ba[ext=m4a]/ba/b` | `.m4a`; ffmpeg is never consulted |
 
+When YouTube rejects a download with `HTTP Error 403: Forbidden`,
+`ytdl.fetch_blocking` cleans any partial `<file_id>.*` files and retries with
+alternate player clients (`ios_producer`, `visionos`, `tv_downgraded`) using a
+fresh copy of `js_runtimes`, and for `AUDIO_FORMAT` downloads also falls back to
+HLS audio (`ba[protocol^=m3u8]/ba/b`).
+
 H.264 comes first because it decodes in every browser and WebView without depending
 on hardware codec support, which AV1 and VP9 do; 720p is plenty for lyrics on a TV.
 Verified with a real `--test` download: with ffmpeg the selector took `136+140` (720p

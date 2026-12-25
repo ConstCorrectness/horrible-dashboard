@@ -343,82 +343,107 @@
     ],
     "throw": [
       {
-        "t": 0,
-        "_comment": "Pull the pin: the support hand comes across to the primary.",
+        "t": 0.0,
         "pose": {}
       },
       {
-        "t": 0.25,
+        "t": 0.05,
+        "_comment": "Poised cocked back over the right shoulder, fingers tight on body.",
         "pose": {
           "primary": [
-            0.02,
-            0.06,
-            0.1
+            0.09,
+            0.22,
+            0.38
           ],
           "support": [
-            0.1,
+            -0.04,
             0.02,
-            0.16
+            -0.1
           ],
-          "supportFingers": [
-            0.8,
+          "primaryRoll": -0.38,
+          "primaryFingers": [
             0.9,
-            0.4,
-            0.4,
-            0.4
+            1.0,
+            1.0,
+            1.0,
+            1.0
           ]
         }
       },
       {
-        "t": 0.5,
-        "_comment": "Windup, back and up over the shoulder.",
+        "t": 0.16,
+        "_comment": "Explosive forward whip and release snap; fingers splay open, support arm counterbalances.",
         "pose": {
           "primary": [
-            0.1,
-            0.3,
-            0.55
+            -0.06,
+            -0.04,
+            -0.58
           ],
           "support": [
-            0,
-            -0.1,
-            0
+            -0.05,
+            -0.16,
+            0.18
           ],
-          "primaryRoll": -0.4,
+          "primaryRoll": 0.28,
           "primaryFingers": [
-            0.9,
-            1,
-            1,
-            1,
-            1
+            0.05,
+            0.02,
+            0.02,
+            0.02,
+            0.02
+          ]
+        }
+      },
+      {
+        "t": 0.38,
+        "_comment": "Natural follow-through sweep downward and across.",
+        "pose": {
+          "primary": [
+            -0.14,
+            -0.26,
+            -0.36
+          ],
+          "support": [
+            -0.02,
+            -0.12,
+            0.08
+          ],
+          "primaryRoll": 0.36,
+          "primaryFingers": [
+            0.15,
+            0.1,
+            0.1,
+            0.1,
+            0.1
           ]
         }
       },
       {
         "t": 0.7,
-        "_comment": "Release, out and forward.",
+        "_comment": "Smooth arm recovery back toward neutral.",
         "pose": {
           "primary": [
-            -0.05,
-            -0.05,
-            -0.5
+            -0.03,
+            -0.08,
+            -0.08
           ],
           "support": [
-            0,
-            -0.05,
-            0
+            0.0,
+            -0.04,
+            0.0
           ],
-          "primaryRoll": 0.25,
+          "primaryRoll": 0.08,
           "primaryFingers": [
-            0.1,
-            0.05,
-            0.05,
-            0.05,
-            0.05
+            0.35,
+            0.3,
+            0.3,
+            0.3,
+            0.3
           ]
         }
       },
       {
-        "t": 1,
+        "t": 1.0,
         "pose": {}
       }
     ],

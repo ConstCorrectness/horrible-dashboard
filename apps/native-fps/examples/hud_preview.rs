@@ -50,13 +50,13 @@
 //! have.
 
 use hassault_native::damage::Placed;
+use hassault_native::hud::RadarView;
 use hassault_native::hud::{Hud, HudView, OverlayVertex, ScoreRow, UtilitySlot, UtilityView};
 use hassault_native::overlay_gpu::OverlayGpu;
 use hassault_native::protocol::{BuyItem, ModeBomb, ModeFlag, ModeInfo, ModeSelf, ModeShared};
+use hassault_native::protocol::{Fx, HitMarker, HurtMarker, SelfState};
 use hassault_native::protocol::{HeardRow, ModeSite, NoiseEvent, PlayerRow};
 use hassault_native::radar::{self, Blip, Edge, Mark, RadarSettings, Run};
-use hassault_native::hud::RadarView;
-use hassault_native::protocol::{Fx, HitMarker, HurtMarker, SelfState};
 use hassault_native::summary::{MatchTally, Summary, SummaryScreen};
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
@@ -83,7 +83,15 @@ fn main() {
         .iter()
         .find(|a| matches!(a.as_str(), "defuse" | "ctf"))
         .cloned();
-    pollster::block_on(run(&path, width, height, summary, live, nobuy, mode.as_deref()));
+    pollster::block_on(run(
+        &path,
+        width,
+        height,
+        summary,
+        live,
+        nobuy,
+        mode.as_deref(),
+    ));
 }
 
 /// A player mid-firefight: hurt, part way through a magazine, reloading, with
@@ -298,7 +306,15 @@ fn mode_fixture(which: &str) -> (ModeInfo, ModeShared, ModeSelf) {
     }
 }
 
-async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nobuy: bool, mode_name: Option<&str>) {
+async fn run(
+    path: &str,
+    width: u32,
+    height: u32,
+    summary: bool,
+    live: bool,
+    nobuy: bool,
+    mode_name: Option<&str>,
+) {
     let instance = wgpu::Instance::default();
     let adapter = instance
         .request_adapter(&wgpu::RequestAdapterOptions::default())
@@ -483,9 +499,30 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
     let show_chat = preview_flags.iter().any(|a| a == "chat");
     let mut chat = hassault_native::chat::ChatState::new();
     chat.receive("1", "p1", "constcorrectness", 0, false, "gg wp \u{1F389}");
-    chat.receive("2", "p2", "horrible", 1, true, "rotate B, smoke mid \u{1F4A8}\u{1F525}");
-    chat.receive("3", "p3", "\u{3055}\u{304F}\u{3089}", 1, false, "日本語もOK \u{1F44D}\u{1F3FD}");
-    chat.receive("4", "p4", "\u{0644}\u{064A}\u{0644}\u{0649}", 0, false, "مرحبا 👋");
+    chat.receive(
+        "2",
+        "p2",
+        "horrible",
+        1,
+        true,
+        "rotate B, smoke mid \u{1F4A8}\u{1F525}",
+    );
+    chat.receive(
+        "3",
+        "p3",
+        "\u{3055}\u{304F}\u{3089}",
+        1,
+        false,
+        "日本語もOK \u{1F44D}\u{1F3FD}",
+    );
+    chat.receive(
+        "4",
+        "p4",
+        "\u{0644}\u{064A}\u{0644}\u{0649}",
+        0,
+        false,
+        "مرحبا 👋",
+    );
     chat.receive(
         "5",
         "p1",
@@ -504,7 +541,15 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
         use hassault_native::console::Tone;
         console.open = true;
         for i in 0..60 {
-            console.push(format!("net.graph {} -> snapshot {} applied in {:.2} ms", i % 4, 1200 + i, 0.3 + i as f32 * 0.01), Tone::Output);
+            console.push(
+                format!(
+                    "net.graph {} -> snapshot {} applied in {:.2} ms",
+                    i % 4,
+                    1200 + i,
+                    0.3 + i as f32 * 0.01
+                ),
+                Tone::Output,
+            );
         }
         console.push("] bot_add ct", Tone::Echo);
         console.push("bot Zoë joined CT", Tone::Note);
@@ -525,6 +570,7 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
         lines: &console_lines,
         input: &console.input,
         cursor: console.cursor,
+        selection: None,
         scroll: 0,
         suggestions: &console.suggestions,
         suggestion: console.suggestion,
@@ -583,6 +629,17 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
         chat: show_chat.then_some(&chat),
         voice_transmitting: false,
         voice_speakers: &[],
+        show_fps: false,
+        self_id: "",
+        player_pos: [0.0; 3],
+        view_proj: None,
+        pings: &[],
+        callout_wheel: None,
+        elapsed: 0.0,
+        in_practice: false,
+        noclip: false,
+        active_lineup: None,
+        pip_rect: None,
         text: Some(&kit),
     };
 
@@ -680,7 +737,11 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
     // The front end is a whole screen, not a layer: it replaces the HUD.
     // The loadout's 3D stage, when the screen has one: the client's own
     // `ShowcaseGpu`, with whatever the fixture has selected on it.
-    let mut stage: Option<(hassault_native::showcase_gpu::ShowcaseGpu, hassault_native::hud::Hit, hassault_native::showcase::Showcase)> = None;
+    let mut stage: Option<(
+        hassault_native::showcase_gpu::ShowcaseGpu,
+        hassault_native::hud::Hit,
+        hassault_native::showcase::Showcase,
+    )> = None;
     if let Some(which) = flags.iter().find(|a| a.starts_with("front")) {
         use hassault_native::showcase::{Showcase, Subject};
         verts.clear();
@@ -690,7 +751,8 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
             let mut gpu = hassault_native::showcase_gpu::ShowcaseGpu::new(&device, &queue, FORMAT);
             match &subject {
                 Subject::Weapon(id) => {
-                    let bytes = hassault_native::prop::weapon_glb(id).expect("a prop for the stage");
+                    let bytes =
+                        hassault_native::prop::weapon_glb(id).expect("a prop for the stage");
                     let prop = hassault_native::prop::Prop::from_slice(bytes).expect("prop parses");
                     gpu.add_prop(&device, &queue, id, &prop);
                 }
@@ -766,7 +828,15 @@ async fn run(path: &str, width: u32, height: u32, summary: bool, live: bool, nob
     if let Some((gpu, rect, show)) = stage.as_mut() {
         for _ in 0..20 {
             let mut encoder = device.create_command_encoder(&Default::default());
-            gpu.render(&device, &queue, &mut encoder, show, rect.w, rect.h, 1.0 / 60.0);
+            gpu.render(
+                &device,
+                &queue,
+                &mut encoder,
+                show,
+                rect.w,
+                rect.h,
+                1.0 / 60.0,
+            );
             queue.submit([encoder.finish()]);
         }
     }
@@ -909,15 +979,28 @@ fn radar_fixture(north_up: bool) -> RadarFixture {
     for y in 0..N {
         let mut start: Option<(i32, u8)> = None;
         for x in 0..=N {
-            let band = (x < N).then(|| floor(x, y)).flatten().map(|f| radar::floor_band(f, lo, hi));
+            let band = (x < N)
+                .then(|| floor(x, y))
+                .flatten()
+                .map(|f| radar::floor_band(f, lo, hi));
             match (band, start) {
                 (Some(b), None) => start = Some((x, b)),
                 (Some(b), Some((x0, open))) if b != open => {
-                    plan.push(Run { y: y as f32 + 0.5, x0: x0 as f32, x1: x as f32, band: open });
+                    plan.push(Run {
+                        y: y as f32 + 0.5,
+                        x0: x0 as f32,
+                        x1: x as f32,
+                        band: open,
+                    });
                     start = Some((x, b));
                 }
                 (None, Some((x0, open))) => {
-                    plan.push(Run { y: y as f32 + 0.5, x0: x0 as f32, x1: x as f32, band: open });
+                    plan.push(Run {
+                        y: y as f32 + 0.5,
+                        x0: x0 as f32,
+                        x1: x as f32,
+                        band: open,
+                    });
                     start = None;
                 }
                 _ => {}
@@ -926,9 +1009,21 @@ fn radar_fixture(north_up: bool) -> RadarFixture {
     }
     let edges = radar::wall_edges(N, |x, y| floor(x, y).is_none());
     let blips = vec![
-        Blip { x: 28.0, y: 58.0, friendly: true },
-        Blip { x: 44.0, y: 30.0, friendly: true },
-        Blip { x: 70.0, y: 50.0, friendly: false },
+        Blip {
+            x: 28.0,
+            y: 58.0,
+            friendly: true,
+        },
+        Blip {
+            x: 44.0,
+            y: 30.0,
+            friendly: true,
+        },
+        Blip {
+            x: 70.0,
+            y: 50.0,
+            friendly: false,
+        },
     ];
     // Built through the real memory, so the preview draws what the app would.
     let mut memory = radar::Memory::default();
@@ -940,17 +1035,40 @@ fn radar_fixture(north_up: bool) -> RadarFixture {
         y,
         ..Default::default()
     };
-    memory.track(&[row("lurker", 56.0, 70.0)], "me", 0, &["lurker".into()], 0.0);
+    memory.track(
+        &[row("lurker", 56.0, 70.0)],
+        "me",
+        0,
+        &["lurker".into()],
+        0.0,
+    );
     memory.track(&[row("lurker", 56.0, 76.0)], "me", 0, &[], 0.5);
     memory.hear(
         &[
-            NoiseEvent { kind: "step".into(), bearing: -1.2, foe: true, est: Some(24.0), ..Default::default() },
-            NoiseEvent { kind: "land".into(), bearing: 2.6, foe: true, est: Some(16.0), ..Default::default() },
+            NoiseEvent {
+                kind: "step".into(),
+                bearing: -1.2,
+                foe: true,
+                est: Some(24.0),
+                ..Default::default()
+            },
+            NoiseEvent {
+                kind: "land".into(),
+                bearing: 2.6,
+                foe: true,
+                est: Some(16.0),
+                ..Default::default()
+            },
         ],
         (40.0, 52.0),
         1.0,
     );
-    let heard = [HeardRow { id: "awper".into(), x: 74.0, y: 36.0, age: 0.2 }];
+    let heard = [HeardRow {
+        id: "awper".into(),
+        x: 74.0,
+        y: 36.0,
+        age: 0.2,
+    }];
     let bomb = ModeBomb {
         state: "planted".into(),
         site: "a".into(),
@@ -962,15 +1080,34 @@ fn radar_fixture(north_up: bool) -> RadarFixture {
     let mut marks = Vec::new();
     memory.marks(1.3, &heard, Some(&bomb), None, true, &mut marks);
     let sites = vec![
-        ModeSite { id: "a".into(), x: 78.0, y: 42.0, z: 4.0, radius: 7.0 },
-        ModeSite { id: "b".into(), x: 26.0, y: 13.0, z: 2.0, radius: 5.0 },
+        ModeSite {
+            id: "a".into(),
+            x: 78.0,
+            y: 42.0,
+            z: 4.0,
+            radius: 7.0,
+        },
+        ModeSite {
+            id: "b".into(),
+            x: 26.0,
+            y: 13.0,
+            z: 2.0,
+            radius: 5.0,
+        },
     ];
     let settings = RadarSettings {
         rotate: !north_up,
         hud_scale: 1.3,
         ..RadarSettings::default()
     };
-    RadarFixture { plan, edges, blips, marks, sites, settings }
+    RadarFixture {
+        plan,
+        edges,
+        blips,
+        marks,
+        sites,
+        settings,
+    }
 }
 
 /// The front end with one of everything on it, on the screen `which` names:
@@ -1030,13 +1167,87 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
     .collect();
     // (id, name, slot, side, damage, rpm, mag, range, head, reload, kick, auto, scoped)
     #[allow(clippy::type_complexity)]
-    let guns: [(&str, &str, &str, &str, f32, f32, i32, f32, f32, f32, f32, bool, bool); 6] = [
-        ("assault", "Assault Rifle", "primary", "any", 26.0, 600.0, 30, 220.0, 3.5, 2.4, 1.4, true, false),
-        ("raider", "Raider", "primary", "t", 34.0, 560.0, 30, 240.0, 4.0, 2.5, 2.2, true, false),
-        ("lancer", "Lancer", "primary", "ct", 30.0, 640.0, 30, 260.0, 4.0, 3.1, 1.6, true, false),
-        ("sniper", "Sniper Rifle", "primary", "any", 96.0, 44.0, 5, 800.0, 2.5, 3.6, 4.0, false, true),
-        ("pistol", "Pistol", "secondary", "any", 14.0, 420.0, 10, 140.0, 2.2, 1.4, 0.0, false, false),
-        ("hand_cannon", "Hand Cannon", "secondary", "any", 53.0, 220.0, 7, 200.0, 2.0, 2.2, 3.0, false, false),
+    let guns: [(
+        &str,
+        &str,
+        &str,
+        &str,
+        f32,
+        f32,
+        i32,
+        f32,
+        f32,
+        f32,
+        f32,
+        bool,
+        bool,
+    ); 6] = [
+        (
+            "assault",
+            "Assault Rifle",
+            "primary",
+            "any",
+            26.0,
+            600.0,
+            30,
+            220.0,
+            3.5,
+            2.4,
+            1.4,
+            true,
+            false,
+        ),
+        (
+            "raider", "Raider", "primary", "t", 34.0, 560.0, 30, 240.0, 4.0, 2.5, 2.2, true, false,
+        ),
+        (
+            "lancer", "Lancer", "primary", "ct", 30.0, 640.0, 30, 260.0, 4.0, 3.1, 1.6, true, false,
+        ),
+        (
+            "sniper",
+            "Sniper Rifle",
+            "primary",
+            "any",
+            96.0,
+            44.0,
+            5,
+            800.0,
+            2.5,
+            3.6,
+            4.0,
+            false,
+            true,
+        ),
+        (
+            "pistol",
+            "Pistol",
+            "secondary",
+            "any",
+            14.0,
+            420.0,
+            10,
+            140.0,
+            2.2,
+            1.4,
+            0.0,
+            false,
+            false,
+        ),
+        (
+            "hand_cannon",
+            "Hand Cannon",
+            "secondary",
+            "any",
+            53.0,
+            220.0,
+            7,
+            200.0,
+            2.0,
+            2.2,
+            3.0,
+            false,
+            false,
+        ),
     ];
     for (id, name, slot, side, damage, rpm, mag, range, head, reload, kick, auto, scoped) in guns {
         f.loadout.weapons.push(LoadoutWeapon {
@@ -1084,7 +1295,14 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
     // Over the selected kind, so a hover state is in the picture too.
     f.pointer = (width_hint() * 0.5, 300.0);
 
-    let boot = ["WEAPONS", "GRENADES", "MAPS AND GAMES", "OPERATORS", "CONSOLE COMMANDS", "OPEN ROOMS"];
+    let boot = [
+        "WEAPONS",
+        "GRENADES",
+        "MAPS AND GAMES",
+        "OPERATORS",
+        "CONSOLE COMMANDS",
+        "OPEN ROOMS",
+    ];
     match which {
         "front-browse" => f.kind = PlayKind::Browse,
         "front-practice" => f.kind = PlayKind::Practice,
@@ -1129,30 +1347,88 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
             });
             // (name, weapon, skin id, base, wear, rarity, rarity colour)
             let skins = [
-                ("Ember", "assault", "assault_ember", "#f97316", 0.03, "covert", "#eb4b4b"),
-                ("Glacier", "sniper", "sniper_glacier", "#38bdf8", 0.12, "classified", "#d32ce6"),
-                ("Karambit | Fade", "knife", "knife_karambit_fade", "#a855f7", 0.01, "special", "#ffd700"),
-                ("Slate", "pistol", "pistol_slate", "#09090b", 0.31, "mil_spec", "#4b69ff"),
-                ("Moss", "shotgun", "shotgun_moss", "#4d7c0f", 0.41, "industrial", "#5e98d9"),
-                ("Sandstorm", "assault", "assault_sandstorm", "#d6b98c", 0.62, "consumer", "#b0c3d9"),
-                ("Violet Haze", "pistol", "pistol_violet", "#8b5cf6", 0.09, "restricted", "#8847ff"),
+                (
+                    "Ember",
+                    "assault",
+                    "assault_ember",
+                    "#f97316",
+                    0.03,
+                    "covert",
+                    "#eb4b4b",
+                ),
+                (
+                    "Glacier",
+                    "sniper",
+                    "sniper_glacier",
+                    "#38bdf8",
+                    0.12,
+                    "classified",
+                    "#d32ce6",
+                ),
+                (
+                    "Karambit | Fade",
+                    "knife",
+                    "knife_karambit_fade",
+                    "#a855f7",
+                    0.01,
+                    "special",
+                    "#ffd700",
+                ),
+                (
+                    "Slate",
+                    "pistol",
+                    "pistol_slate",
+                    "#09090b",
+                    0.31,
+                    "mil_spec",
+                    "#4b69ff",
+                ),
+                (
+                    "Moss",
+                    "shotgun",
+                    "shotgun_moss",
+                    "#4d7c0f",
+                    0.41,
+                    "industrial",
+                    "#5e98d9",
+                ),
+                (
+                    "Sandstorm",
+                    "assault",
+                    "assault_sandstorm",
+                    "#d6b98c",
+                    0.62,
+                    "consumer",
+                    "#b0c3d9",
+                ),
+                (
+                    "Violet Haze",
+                    "pistol",
+                    "pistol_violet",
+                    "#8b5cf6",
+                    0.09,
+                    "restricted",
+                    "#8847ff",
+                ),
             ];
             f.items = skins
                 .iter()
                 .enumerate()
-                .map(|(i, (name, weapon, id, base, wear, rarity, color))| ItemView {
-                    instance_id: format!("i{i}"),
-                    name: name.to_string(),
-                    weapon_id: weapon.to_string(),
-                    wear: *wear,
-                    equipped: i == 0 || i == 3,
-                    skin_id: id.to_string(),
-                    base_color: base.to_string(),
-                    accent_color: "#e5e7eb".into(),
-                    pattern_type: "solid".into(),
-                    rarity: rarity.to_string(),
-                    rarity_color: color.to_string(),
-                })
+                .map(
+                    |(i, (name, weapon, id, base, wear, rarity, color))| ItemView {
+                        instance_id: format!("i{i}"),
+                        name: name.to_string(),
+                        weapon_id: weapon.to_string(),
+                        wear: *wear,
+                        equipped: i == 0 || i == 3,
+                        skin_id: id.to_string(),
+                        base_color: base.to_string(),
+                        accent_color: "#e5e7eb".into(),
+                        pattern_type: "solid".into(),
+                        rarity: rarity.to_string(),
+                        rarity_color: color.to_string(),
+                    },
+                )
                 .collect();
             f.wallet = Some(WalletView {
                 balance: 1250,
@@ -1206,7 +1482,13 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
                 "hd_dust2",
                 "BOMB DEFUSE",
                 "ROOM 3D8081A0",
-                &["FETCH THE MAP", "BUILD THE GEOMETRY", "CONNECT", "JOIN THE ROOM", "START THE RENDERER"],
+                &[
+                    "FETCH THE MAP",
+                    "BUILD THE GEOMETRY",
+                    "CONNECT",
+                    "JOIN THE ROOM",
+                    "START THE RENDERER",
+                ],
             );
             f.step(0, StepState::Done, "136 KB");
             f.step(1, StepState::Done, "48,212 TRIANGLES");
@@ -1255,7 +1537,12 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
                 .expect("the map's cubes");
             let size = info.ssize as f32;
             let world = hassault_native::world::World::new(info, &cubes).expect("a world");
-            f.begin_loading(&map, "DEATHMATCH", "A NEW ROOM", &["FETCH THE MAP", "BUILD THE WORLD", "CONNECT"]);
+            f.begin_loading(
+                &map,
+                "DEATHMATCH",
+                "A NEW ROOM",
+                &["FETCH THE MAP", "BUILD THE WORLD", "CONNECT"],
+            );
             f.step(0, StepState::Done, "576 KB");
             f.step(1, StepState::Done, "256 X 256 GRID");
             f.step(2, StepState::Running, "");
@@ -1275,7 +1562,9 @@ fn front_fixture(which: &str) -> hassault_native::front::Front {
             f.show(Screen::Boot);
             f.steps = boot.iter().map(|s| Step::waiting(s)).collect();
             f.step(0, StepState::Failed, "TIMED OUT");
-            f.boot_failed = Some("the request timed out after 8 seconds - check the connection and try again".into());
+            f.boot_failed = Some(
+                "the request timed out after 8 seconds - check the connection and try again".into(),
+            );
         }
         "front-notice" => {
             f.notice = Some((

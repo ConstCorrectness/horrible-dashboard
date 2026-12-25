@@ -234,3 +234,41 @@ def test_an_untrusted_peer_cannot_chat() -> None:
         assert a.events("chat") == []
 
     asyncio.run(go())
+
+
+def test_song_command_parses_and_broadcasts_server_wide() -> None:
+    from backend.modules.hassault import dj
+
+    assert dj.parse_song_command("!song https://example.com/track.mp3") == (
+        "play",
+        "https://example.com/track.mp3",
+    )
+    assert dj.parse_song_command("!song stop") == ("stop", "")
+    assert dj.parse_song_command("regular chat") is None
+
+    async def go() -> None:
+        r1, a, _ = two_players()
+        r2 = MatchRoom("r2", "testmap", flat_world(32), [Spawn(8, 8)])
+        c = FakeConn()
+        r2.add("zoe", c)
+        match_server.rooms["r2"] = r2
+
+        await dj.handle_command(
+            match_server,
+            r1,
+            "rob",
+            ("play", "https://cdn.example.com/anthem.mp3"),
+        )
+        tracks_a = a.events("dj_track")
+        tracks_c = c.events("dj_track")
+        assert len(tracks_a) == 1 and tracks_a == tracks_c
+        assert tracks_a[0]["title"] == "anthem.mp3"
+        assert tracks_a[0]["url"] == "https://cdn.example.com/anthem.mp3"
+        assert getattr(match_server, "_dj_track", None) is not None
+
+        await dj.handle_command(match_server, r1, "rob", ("stop", ""))
+        assert len(a.events("dj_stop")) == 1
+        assert len(c.events("dj_stop")) == 1
+        assert getattr(match_server, "_dj_track", None) is None
+
+    asyncio.run(go())

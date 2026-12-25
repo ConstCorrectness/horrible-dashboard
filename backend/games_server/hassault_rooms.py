@@ -155,7 +155,7 @@ class SeatConn:
 
 #: The modes a player opens a room in from a menu. Duel is not one: it is
 #: matched by the queue, on the map the server picks (`duel_map`).
-MENU_MODES = ("dm", "tdm", "defuse", "retake", "aim", "awp")
+MENU_MODES = ("dm", "tdm", "defuse", "retake", "aim", "awp", "practice")
 
 #: Round-based tactical modes that auto-backfill to 5v5 with tactical bots on
 #: the game server while at least one human is seated, retiring bots 1-for-1 as
@@ -182,8 +182,10 @@ def _declared_modes(path: str, _mtime_ns: int) -> tuple[str, ...]:
         declared = ["dm", "tdm"] + (["defuse"] if sites else [])
     out = []
     for mode in MENU_MODES:
-        if mode in declared or (mode == "retake" and "defuse" in declared):
-            if mode in ("defuse", "retake") and not sites:
+        if mode in declared or (
+            mode in ("retake", "practice") and "defuse" in declared
+        ):
+            if mode in ("defuse", "retake", "practice") and not sites:
                 continue
             out.append(mode)
     return tuple(out)
@@ -938,6 +940,11 @@ class HassaultReferee:
             await conn.send_json(
                 {"channel": "hassault", "event": "welcome", "data": welcome}
             )
+            dj_track = getattr(self.server, "_dj_track", None)
+            if dj_track is not None:
+                await conn.send_json(
+                    {"channel": "hassault", "event": "dj_track", "data": dj_track}
+                )
 
     def _duel_over(self, room: Any, summary: dict[str, Any]) -> None:
         """Rate a finished duel. Called from inside the tick, so the rating and

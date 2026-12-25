@@ -58,35 +58,40 @@ from backend.modules.hassault.physics import GRAVITY, World
 THROW_FORWARD = 1.3
 THROW_DROP = 0.35
 
-#: Speed of an uncharged base throw, in cubes per second. Holding LMB winds up
-#: `throw_power` up to `MAX_THROW_POWER` (2.25x -> ~85.5 cubes/s, clearing full
-#: map lanes and bombsites under `GRAVITY = 55`).
-THROW_SPEED = 38.0
+#: Speed of a deterministic overhand throw (`power = 1.0`), in cubes per second.
+#: Calibrated so `1.0` clears full map lanes under `GRAVITY = 55` while keeping
+#: per-substep travel (`THROW_SPEED * MAX_THROW_POWER * SUBSTEP`) strictly under
+#: half a cube cell.
+THROW_SPEED = 68.0
 
-#: Maximum `throw_power` multiplier accepted from a wind-up throw. Kept so per-substep
-#: travel (`THROW_SPEED * MAX_THROW_POWER * SUBSTEP`) stays strictly under one cube cell.
-MAX_THROW_POWER = 2.35
+#: Discrete deterministic throw tiers (CS-style overhand / medium / underhand).
+THROW_POWER_OVERHAND = 1.0
+THROW_POWER_MEDIUM = 0.72
+THROW_POWER_UNDERHAND = 0.42
 
-#: Fraction of `THROW_SPEED` an underhand lob leaves at. The short throw is what
-#: makes a smoke placeable at your own feet, and it is one flag rather than a
-#: charge meter because a held button that quietly changes a throw is the kind of
-#: mechanic nobody discovers.
+#: Maximum `throw_power` multiplier accepted from a client command.
+MAX_THROW_POWER = 1.05
+
+#: Fraction of `THROW_SPEED` an underhand lob leaves at.
 LOB_SCALE = 0.42
+THROW_POWER_UNDERHAND = LOB_SCALE
 
 #: The thrower's own motion added to the throw. Running forward and throwing sends
 #: it further, which is both correct and the thing every player expects.
-THROW_INHERIT = 0.6
+THROW_INHERIT = 0.75
 
 #: The same, for the thrower's **upward** speed: the jump-throw.
 #:
-#: Counter-Strike adds 1.25 of the player's velocity to a grenade on every axis,
-#: and the jump is where that shows: a throw released on the way up leaves with
-#: a third more height than the arm alone gives it, which is the difference
-#: between a smoke that lands in the doorway and one that clears the building.
-#: At the shared 0.6 a jump added eleven cubes a second to a 34 throw and was
-#: not worth the jump. Upward only — a throw released while *falling* still
-#: takes the gentler figure, or dropping off a ledge spikes it into the floor.
-THROW_INHERIT_UP = 1.25
+#: Counter-Strike adds extra momentum on a rising jump-throw so releasing on the
+#: way up sends utility significantly higher and farther across full lanes.
+#: Upward only — a throw released while *falling* still takes the gentler
+#: figure, or dropping off a ledge spikes it into the floor.
+THROW_INHERIT_UP = 1.65
+
+#: Extra forward horizontal throw speed added per unit of upward jump velocity
+#: on a rising jump-throw (`inherit[2] > 0`). Gives jump-throws an unmistakable
+#: distance boost down long lanes.
+THROW_JUMP_FORWARD = 0.55
 
 #: How small a bounce has to get before the grenade is treated as settled. Without
 #: it a grenade jitters against the floor forever, and a smoke that never comes to
@@ -94,9 +99,9 @@ THROW_INHERIT_UP = 1.25
 REST_SPEED = 1.2
 
 #: Simulation substep. Bounces are resolved by sampling, so this bounds how far a
-#: grenade can travel inside one test — at 34 cubes/s a 1/120 s step is 0.28 of a
-#: cube, comfortably less than the cell it is checking against.
-SUBSTEP = 1.0 / 120.0
+#: grenade can travel inside one test — at 68 * 1.05 cubes/s a 1/160 s step is
+#: ~0.446 of a cube, comfortably less than the cell it is checking against.
+SUBSTEP = 1.0 / 160.0
 
 #: A cap on substeps per tick, so a pathological `dt` cannot spin here.
 MAX_SUBSTEPS = 64
@@ -152,6 +157,7 @@ class GrenadeSpec:
             "maxDamage": self.damage,
             "damagePerSecond": self.damage_per_second,
             "bounceDamping": self.bounce,
+            "friction": self.friction,
             "carried": self.carried,
         }
 
@@ -427,9 +433,10 @@ def throw_velocity(
     dx = math.cos(yaw) * cp
     dy = math.sin(yaw) * cp
     dz = math.sin(pitch)
+    jump_fwd = inherit[2] * THROW_JUMP_FORWARD if inherit[2] > 0 else 0.0
     return (
-        dx * speed + inherit[0] * THROW_INHERIT,
-        dy * speed + inherit[1] * THROW_INHERIT,
+        dx * (speed + jump_fwd) + inherit[0] * THROW_INHERIT,
+        dy * (speed + jump_fwd) + inherit[1] * THROW_INHERIT,
         dz * speed
         + inherit[2] * (THROW_INHERIT_UP if inherit[2] > 0 else THROW_INHERIT),
     )
@@ -512,6 +519,113 @@ def step_grenade(world: World, nade: Grenade, dt: float) -> bool:
 
     nade.fuse -= dt
     return hit
+
+
+@dataclass(slots=True)
+class ThrowBounce:
+    x: float
+    y: float
+    z: float
+    kind: str  # "wall" | "floor" | "ceil"
+
+
+@dataclass(slots=True)
+class ThrowPathResult:
+    points: list[tuple[float, float, float]]
+    bounces: list[ThrowBounce]
+    end_pos: tuple[float, float, float]
+    landed: bool
+
+
+def simulate_throw_path(
+    world: World,
+    origin: tuple[float, float, float],
+    velocity: tuple[float, float, float],
+    spec: GrenadeSpec,
+    max_seconds: float | None = None,
+    samples: int = 96,
+) -> ThrowPathResult:
+    """Simulate a full multi-bounce grenade trajectory to detonation/rest."""
+    duration = spec.fuse if max_seconds is None else max(SUBSTEP, max_seconds)
+    nade = Grenade(
+        id="sim",
+        spec=spec,
+        owner="",
+        team=0,
+        x=origin[0],
+        y=origin[1],
+        z=origin[2],
+        vx=velocity[0],
+        vy=velocity[1],
+        vz=velocity[2],
+        fuse=duration,
+    )
+    total_steps = max(1, math.ceil(duration / SUBSTEP))
+    every = max(1, total_steps // max(1, samples))
+    points: list[tuple[float, float, float]] = [(nade.x, nade.y, nade.z)]
+    bounces: list[ThrowBounce] = []
+    landed = False
+
+    for step_idx in range(total_steps):
+        if nade.fuse <= 0.0:
+            break
+        nade.vz -= GRAVITY * SUBSTEP
+        hit_any = False
+        for axis in ("x", "y", "z"):
+            if axis == "x":
+                nx, ny, nz = nade.x + nade.vx * SUBSTEP, nade.y, nade.z
+            elif axis == "y":
+                nx, ny, nz = nade.x, nade.y + nade.vy * SUBSTEP, nade.z
+            else:
+                nx, ny, nz = nade.x, nade.y, nade.z + nade.vz * SUBSTEP
+
+            if _blocked(world, nx, ny, nz):
+                hit_any = True
+                if axis == "x":
+                    if len(bounces) < 8 and abs(nade.vx) > REST_SPEED:
+                        bounces.append(ThrowBounce(nade.x, nade.y, nade.z, "wall"))
+                    nade.vx = -nade.vx * spec.bounce
+                elif axis == "y":
+                    if len(bounces) < 8 and abs(nade.vy) > REST_SPEED:
+                        bounces.append(ThrowBounce(nade.x, nade.y, nade.z, "wall"))
+                    nade.vy = -nade.vy * spec.bounce
+                else:
+                    grounded = nade.vz < 0
+                    if grounded:
+                        landed = True
+                    if len(bounces) < 8 and abs(nade.vz) > REST_SPEED:
+                        bounces.append(
+                            ThrowBounce(
+                                nade.x, nade.y, nade.z, "floor" if grounded else "ceil"
+                            )
+                        )
+                    nade.vz = -nade.vz * spec.bounce
+                    if grounded:
+                        decay = max(0.0, 1.0 - spec.friction * SUBSTEP)
+                        nade.vx *= decay
+                        nade.vy *= decay
+                        if abs(nade.vz) < REST_SPEED:
+                            nade.vz = 0.0
+                            nade.resting = abs(nade.vx) + abs(nade.vy) < REST_SPEED
+            else:
+                nade.x, nade.y, nade.z = nx, ny, nz
+
+        nade.fuse -= SUBSTEP
+        if spec.impact and hit_any:
+            landed = True
+            break
+        if nade.resting:
+            landed = True
+            break
+        if step_idx % every == 0 or step_idx == total_steps - 1:
+            points.append((nade.x, nade.y, nade.z))
+
+    end_pos = (nade.x, nade.y, nade.z)
+    if points[-1] != end_pos:
+        points.append(end_pos)
+    return ThrowPathResult(
+        points=points, bounces=bounces, end_pos=end_pos, landed=landed
+    )
 
 
 def _falloff(distance: float, radius: float) -> float:

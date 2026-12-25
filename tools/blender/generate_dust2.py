@@ -1064,12 +1064,12 @@ def build_site_a(col, mats):
         (16.0, 14.0, 1.2),
         mats["limestone_paving"],
     )
-    # Stone retaining edge around plateau
+    # Stone retaining edge around plateau (south of CT ramp y=55..61)
     add_box(
         col,
         "SiteA_Edge_West_NonCol",
-        (41.9, 55.0, 0.6),
-        (0.2, 14.0, 1.25),
+        (41.9, 51.5, 0.6),
+        (0.2, 7.0, 1.25),
         mats["sandstone_dark"],
     )
     add_box(
@@ -1113,11 +1113,11 @@ def build_site_a(col, mats):
     add_crate_stack(col, "SiteA_Ramp_Stack1", (52.0, 56.0, 1.2), mats)
     add_crate_stack(col, "SiteA_Ramp_Stack2", (52.0, 57.4, 1.2), mats)
 
-    # CT Spawn Ramp connection down from Site A to CT street level
+    # CT Spawn Ramp connection down from Site A (x=36..42 -> 42m plateau edge)
     add_wedge(
         col,
         "SiteA_CT_Ramp",
-        (44.0, 58.0, 0.6),
+        (39.0, 58.0, 0.6),
         (6.0, 6.0, 1.2),
         mats["limestone_paving"],
         "+x",
@@ -1168,16 +1168,17 @@ def build_catwalk_and_short_a(col, mats):
         material=mats["sandstone_ochre"],
     )
 
-    # Wrought iron guard railing along edge of Catwalk looking into Mid
+    # Wrought iron guard railing along north half of Catwalk overlooking Mid;
+    # the south end (y: 42.5..45.2) stays open for the Xbox crouch-jump shortcut.
     add_box(
         col,
         "Catwalk_Railing_Mid",
-        (34.0, 45.0, 2.95),
-        (0.1, 5.0, 1.1),
+        (34.0, 46.35, 2.95),
+        (0.1, 2.3, 1.1),
         mats["metal_iron_rusted"],
     )
     # Railing pickets
-    for ry in range(43, 48):
+    for ry in range(45, 48):
         add_cylinder(
             col,
             f"Catwalk_Picket_{ry}_NonCol",
@@ -1279,15 +1280,16 @@ def build_middle_and_mid_doors(col, mats):
     )
     add_hanging_lantern(col, "Lantern_Mid_Doors", (30.7, 32.0, 4.2), mats)
 
-    # Xbox Jump Crate in Mid (X: 30.0, Y: 38.0): 1.6m cube wood box for Catwalk boost
+    # Xbox Jump Crate tucked by Catwalk SW lip (33.1, 41.4): 1.60m (5 cubes) requires
+    # a crouch-jump from Mid, then steps cleanly onto Catwalk (+2.4m = 7 cubes).
     add_box(
-        col, "Xbox_Crate_Body", (30.0, 38.0, 0.8), (1.6, 1.6, 1.6), mats["wood_crate"]
+        col, "Xbox_Crate_Body", (33.1, 41.4, 0.8), (1.8, 1.8, 1.6), mats["wood_crate"]
     )
     add_box(
         col,
         "Xbox_Crate_Brackets_NonCol",
-        (30.0, 38.0, 0.8),
-        (1.64, 0.15, 1.64),
+        (33.1, 41.4, 0.8),
+        (1.84, 0.15, 1.64),
         mats["metal_iron_rusted"],
     )
 
@@ -1436,7 +1438,7 @@ def build_site_b(col, mats):
     add_box(
         col,
         "SiteB_Window_Top",
-        (22.0, 46.0, 4.6),
+        (22.0, 46.0, 4.9),
         (1.4, 4.2, 3.2),
         mats["sandstone_light"],
     )

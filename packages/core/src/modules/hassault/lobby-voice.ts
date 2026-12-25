@@ -20,9 +20,10 @@
  */
 import { getSetting } from '../../settings';
 import { mixer } from '../audio/engine';
-import { inputConstraints } from '../audio/store';
+import { ensureLoaded, openMicrophone } from '../audio/store';
 import type { StripHandle } from '../audio/types';
 import type { LobbyState } from './session';
+import { spatialVoice } from './voice';
 
 mixer.declareStrip({ id: 'lobby-voice', label: 'Lobby voice' });
 
@@ -44,6 +45,10 @@ export interface VoiceView {
   pushToTalk: boolean;
   /** The push-to-talk key is held. */
   talking: boolean;
+  /** Microphone input gain multiplier (0..2). */
+  micGain: number;
+  /** Normalized live mic input level (0..1) while voice is active. */
+  micLevel: number;
   /** Member ids currently audible — `self` included when we are talking. */
   speaking: string[];
   /** Connection state per member we are connected to. */
@@ -106,6 +111,8 @@ export class LobbyVoice {
     deafened: false,
     pushToTalk: false,
     talking: false,
+    micGain: 1.0,
+    micLevel: 0,
     speaking: [],
     links: {},
     error: '',
@@ -114,6 +121,9 @@ export class LobbyVoice {
   private readonly links = new Map<string, Link>();
   private strip: StripHandle | null = null;
   private stream: MediaStream | null = null;
+  private outboundStream: MediaStream | null = null;
+  private inputGain: GainNode | null = null;
+  private txGain: GainNode | null = null;
   private localAnalyser: AnalyserNode | null = null;
   private meter: ReturnType<typeof setInterval> | null = null;
   private lastHeard = new Map<string, number>();
@@ -140,31 +150,42 @@ export class LobbyVoice {
     if (this.view.active || this.view.starting) return;
     this.patch({ starting: true, error: '' });
     try {
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        // The microphone chosen in the mixer, not the system default.
-        audio: inputConstraints({
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-          channelCount: 1,
-        }),
+      await ensureLoaded().catch(() => {});
+      this.stream = await openMicrophone({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        channelCount: 1,
       });
     } catch (err) {
       this.patch({
         starting: false,
-        error:
-          err instanceof Error && err.name === 'NotAllowedError'
-            ? 'Microphone permission was denied.'
-            : 'No microphone could be opened.',
+        error: err instanceof Error ? err.message : 'No microphone could be opened.',
       });
       return;
     }
     try {
       this.strip = mixer.connectStrip('lobby-voice');
       const ctx = this.strip.context;
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      const source = ctx.createMediaStreamSource(this.stream);
       this.localAnalyser = ctx.createAnalyser();
       this.localAnalyser.fftSize = 512;
-      ctx.createMediaStreamSource(this.stream).connect(this.localAnalyser);
+      this.inputGain = ctx.createGain();
+      this.inputGain.gain.value = this.view.micGain;
+      source.connect(this.inputGain);
+      this.inputGain.connect(this.localAnalyser);
+      if (typeof ctx.createMediaStreamDestination === 'function') {
+        this.txGain = ctx.createGain();
+        this.inputGain.connect(this.txGain);
+        const dest = ctx.createMediaStreamDestination();
+        this.txGain.connect(dest);
+        this.outboundStream = dest.stream;
+      } else {
+        this.outboundStream = this.stream;
+      }
     } catch (err) {
       // The mic opened but audio output could not be set up. Give the mic back
       // rather than leaving it held behind a button stuck on "Opening mic…".
@@ -176,7 +197,7 @@ export class LobbyVoice {
     }
     this.applyMute();
     this.meter = setInterval(() => this.measure(), METER_INTERVAL_MS);
-    this.patch({ active: true, starting: false });
+    this.patch({ active: true, starting: false, micLevel: 0 });
     this.announce(true, this.view.muted);
     this.sync(this.state);
   }
@@ -185,26 +206,36 @@ export class LobbyVoice {
   stop(): void {
     const wasActive = this.view.active;
     for (const id of [...this.links.keys()]) this.hangUp(id, true);
+    if (this.outboundStream && this.outboundStream !== this.stream) {
+      for (const track of this.outboundStream.getTracks()) track.stop();
+    }
     for (const track of this.stream?.getTracks() ?? []) track.stop();
+    this.inputGain?.disconnect();
+    this.txGain?.disconnect();
     this.stream = null;
+    this.outboundStream = null;
+    this.inputGain = null;
+    this.txGain = null;
     this.localAnalyser = null;
     if (this.meter) clearInterval(this.meter);
     this.meter = null;
     this.strip?.release();
     this.strip = null;
     this.lastHeard.clear();
-    this.patch({ active: false, starting: false, speaking: [], links: {} });
+    this.patch({ active: false, starting: false, talking: false, micLevel: 0, speaking: [], links: {} });
     if (wasActive) this.announce(false, false);
   }
 
   setMuted(muted: boolean): void {
     this.patch({ muted });
+    spatialVoice.micMuted = muted;
     this.applyMute();
     if (this.view.active) this.announce(true, muted);
   }
 
   /** Switch between an open mic and push-to-talk. */
   setPushToTalk(on: boolean): void {
+    spatialVoice.mode = on ? 'ptt' : 'vad';
     if (on === this.view.pushToTalk) return;
     this.patch({ pushToTalk: on });
     this.applyMute();
@@ -212,9 +243,22 @@ export class LobbyVoice {
 
   /** The push-to-talk key went down or up. Harmless when not in PTT mode. */
   setTalking(held: boolean): void {
+    if (held && this.strip?.context.state === 'suspended') {
+      void this.strip.context.resume().catch(() => {});
+    }
+    spatialVoice.setPushToTalk(held);
     if (held === this.view.talking) return;
     this.patch({ talking: held });
     this.applyMute();
+  }
+
+  /** Adjust outgoing microphone gain multiplier (0..2). */
+  setMicGain(gain: number): void {
+    const clamped = Math.max(0, Math.min(2, Number.isFinite(gain) ? gain : 1));
+    if (this.inputGain && this.strip) {
+      this.inputGain.gain.setValueAtTime(clamped, this.strip.context.currentTime);
+    }
+    if (clamped !== this.view.micGain) this.patch({ micGain: clamped });
   }
 
   /** Whether the mic is actually reaching anyone right now. */
@@ -224,6 +268,7 @@ export class LobbyVoice {
 
   setDeafened(deafened: boolean): void {
     this.patch({ deafened });
+    spatialVoice.deafened = deafened;
     for (const link of this.links.values()) {
       if (link.gain) link.gain.gain.value = deafened ? 0 : 1;
     }
@@ -306,7 +351,7 @@ export class LobbyVoice {
     const pc = new RTCPeerConnection(iceConfig());
     const link: Link = { pc, pending: [], gain: null, analyser: null, sink: null };
     this.links.set(id, link);
-    const local = this.stream;
+    const local = this.outboundStream ?? this.stream;
     if (local) for (const track of local.getAudioTracks()) pc.addTrack(track, local);
     pc.onicecandidate = (e) => {
       if (e.candidate) this.sendSignal(id, { kind: 'ice', candidate: e.candidate.toJSON() });
@@ -379,13 +424,20 @@ export class LobbyVoice {
     // `enabled = false` sends silence rather than renegotiating, so toggling it
     // per keypress for push-to-talk costs nothing and cannot drop a link.
     const open = !this.view.muted && (!this.view.pushToTalk || this.view.talking);
-    for (const track of this.stream?.getAudioTracks() ?? []) track.enabled = open;
+    if (this.txGain && this.strip) {
+      this.txGain.gain.setValueAtTime(open ? 1 : 0, this.strip.context.currentTime);
+      for (const track of this.outboundStream?.getAudioTracks() ?? []) track.enabled = open;
+    } else {
+      for (const track of this.stream?.getAudioTracks() ?? []) track.enabled = open;
+    }
   }
 
   private measure(): void {
     const now = performance.now();
     const me = this.state?.you ?? '';
-    if (me && this.localAnalyser && this.transmitting && rms(this.localAnalyser) > SPEAKING_RMS) {
+    const levelRaw = this.localAnalyser && !this.view.muted ? rms(this.localAnalyser) : 0;
+    const micLevel = Math.min(1, Math.round(levelRaw * 600) / 100);
+    if (me && this.localAnalyser && this.transmitting && levelRaw > SPEAKING_RMS) {
       this.lastHeard.set(me, now);
     }
     for (const [id, link] of this.links) {
@@ -395,7 +447,10 @@ export class LobbyVoice {
       .filter(([, t]) => now - t < SPEAKING_HOLD_MS)
       .map(([id]) => id)
       .sort();
-    if (speaking.join() !== this.view.speaking.join()) this.patch({ speaking });
+    const nextPatch: Partial<VoiceView> = {};
+    if (speaking.join() !== this.view.speaking.join()) nextPatch.speaking = speaking;
+    if (Math.abs(micLevel - this.view.micLevel) > 0.02) nextPatch.micLevel = micLevel;
+    if (Object.keys(nextPatch).length > 0) this.patch(nextPatch);
   }
 
   private patch(next: Partial<VoiceView>): void {

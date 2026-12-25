@@ -22,7 +22,9 @@ try:
     import bmesh
     from mathutils import Vector, Matrix, Euler
 except ImportError:
-    print("Error: generate_nuke.py must be run from within Blender (e.g. `blender --background --python ...`)")
+    print(
+        "Error: generate_nuke.py must be run from within Blender (e.g. `blender --background --python ...`)"
+    )
     sys.exit(1)
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -47,7 +49,17 @@ def get_or_create_collection(name):
     return col
 
 
-def create_pbr_material(name, base_color, metallic=0.0, roughness=0.7, emission_color=None, emission_strength=0.0, alpha=1.0, bump_strength=0.0, bump_scale=24.0):
+def create_pbr_material(
+    name,
+    base_color,
+    metallic=0.0,
+    roughness=0.7,
+    emission_color=None,
+    emission_strength=0.0,
+    alpha=1.0,
+    bump_strength=0.0,
+    bump_scale=24.0,
+):
     mat = bpy.data.materials.get(name)
     if mat:
         return mat
@@ -75,7 +87,7 @@ def create_pbr_material(name, base_color, metallic=0.0, roughness=0.7, emission_
             bsdf.inputs["Transmission Weight"].default_value = 1.0 - alpha
         elif "Transmission" in bsdf.inputs:
             bsdf.inputs["Transmission"].default_value = 1.0 - alpha
-        mat.blend_method = 'BLEND'
+        mat.blend_method = "BLEND"
 
     if bump_strength > 0.0:
         tex_coord = nodes.new(type="ShaderNodeTexCoord")
@@ -102,28 +114,150 @@ def setup_materials():
     # rules in glb-surfaces.json can pick out Nuke's concrete and steel without
     # touching another map's `mat_concrete_wall` or `mat_container_red`.
     mats = {}
-    mats["concrete_floor"] = create_pbr_material("mat_nuke_concrete_floor", (0.58, 0.60, 0.62), metallic=0.02, roughness=0.78, bump_strength=0.15, bump_scale=20.0)
-    mats["concrete_dark"] = create_pbr_material("mat_nuke_concrete_dark", (0.38, 0.40, 0.42), metallic=0.04, roughness=0.82, bump_strength=0.18, bump_scale=18.0)
-    mats["concrete_wall"] = create_pbr_material("mat_nuke_concrete_wall", (0.72, 0.74, 0.76), metallic=0.01, roughness=0.82, bump_strength=0.14, bump_scale=22.0)
-    mats["hazard_yellow"] = create_pbr_material("mat_nuke_hazard_yellow", (0.88, 0.76, 0.12), metallic=0.45, roughness=0.35, bump_strength=0.08, bump_scale=30.0)
-    mats["hazard_black"] = create_pbr_material("mat_nuke_hazard_black", (0.16, 0.16, 0.18), metallic=0.2, roughness=0.6, bump_strength=0.08, bump_scale=30.0)
-    mats["steel_industrial"] = create_pbr_material("mat_nuke_steel_industrial", (0.42, 0.45, 0.48), metallic=0.85, roughness=0.35, bump_strength=0.12, bump_scale=32.0)
-    mats["steel_dark"] = create_pbr_material("mat_nuke_steel_dark", (0.24, 0.26, 0.28), metallic=0.90, roughness=0.30, bump_strength=0.12, bump_scale=32.0)
-    mats["steel_grate"] = create_pbr_material("mat_nuke_steel_grate", (0.46, 0.48, 0.50), metallic=0.80, roughness=0.40, bump_strength=0.20, bump_scale=40.0)
-    mats["reactor_glow_cyan"] = create_pbr_material("mat_nuke_reactor_glow_cyan", (0.10, 0.88, 0.98), emission_color=(0.10, 0.88, 0.98), emission_strength=6.0)
-    mats["reactor_hull"] = create_pbr_material("mat_nuke_reactor_hull", (0.30, 0.34, 0.38), metallic=0.82, roughness=0.28, bump_strength=0.15, bump_scale=24.0)
-    mats["coolant_blue"] = create_pbr_material("mat_nuke_coolant_blue", (0.18, 0.40, 0.75), metallic=0.6, roughness=0.35)
-    mats["pipe_yellow"] = create_pbr_material("mat_nuke_pipe_yellow", (0.85, 0.68, 0.10), metallic=0.5, roughness=0.4, bump_strength=0.08, bump_scale=28.0)
-    mats["container_red"] = create_pbr_material("mat_nuke_container_red", (0.68, 0.18, 0.14), metallic=0.35, roughness=0.55, bump_strength=0.15, bump_scale=25.0)
-    mats["container_blue"] = create_pbr_material("mat_nuke_container_blue", (0.16, 0.30, 0.60), metallic=0.35, roughness=0.55, bump_strength=0.15, bump_scale=25.0)
-    mats["container_green"] = create_pbr_material("mat_nuke_container_green", (0.18, 0.45, 0.26), metallic=0.35, roughness=0.55, bump_strength=0.15, bump_scale=25.0)
-    mats["wood_crate"] = create_pbr_material("mat_nuke_wood_crate", (0.54, 0.40, 0.26), metallic=0.0, roughness=0.65, bump_strength=0.25, bump_scale=14.0)
-    mats["light_fluor"] = create_pbr_material("mat_nuke_light_fluor", (0.95, 0.98, 1.0), emission_color=(0.95, 0.98, 1.0), emission_strength=4.0)
-    mats["insulator_ceramic"] = create_pbr_material("mat_nuke_insulator_ceramic", (0.65, 0.38, 0.25), metallic=0.1, roughness=0.3)
-    mats["glass_window"] = create_pbr_material("mat_nuke_glass_window", (0.80, 0.92, 0.98), metallic=0.05, roughness=0.05, alpha=0.32)
+    mats["concrete_floor"] = create_pbr_material(
+        "mat_nuke_concrete_floor",
+        (0.58, 0.60, 0.62),
+        metallic=0.02,
+        roughness=0.78,
+        bump_strength=0.15,
+        bump_scale=20.0,
+    )
+    mats["concrete_dark"] = create_pbr_material(
+        "mat_nuke_concrete_dark",
+        (0.38, 0.40, 0.42),
+        metallic=0.04,
+        roughness=0.82,
+        bump_strength=0.18,
+        bump_scale=18.0,
+    )
+    mats["concrete_wall"] = create_pbr_material(
+        "mat_nuke_concrete_wall",
+        (0.72, 0.74, 0.76),
+        metallic=0.01,
+        roughness=0.82,
+        bump_strength=0.14,
+        bump_scale=22.0,
+    )
+    mats["hazard_yellow"] = create_pbr_material(
+        "mat_nuke_hazard_yellow",
+        (0.88, 0.76, 0.12),
+        metallic=0.45,
+        roughness=0.35,
+        bump_strength=0.08,
+        bump_scale=30.0,
+    )
+    mats["hazard_black"] = create_pbr_material(
+        "mat_nuke_hazard_black",
+        (0.16, 0.16, 0.18),
+        metallic=0.2,
+        roughness=0.6,
+        bump_strength=0.08,
+        bump_scale=30.0,
+    )
+    mats["steel_industrial"] = create_pbr_material(
+        "mat_nuke_steel_industrial",
+        (0.42, 0.45, 0.48),
+        metallic=0.85,
+        roughness=0.35,
+        bump_strength=0.12,
+        bump_scale=32.0,
+    )
+    mats["steel_dark"] = create_pbr_material(
+        "mat_nuke_steel_dark",
+        (0.24, 0.26, 0.28),
+        metallic=0.90,
+        roughness=0.30,
+        bump_strength=0.12,
+        bump_scale=32.0,
+    )
+    mats["steel_grate"] = create_pbr_material(
+        "mat_nuke_steel_grate",
+        (0.46, 0.48, 0.50),
+        metallic=0.80,
+        roughness=0.40,
+        bump_strength=0.20,
+        bump_scale=40.0,
+    )
+    mats["reactor_glow_cyan"] = create_pbr_material(
+        "mat_nuke_reactor_glow_cyan",
+        (0.10, 0.88, 0.98),
+        emission_color=(0.10, 0.88, 0.98),
+        emission_strength=6.0,
+    )
+    mats["reactor_hull"] = create_pbr_material(
+        "mat_nuke_reactor_hull",
+        (0.30, 0.34, 0.38),
+        metallic=0.82,
+        roughness=0.28,
+        bump_strength=0.15,
+        bump_scale=24.0,
+    )
+    mats["coolant_blue"] = create_pbr_material(
+        "mat_nuke_coolant_blue", (0.18, 0.40, 0.75), metallic=0.6, roughness=0.35
+    )
+    mats["pipe_yellow"] = create_pbr_material(
+        "mat_nuke_pipe_yellow",
+        (0.85, 0.68, 0.10),
+        metallic=0.5,
+        roughness=0.4,
+        bump_strength=0.08,
+        bump_scale=28.0,
+    )
+    mats["container_red"] = create_pbr_material(
+        "mat_nuke_container_red",
+        (0.68, 0.18, 0.14),
+        metallic=0.35,
+        roughness=0.55,
+        bump_strength=0.15,
+        bump_scale=25.0,
+    )
+    mats["container_blue"] = create_pbr_material(
+        "mat_nuke_container_blue",
+        (0.16, 0.30, 0.60),
+        metallic=0.35,
+        roughness=0.55,
+        bump_strength=0.15,
+        bump_scale=25.0,
+    )
+    mats["container_green"] = create_pbr_material(
+        "mat_nuke_container_green",
+        (0.18, 0.45, 0.26),
+        metallic=0.35,
+        roughness=0.55,
+        bump_strength=0.15,
+        bump_scale=25.0,
+    )
+    mats["wood_crate"] = create_pbr_material(
+        "mat_nuke_wood_crate",
+        (0.54, 0.40, 0.26),
+        metallic=0.0,
+        roughness=0.65,
+        bump_strength=0.25,
+        bump_scale=14.0,
+    )
+    mats["light_fluor"] = create_pbr_material(
+        "mat_nuke_light_fluor",
+        (0.95, 0.98, 1.0),
+        emission_color=(0.95, 0.98, 1.0),
+        emission_strength=4.0,
+    )
+    mats["insulator_ceramic"] = create_pbr_material(
+        "mat_nuke_insulator_ceramic", (0.65, 0.38, 0.25), metallic=0.1, roughness=0.3
+    )
+    mats["glass_window"] = create_pbr_material(
+        "mat_nuke_glass_window",
+        (0.80, 0.92, 0.98),
+        metallic=0.05,
+        roughness=0.05,
+        alpha=0.32,
+    )
     # The rule-placed clutter's own: steel drums and sandbags.
-    mats["drum_blue"] = create_pbr_material("mat_nuke_drum_blue", (0.20, 0.32, 0.52), metallic=0.55, roughness=0.5)
-    mats["sandbag"] = create_pbr_material("mat_nuke_sandbag", (0.56, 0.50, 0.38), metallic=0.0, roughness=0.9)
+    mats["drum_blue"] = create_pbr_material(
+        "mat_nuke_drum_blue", (0.20, 0.32, 0.52), metallic=0.55, roughness=0.5
+    )
+    mats["sandbag"] = create_pbr_material(
+        "mat_nuke_sandbag", (0.56, 0.50, 0.38), metallic=0.0, roughness=0.9
+    )
     return mats
 
 
@@ -157,7 +291,7 @@ def add_cylinder(collection, name, center, radius, height, material, segments=16
         segments=segments,
         radius1=radius,
         radius2=radius,
-        depth=height
+        depth=height,
     )
     bmesh.ops.translate(bm, vec=Vector(center), verts=bm.verts)
     bm.to_mesh(mesh)
@@ -168,7 +302,9 @@ def add_cylinder(collection, name, center, radius, height, material, segments=16
     return obj
 
 
-def add_pipe_run(collection, name_prefix, start, end, radius, material, has_flanges=True):
+def add_pipe_run(
+    collection, name_prefix, start, end, radius, material, has_flanges=True
+):
     """Adds a realistic industrial piping segment with mounting flanges."""
     p1 = Vector(start)
     p2 = Vector(end)
@@ -190,7 +326,7 @@ def add_pipe_run(collection, name_prefix, start, end, radius, material, has_flan
         segments=12,
         radius1=radius,
         radius2=radius,
-        depth=length
+        depth=length,
     )
     # Default cylinder is along Z, orient towards diff
     z_axis = Vector((0, 0, 1))
@@ -207,7 +343,15 @@ def add_pipe_run(collection, name_prefix, start, end, radius, material, has_flan
         # Add bolted flanges at 1/4 and 3/4 length
         for t in [0.25, 0.75]:
             pos = p1 + diff * t
-            add_cylinder(collection, f"{name_prefix}_Flange_{int(t*100)}_NonCol", pos, radius * 1.5, 0.12, material, segments=12)
+            add_cylinder(
+                collection,
+                f"{name_prefix}_Flange_{int(t * 100)}_NonCol",
+                pos,
+                radius * 1.5,
+                0.12,
+                material,
+                segments=12,
+            )
 
 
 def add_shipping_container(collection, name_prefix, center, material, mats):
@@ -222,79 +366,223 @@ def add_shipping_container(collection, name_prefix, center, material, mats):
     L, W, H = 6.0, 2.44, 2.59
 
     # Base box
-    add_box(collection, f"{name_prefix}_Body", (cx, cy, cz + H * 0.5), (L, W, H), material)
+    add_box(
+        collection, f"{name_prefix}_Body", (cx, cy, cz + H * 0.5), (L, W, H), material
+    )
 
     # Corrugated side ribs (decorative NonCol)
     num_ribs = 9
     for i in range(num_ribs):
         rx = cx - L * 0.45 + (L * 0.9 / (num_ribs - 1)) * i
-        add_box(collection, f"{name_prefix}_RibL_{i}_NonCol", (rx, cy - W * 0.51, cz + H * 0.5), (0.1, 0.08, H * 0.94), material)
-        add_box(collection, f"{name_prefix}_RibR_{i}_NonCol", (rx, cy + W * 0.51, cz + H * 0.5), (0.1, 0.08, H * 0.94), material)
+        add_box(
+            collection,
+            f"{name_prefix}_RibL_{i}_NonCol",
+            (rx, cy - W * 0.51, cz + H * 0.5),
+            (0.1, 0.08, H * 0.94),
+            material,
+        )
+        add_box(
+            collection,
+            f"{name_prefix}_RibR_{i}_NonCol",
+            (rx, cy + W * 0.51, cz + H * 0.5),
+            (0.1, 0.08, H * 0.94),
+            material,
+        )
 
     # Corner casting blocks
     for dx in [-L * 0.48, L * 0.48]:
         for dy in [-W * 0.48, W * 0.48]:
             for dz in [0.15, H - 0.15]:
-                add_box(collection, f"{name_prefix}_Cast_NonCol", (cx + dx, cy + dy, cz + dz), (0.24, 0.24, 0.28), mats["steel_dark"])
+                add_box(
+                    collection,
+                    f"{name_prefix}_Cast_NonCol",
+                    (cx + dx, cy + dy, cz + dz),
+                    (0.24, 0.24, 0.28),
+                    mats["steel_dark"],
+                )
 
     # Rear door locking cam rods
     for rod_dy in [-W * 0.2, W * 0.2]:
-        add_cylinder(collection, f"{name_prefix}_LockRod_NonCol", (cx - L * 0.51, cy + rod_dy, cz + H * 0.5), 0.04, H * 0.88, mats["steel_industrial"], segments=8)
+        add_cylinder(
+            collection,
+            f"{name_prefix}_LockRod_NonCol",
+            (cx - L * 0.51, cy + rod_dy, cz + H * 0.5),
+            0.04,
+            H * 0.88,
+            mats["steel_industrial"],
+            segments=8,
+        )
 
 
 def add_gantry_crane(collection, mats):
     """Overhead industrial gantry crane across Site A ceiling."""
     # Main twin I-beams across the ceiling span from X=24 to X=48 at Y=40, Z=6.8
     span_len = 24.0
-    add_box(collection, "Gantry_Beam_A", (36.0, 39.5, 6.8), (span_len, 0.4, 0.8), mats["hazard_yellow"])
-    add_box(collection, "Gantry_Beam_B", (36.0, 40.5, 6.8), (span_len, 0.4, 0.8), mats["hazard_yellow"])
+    add_box(
+        collection,
+        "Gantry_Beam_A",
+        (36.0, 39.5, 6.8),
+        (span_len, 0.4, 0.8),
+        mats["hazard_yellow"],
+    )
+    add_box(
+        collection,
+        "Gantry_Beam_B",
+        (36.0, 40.5, 6.8),
+        (span_len, 0.4, 0.8),
+        mats["hazard_yellow"],
+    )
 
     # End carriages running along North/South support rails
-    add_box(collection, "Gantry_Carriage_W", (24.2, 40.0, 6.8), (0.8, 2.6, 0.9), mats["hazard_black"])
-    add_box(collection, "Gantry_Carriage_E", (47.8, 40.0, 6.8), (0.8, 2.6, 0.9), mats["hazard_black"])
+    add_box(
+        collection,
+        "Gantry_Carriage_W",
+        (24.2, 40.0, 6.8),
+        (0.8, 2.6, 0.9),
+        mats["hazard_black"],
+    )
+    add_box(
+        collection,
+        "Gantry_Carriage_E",
+        (47.8, 40.0, 6.8),
+        (0.8, 2.6, 0.9),
+        mats["hazard_black"],
+    )
 
     # Central motorized trolley
-    add_box(collection, "Gantry_Trolley", (36.0, 40.0, 6.4), (2.2, 2.0, 0.6), mats["hazard_yellow"])
-    add_box(collection, "Gantry_Motor_Housing_NonCol", (36.0, 39.0, 6.7), (1.4, 0.8, 0.7), mats["steel_dark"])
+    add_box(
+        collection,
+        "Gantry_Trolley",
+        (36.0, 40.0, 6.4),
+        (2.2, 2.0, 0.6),
+        mats["hazard_yellow"],
+    )
+    add_box(
+        collection,
+        "Gantry_Motor_Housing_NonCol",
+        (36.0, 39.0, 6.7),
+        (1.4, 0.8, 0.7),
+        mats["steel_dark"],
+    )
 
     # Steel hoist wire cables hanging down to hook block (decorative NonCol)
-    add_cylinder(collection, "Gantry_Cable_1_NonCol", (35.6, 40.0, 5.0), 0.03, 2.4, mats["steel_industrial"], segments=6)
-    add_cylinder(collection, "Gantry_Cable_2_NonCol", (36.4, 40.0, 5.0), 0.03, 2.4, mats["steel_industrial"], segments=6)
+    add_cylinder(
+        collection,
+        "Gantry_Cable_1_NonCol",
+        (35.6, 40.0, 5.0),
+        0.03,
+        2.4,
+        mats["steel_industrial"],
+        segments=6,
+    )
+    add_cylinder(
+        collection,
+        "Gantry_Cable_2_NonCol",
+        (36.4, 40.0, 5.0),
+        0.03,
+        2.4,
+        mats["steel_industrial"],
+        segments=6,
+    )
 
     # Pulley block and heavy lifting hook
-    add_box(collection, "Gantry_HookBlock", (36.0, 40.0, 3.7), (0.8, 0.6, 0.8), mats["hazard_black"])
-    add_cylinder(collection, "Gantry_HookRing_NonCol", (36.0, 40.0, 3.1), 0.25, 0.4, mats["steel_industrial"], segments=10)
+    add_box(
+        collection,
+        "Gantry_HookBlock",
+        (36.0, 40.0, 3.7),
+        (0.8, 0.6, 0.8),
+        mats["hazard_black"],
+    )
+    add_cylinder(
+        collection,
+        "Gantry_HookRing_NonCol",
+        (36.0, 40.0, 3.1),
+        0.25,
+        0.4,
+        mats["steel_industrial"],
+        segments=10,
+    )
 
     # Strobe warning light on trolley
-    add_cylinder(collection, "Gantry_Warning_Strobe_NonCol", (36.0, 40.0, 6.8), 0.14, 0.24, mats["hazard_yellow"], segments=8)
+    add_cylinder(
+        collection,
+        "Gantry_Warning_Strobe_NonCol",
+        (36.0, 40.0, 6.8),
+        0.14,
+        0.24,
+        mats["hazard_yellow"],
+        segments=8,
+    )
 
 
 def add_substation(collection, mats):
     """Outdoor high-voltage electrical substation with transformer and insulator bushings."""
     cx, cy, cz = 18.0, 52.0, 0.0
     # Concrete gravel pad
-    add_box(collection, "Substation_Pad", (cx, cy, cz + 0.15), (7.0, 8.0, 0.3), mats["concrete_dark"])
+    add_box(
+        collection,
+        "Substation_Pad",
+        (cx, cy, cz + 0.15),
+        (7.0, 8.0, 0.3),
+        mats["concrete_dark"],
+    )
 
     # Main transformer tank (3.2m x 2.2m x 2.4m)
-    add_box(collection, "Transformer_MainTank", (cx, cy, cz + 1.5), (3.2, 2.2, 2.4), mats["steel_dark"])
+    add_box(
+        collection,
+        "Transformer_MainTank",
+        (cx, cy, cz + 1.5),
+        (3.2, 2.2, 2.4),
+        mats["steel_dark"],
+    )
 
     # External oil cooling radiators on sides
     for side_x in [-1.8, 1.8]:
         for fin in range(6):
             fy = cy - 0.8 + fin * 0.32
-            add_box(collection, f"Transformer_Fin_{side_x}_{fin}_NonCol", (cx + side_x, fy, cz + 1.5), (0.35, 0.05, 1.8), mats["steel_industrial"])
+            add_box(
+                collection,
+                f"Transformer_Fin_{side_x}_{fin}_NonCol",
+                (cx + side_x, fy, cz + 1.5),
+                (0.35, 0.05, 1.8),
+                mats["steel_industrial"],
+            )
 
     # Conservator oil tank drum on top
-    add_cylinder(collection, "Transformer_Drum_NonCol", (cx, cy, cz + 2.9), 0.45, 2.6, mats["steel_dark"], segments=12)
+    add_cylinder(
+        collection,
+        "Transformer_Drum_NonCol",
+        (cx, cy, cz + 2.9),
+        0.45,
+        2.6,
+        mats["steel_dark"],
+        segments=12,
+    )
 
     # High-voltage ceramic insulator bushings with ribbed skirts
     for bx in [-0.8, 0.0, 0.8]:
         b_pos = (cx + bx, cy + 0.6, cz + 3.2)
-        add_cylinder(collection, f"Bushing_Post_{bx}_NonCol", b_pos, 0.12, 0.9, mats["insulator_ceramic"], segments=10)
+        add_cylinder(
+            collection,
+            f"Bushing_Post_{bx}_NonCol",
+            b_pos,
+            0.12,
+            0.9,
+            mats["insulator_ceramic"],
+            segments=10,
+        )
         # Ribbed skirts
         for skirt in range(3):
             skirt_pos = (cx + bx, cy + 0.6, cz + 2.9 + skirt * 0.22)
-            add_cylinder(collection, f"Bushing_Skirt_{bx}_{skirt}_NonCol", skirt_pos, 0.24, 0.06, mats["insulator_ceramic"], segments=10)
+            add_cylinder(
+                collection,
+                f"Bushing_Skirt_{bx}_{skirt}_NonCol",
+                skirt_pos,
+                0.24,
+                0.06,
+                mats["insulator_ceramic"],
+                segments=10,
+            )
 
 
 # ---------------------------------------------------------------------------
@@ -420,8 +708,16 @@ def build_site_a_upper_hall(col, mats):
     )
     # West: the door to the yard, and at the south end, at the wall's foot, the
     # vent (see below).
-    add_box(col, "SiteA_Wall_W_S", (22.0, 29.1, 4.0), (1.2, 2.2, 8.0), mats["concrete_wall"])
-    add_box(col, "SiteA_Wall_W_Vent_Lintel", (22.0, 31.0, 5.2), (1.2, 1.6, 5.6), mats["concrete_wall"])
+    add_box(
+        col, "SiteA_Wall_W_S", (22.0, 29.1, 4.0), (1.2, 2.2, 8.0), mats["concrete_wall"]
+    )
+    add_box(
+        col,
+        "SiteA_Wall_W_Vent_Lintel",
+        (22.0, 31.0, 5.2),
+        (1.2, 1.6, 5.6),
+        mats["concrete_wall"],
+    )
     add_wall_with_door(
         col,
         "SiteA_Wall_W",
@@ -631,7 +927,17 @@ def build_site_b_lower_silo(col, mats):
     # The stairs climb north up the east wall, straight to the north door, so a
     # body leaving B toward A (or a bot steering at A) walks onto their foot and
     # not into their side.
-    add_stairs(col, "SiteB_Stairs", (19.9, 32.4, -4.5), 3.0, 4.5, 7.0, 15, "+y", mats["concrete_floor"])
+    add_stairs(
+        col,
+        "SiteB_Stairs",
+        (19.9, 32.4, -4.5),
+        3.0,
+        4.5,
+        7.0,
+        15,
+        "+y",
+        mats["concrete_floor"],
+    )
 
     # The reactor: a solid pillar in the room, with its glow band and pipes.
     rx, ry = 13.5, 28.5
@@ -782,10 +1088,21 @@ def build_connecting_ramps_and_vents(col, mats):
     # where the west yard drops 2 m onto the ramp. One way: too high to climb
     # back. Without it the ramp room was 20 m of wall between the yard and B.
     add_box(
-        col, "Ramp_Wall_W_Low", (16.0, 13.7, -2.45), (1.2, 11.4, 4.9), mats["concrete_wall"]
+        col,
+        "Ramp_Wall_W_Low",
+        (16.0, 13.7, -2.45),
+        (1.2, 11.4, 4.9),
+        mats["concrete_wall"],
     )
     add_wall_with_door(
-        col, "Ramp_Wall_W", (16.0, 13.7, 1.95), (1.2, 11.4, 3.9), mats["concrete_wall"], 17.5, 2.6, 3.2
+        col,
+        "Ramp_Wall_W",
+        (16.0, 13.7, 1.95),
+        (1.2, 11.4, 3.9),
+        mats["concrete_wall"],
+        17.5,
+        2.6,
+        3.2,
     )
     add_box(
         col, "Ramp_Roof", (19.0, 13.7, 3.7), (7.2, 11.4, 0.4), mats["concrete_dark"]
@@ -802,30 +1119,102 @@ def build_connecting_ramps_and_vents(col, mats):
 
 def build_outside_yard(col, mats):
     """Outside Yard with Silo tower, shipping containers, electrical substation, and Garage."""
-    # Silo Tower at (16.0, 20.0, 0.0)
-    add_cylinder(col, "Outside_Silo_Base", (9.5, 15.0, 3.0), radius=2.8, height=6.0, material=mats["concrete_wall"], segments=24)
-    add_cylinder(col, "Outside_Silo_Dome", (9.5, 15.0, 6.3), radius=2.6, height=0.8, material=mats["hazard_yellow"], segments=20)
-    # Silo external safety cage ladder (NonCol)
-    for step in range(12):
-        sz = 0.5 + step * 0.45
-        add_box(col, f"Silo_Ladder_Rung_{step}_NonCol", (12.4, 15.0, sz), (0.05, 0.6, 0.04), mats["hazard_yellow"])
+    # Silo Tower (9.5, 15.0) — flat standable cap + south-face climbable ladder
+    add_cylinder(
+        col,
+        "Outside_Silo_Base",
+        (9.5, 15.0, 3.0),
+        radius=2.8,
+        height=6.0,
+        material=mats["concrete_wall"],
+        segments=24,
+    )
+    add_cylinder(
+        col,
+        "Outside_Silo_Dome",
+        (9.5, 15.0, 6.08),
+        radius=2.7,
+        height=0.16,
+        material=mats["hazard_yellow"],
+        segments=24,
+    )
+    # Silo south-face ladder rungs & side rails (paired with ladder entity in hd_nuke.json)
+    add_box(
+        col,
+        "Silo_Ladder_Rail_W_NonCol",
+        (9.18, 12.15, 3.05),
+        (0.05, 0.05, 6.1),
+        mats["hazard_yellow"],
+    )
+    add_box(
+        col,
+        "Silo_Ladder_Rail_E_NonCol",
+        (9.82, 12.15, 3.05),
+        (0.05, 0.05, 6.1),
+        mats["hazard_yellow"],
+    )
+    for step in range(13):
+        sz = 0.45 + step * 0.45
+        add_box(
+            col,
+            f"Silo_Ladder_Rung_{step}_NonCol",
+            (9.5, 12.15, sz),
+            (0.64, 0.05, 0.04),
+            mats["hazard_yellow"],
+        )
 
     # Red, Blue, and Green Shipping Containers in Yard
-    add_shipping_container(col, "Container_Red_1", (28.0, 9.0, 0.0), mats["container_red"], mats)
-    add_shipping_container(col, "Container_Blue_1", (11.0, 44.5, 0.0), mats["container_blue"], mats)
-    add_shipping_container(col, "Container_Green_1", (10.5, 54.0, 0.0), mats["container_green"], mats)
+    add_shipping_container(
+        col, "Container_Red_1", (28.0, 9.0, 0.0), mats["container_red"], mats
+    )
+    add_shipping_container(
+        col, "Container_Blue_1", (11.0, 44.5, 0.0), mats["container_blue"], mats
+    )
+    add_shipping_container(
+        col, "Container_Green_1", (10.5, 54.0, 0.0), mats["container_green"], mats
+    )
 
     # Electrical Substation in North Yard
     add_substation(col, mats)
 
     # Garage Structure at East Yard (X: 52..60, Y: 40..52, Z: 0..5.0)
-    add_box(col, "Garage_Building", (56.0, 46.0, 2.5), (8.0, 12.0, 5.0), mats["concrete_wall"])
-    add_box(col, "Garage_Door_Frame", (51.8, 46.0, 2.0), (0.4, 4.0, 4.0), mats["hazard_yellow"])
-    add_box(col, "Garage_Rollup_Door", (52.0, 46.0, 2.0), (0.1, 3.8, 3.8), mats["steel_grate"])
+    add_box(
+        col,
+        "Garage_Building",
+        (56.0, 46.0, 2.5),
+        (8.0, 12.0, 5.0),
+        mats["concrete_wall"],
+    )
+    add_box(
+        col,
+        "Garage_Door_Frame",
+        (51.8, 46.0, 2.0),
+        (0.4, 4.0, 4.0),
+        mats["hazard_yellow"],
+    )
+    add_box(
+        col,
+        "Garage_Rollup_Door",
+        (52.0, 46.0, 2.0),
+        (0.1, 3.8, 3.8),
+        mats["steel_grate"],
+    )
 
     # Forklift / wooden pallets near Garage
-    add_box(col, "Yard_Pallet_Stack_1", (47.5, 30.0, 0.4), (2.0, 2.0, 0.8), mats["wood_crate"])
-    add_box(col, "Yard_Pallet_Stack_2", (53.5, 30.0, 0.6), (1.8, 1.8, 1.2), mats["wood_crate"])
+    add_box(
+        col,
+        "Yard_Pallet_Stack_1",
+        (47.5, 30.0, 0.4),
+        (2.0, 2.0, 0.8),
+        mats["wood_crate"],
+    )
+    add_box(
+        col,
+        "Yard_Pallet_Stack_2",
+        (53.5, 30.0, 0.6),
+        (1.8, 1.8, 1.2),
+        mats["wood_crate"],
+    )
 
 
 def build_layout_revision(col, mats):
@@ -842,42 +1231,111 @@ def build_layout_revision(col, mats):
     and not straight across the yard from T spawn. T's other way into A is the
     east door, from outside.
     """
-    add_wall_with_door(col, "Lobby_Wall_S", (35.3, 21.9, 2.0), (25.4, 0.6, 4.0), mats["concrete_wall"], 25.5, 3.0, 3.2)
-    add_box(col, "Lobby_Roof", (35.45, 24.5, 4.2), (25.7, 5.8, 0.4), mats["concrete_dark"])
+    add_wall_with_door(
+        col,
+        "Lobby_Wall_S",
+        (35.3, 21.9, 2.0),
+        (25.4, 0.6, 4.0),
+        mats["concrete_wall"],
+        25.5,
+        3.0,
+        3.2,
+    )
+    add_box(
+        col, "Lobby_Roof", (35.45, 24.5, 4.2), (25.7, 5.8, 0.4), mats["concrete_dark"]
+    )
     for lx in (28.0, 36.0, 44.0):
-        add_box(col, f"Lobby_Light_Fluor_{int(lx)}_NonCol", (lx, 24.5, 3.85), (2.4, 0.6, 0.2), mats["light_fluor"])
+        add_box(
+            col,
+            f"Lobby_Light_Fluor_{int(lx)}_NonCol",
+            (lx, 24.5, 3.85),
+            (2.4, 0.6, 0.2),
+            mats["light_fluor"],
+        )
 
     barriers = [(44.0, 20.0, 0.0), (54.0, 26.0, 0.0), (12.0, 48.0, 90.0)]
     for i, (x, y, yaw) in enumerate(barriers):
         sx, sy = (3.0, 0.6) if yaw == 0.0 else (0.6, 3.0)
-        add_box(col, f"Jersey_Barrier_{i}", (x, y, 0.45), (sx, sy, 0.9), mats["concrete_floor"])
-        add_box(col, f"Jersey_Barrier_{i}_Stripe_NonCol", (x, y, 0.72), (sx + 0.02, sy + 0.02, 0.14), mats["hazard_yellow"])
-    add_shipping_container(col, "Container_Red_2", (58.0, 16.0, 0.0), mats["container_red"], mats)
-    add_shipping_container(col, "Container_Blue_2", (58.0, 16.0, 2.59), mats["container_blue"], mats)
+        add_box(
+            col,
+            f"Jersey_Barrier_{i}",
+            (x, y, 0.45),
+            (sx, sy, 0.9),
+            mats["concrete_floor"],
+        )
+        add_box(
+            col,
+            f"Jersey_Barrier_{i}_Stripe_NonCol",
+            (x, y, 0.72),
+            (sx + 0.02, sy + 0.02, 0.14),
+            mats["hazard_yellow"],
+        )
+    add_shipping_container(
+        col, "Container_Red_2", (58.0, 16.0, 0.0), mats["container_red"], mats
+    )
+    add_shipping_container(
+        col, "Container_Blue_2", (58.0, 16.0, 2.59), mats["container_blue"], mats
+    )
 
-    for i, (x, y) in enumerate(((42.0, 34.0), (43.3, 34.0), (42.6, 35.3), (30.0, 46.0), (31.3, 46.0))):
-        add_box(col, f"SiteA_Crate_{i}", (x, y, 0.6), (1.2, 1.2, 1.2), mats["wood_crate"])
-    add_box(col, "SiteA_Crate_Top", (42.6, 34.6, 1.7), (1.1, 1.1, 1.0), mats["wood_crate"])
+    # 4-cube step crate beside Red Container (0 -> 4 -> 8 cubes = solo climb onto Red)
+    add_box(
+        col,
+        "Yard_Red_Boost_Crate",
+        (28.0, 7.1, 0.65),
+        (1.4, 1.4, 1.3),
+        mats["wood_crate"],
+    )
+    # 5-cube crouch-jump crate in Site A hall
+    add_box(
+        col,
+        "SiteA_Squeaky_Boost",
+        (35.2, 34.8, 0.8),
+        (1.2, 1.2, 1.6),
+        mats["wood_crate"],
+    )
+
+    for i, (x, y) in enumerate(
+        ((42.0, 34.0), (43.3, 34.0), (42.6, 35.3), (30.0, 46.0), (31.3, 46.0))
+    ):
+        add_box(
+            col, f"SiteA_Crate_{i}", (x, y, 0.6), (1.2, 1.2, 1.2), mats["wood_crate"]
+        )
+    add_box(
+        col, "SiteA_Crate_Top", (42.6, 34.6, 1.7), (1.1, 1.1, 1.0), mats["wood_crate"]
+    )
 
 
 def build_dressing_and_lights(col, mats):
     """Pipes, striping and lamps; then the sky."""
     # Hazard striping on the hall's door reveals and the perimeter's foot.
-    add_boxes(col, "Hazard_Door_Stripes_NonCol", [
-        ((30.0 - 1.85, 52.0, 1.6), (0.2, 1.3, 3.2)), ((30.0 + 1.85, 52.0, 1.6), (0.2, 1.3, 3.2)),
-        ((40.0 - 1.85, 28.0, 1.6), (0.2, 1.3, 3.2)), ((40.0 + 1.85, 28.0, 1.6), (0.2, 1.3, 3.2)),
-        ((22.0, 44.0 - 1.85, 1.6), (1.3, 0.2, 3.2)), ((22.0, 44.0 + 1.85, 1.6), (1.3, 0.2, 3.2)),
-        ((50.0, 34.0 - 1.6, 1.6), (1.3, 0.2, 3.2)), ((50.0, 34.0 + 1.6, 1.6), (1.3, 0.2, 3.2)),
-        ((25.5 - 1.6, 21.9, 1.6), (0.2, 0.7, 3.2)), ((25.5 + 1.6, 21.9, 1.6), (0.2, 0.7, 3.2)),
-        ((19.8 - 1.5, 40.0, 1.6), (0.2, 1.3, 3.2)), ((19.8 + 1.5, 40.0, 1.6), (0.2, 1.3, 3.2)),
-    ], mats["hazard_yellow"])
+    add_boxes(
+        col,
+        "Hazard_Door_Stripes_NonCol",
+        [
+            ((30.0 - 1.85, 52.0, 1.6), (0.2, 1.3, 3.2)),
+            ((30.0 + 1.85, 52.0, 1.6), (0.2, 1.3, 3.2)),
+            ((40.0 - 1.85, 28.0, 1.6), (0.2, 1.3, 3.2)),
+            ((40.0 + 1.85, 28.0, 1.6), (0.2, 1.3, 3.2)),
+            ((22.0, 44.0 - 1.85, 1.6), (1.3, 0.2, 3.2)),
+            ((22.0, 44.0 + 1.85, 1.6), (1.3, 0.2, 3.2)),
+            ((50.0, 34.0 - 1.6, 1.6), (1.3, 0.2, 3.2)),
+            ((50.0, 34.0 + 1.6, 1.6), (1.3, 0.2, 3.2)),
+            ((25.5 - 1.6, 21.9, 1.6), (0.2, 0.7, 3.2)),
+            ((25.5 + 1.6, 21.9, 1.6), (0.2, 0.7, 3.2)),
+            ((19.8 - 1.5, 40.0, 1.6), (0.2, 1.3, 3.2)),
+            ((19.8 + 1.5, 40.0, 1.6), (0.2, 1.3, 3.2)),
+        ],
+        mats["hazard_yellow"],
+    )
     walls = [
         ((35.0, 4.0, 6.0), (62.0, 1.2, 12.0)),
         ((35.0, 66.0, 6.0), (62.0, 1.2, 12.0)),
         ((66.0, 35.0, 6.0), (1.2, 62.0, 12.0)),
         ((4.0, 35.0, 6.0), (1.2, 62.0, 12.0)),
     ]
-    add_plinths(col, "Trim_Kerb_NonCol", walls, mats["concrete_dark"], height=0.35, proud=0.12)
+    add_plinths(
+        col, "Trim_Kerb_NonCol", walls, mats["concrete_dark"], height=0.35, proud=0.12
+    )
 
     # Pipe runs along the outside of the hall, on brackets.
     pipes, brackets = [], []
@@ -890,9 +1348,21 @@ def build_dressing_and_lights(col, mats):
     add_boxes(col, "Pipe_Brackets_NonCol", brackets, mats["steel_dark"])
 
     # Yard floodlights: a pole, a head, a light each.
-    sodium = maplib.make_material("mat_nuke_light_sodium_glow", (1.0, 0.78, 0.42), emission=(1.0, 0.72, 0.35), strength=6.0)
+    sodium = maplib.make_material(
+        "mat_nuke_light_sodium_glow",
+        (1.0, 0.78, 0.42),
+        emission=(1.0, 0.72, 0.35),
+        strength=6.0,
+    )
     poles, heads = [], []
-    for x, y in ((12.0, 12.0), (58.0, 12.0), (10.0, 60.0), (60.0, 58.0), (28.0, 18.0), (48.0, 58.0)):
+    for x, y in (
+        (12.0, 12.0),
+        (58.0, 12.0),
+        (10.0, 60.0),
+        (60.0, 58.0),
+        (28.0, 18.0),
+        (48.0, 58.0),
+    ):
         poles.append(((x, y, 3.5), (0.22, 0.22, 7.0)))
         heads.append(((x, y, 7.05), (0.9, 0.5, 0.18)))
         add_light((x, y, 6.6), color=(255, 200, 140), radius=11.0, intensity=1.6)
@@ -901,14 +1371,27 @@ def build_dressing_and_lights(col, mats):
     add_boxes(col, "Floodlight_Heads_NonCol", heads, sodium)
 
     # Wall packs over the hall's four doors, B's north door and the Lobby's.
-    packs = [((30.0, 52.8, 3.9), (0.6, 0.3, 0.3)), ((40.0, 27.2, 3.9), (0.6, 0.3, 0.3)), ((21.2, 44.0, 3.9), (0.3, 0.6, 0.3)),
-             ((50.8, 34.0, 3.9), (0.3, 0.6, 0.3)), ((19.8, 40.8, 3.9), (0.6, 0.3, 0.3)), ((25.5, 21.45, 3.6), (0.6, 0.3, 0.3))]
+    packs = [
+        ((30.0, 52.8, 3.9), (0.6, 0.3, 0.3)),
+        ((40.0, 27.2, 3.9), (0.6, 0.3, 0.3)),
+        ((21.2, 44.0, 3.9), (0.3, 0.6, 0.3)),
+        ((50.8, 34.0, 3.9), (0.3, 0.6, 0.3)),
+        ((19.8, 40.8, 3.9), (0.6, 0.3, 0.3)),
+        ((25.5, 21.45, 3.6), (0.6, 0.3, 0.3)),
+    ]
     add_boxes(col, "Wallpack_NonCol", packs, mats["light_fluor"])
     for (x, y, z), _ in packs:
         add_light((x, y, z - 0.4), color=(235, 242, 255), radius=7.0, intensity=1.6)
 
     # The hall's own troffers.
-    maplib.lights_from_emitters("mat_nuke_light_fluor", color=(235, 242, 255), radius=10.0, intensity=1.8, spacing=5.0, drop=0.6)
+    maplib.lights_from_emitters(
+        "mat_nuke_light_fluor",
+        color=(235, 242, 255),
+        radius=10.0,
+        intensity=1.8,
+        spacing=5.0,
+        drop=0.6,
+    )
     # And the reactor's glow, down in B.
     add_light((13.5, 28.5, -0.5), color=(80, 220, 255), radius=7.0, intensity=1.4)
 
@@ -925,7 +1408,12 @@ _ZONES = [
     ((5, 5, 65, 21.5), 1.0, _YARD, (0.0, 1.0)),  # the T yard
     ((22, 28, 50, 52), 0.7, {"crates": 4, "barrels": 3}, None),  # hall A
     ((50, 21.5, 65, 65), 0.9, _YARD, (0.0, 1.0)),  # outside: the garage lane
-    ((5, 21.5, 22, 65), 0.8, {"crates": 3, "barrels": 3, "sacks": 3}, None),  # the west yard
+    (
+        (5, 21.5, 22, 65),
+        0.8,
+        {"crates": 3, "barrels": 3, "sacks": 3},
+        None,
+    ),  # the west yard
     ((22, 52, 50, 65), 0.6, _YARD, None),  # CT spawn
 ]
 _DRESS_SEED = 20261018
@@ -957,7 +1445,9 @@ def build_natural_dressing(col, mats):
     import random
 
     with open(
-        os.path.join(maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_nuke.json"),
+        os.path.join(
+            maplib.REPO_ROOT, "backend", "modules", "hassault", "maps", "hd_nuke.json"
+        ),
         encoding="utf-8",
     ) as f:
         placed = json.load(f)
@@ -1088,16 +1578,82 @@ def build_architectural_detail(col, mats):
 
     # 5. Nuclear Plant Horizon Buildings & Cooling Tower Silhouettes
     horizon_specs = [
-        {"center": (20.0, -3.5, 0.0), "size": (18.0, 9.0, 16.5), "wall": "concrete_wall", "trim": "concrete_dark", "pane": "hazard_black", "roof": "steel_industrial", "stories": 4},
-        {"center": (50.0, -4.0, 0.0), "size": (18.0, 9.5, 18.0), "wall": "concrete_dark", "trim": "hazard_yellow", "pane": "hazard_black", "roof": "steel_dark", "stories": 5},
-        {"center": (20.0, 73.5, 0.0), "size": (18.0, 9.0, 17.5), "wall": "concrete_wall", "trim": "concrete_dark", "pane": "hazard_black", "roof": "steel_industrial", "stories": 5},
-        {"center": (50.0, 74.0, 0.0), "size": (16.0, 9.0, 16.5), "wall": "concrete_dark", "trim": "hazard_yellow", "pane": "hazard_black", "roof": "steel_dark", "stories": 4},
-        {"center": (-3.5, 22.0, 0.0), "size": (9.0, 16.0, 17.0), "wall": "concrete_wall", "trim": "concrete_dark", "pane": "hazard_black", "roof": "steel_industrial", "stories": 4},
-        {"center": (-4.0, 50.0, 0.0), "size": (11.0, 11.0, 24.0), "wall": "concrete_wall", "trim": "hazard_yellow", "pane": "hazard_black", "roof": "concrete_dark", "stories": 6},
-        {"center": (73.5, 24.0, 0.0), "size": (9.0, 18.0, 17.5), "wall": "concrete_dark", "trim": "steel_industrial", "pane": "hazard_black", "roof": "steel_dark", "stories": 5},
-        {"center": (74.0, 52.0, 0.0), "size": (11.0, 11.0, 24.0), "wall": "concrete_wall", "trim": "hazard_yellow", "pane": "hazard_black", "roof": "concrete_dark", "stories": 6},
+        {
+            "center": (20.0, -3.5, 0.0),
+            "size": (18.0, 9.0, 16.5),
+            "wall": "concrete_wall",
+            "trim": "concrete_dark",
+            "pane": "hazard_black",
+            "roof": "steel_industrial",
+            "stories": 4,
+        },
+        {
+            "center": (50.0, -4.0, 0.0),
+            "size": (18.0, 9.5, 18.0),
+            "wall": "concrete_dark",
+            "trim": "hazard_yellow",
+            "pane": "hazard_black",
+            "roof": "steel_dark",
+            "stories": 5,
+        },
+        {
+            "center": (20.0, 73.5, 0.0),
+            "size": (18.0, 9.0, 17.5),
+            "wall": "concrete_wall",
+            "trim": "concrete_dark",
+            "pane": "hazard_black",
+            "roof": "steel_industrial",
+            "stories": 5,
+        },
+        {
+            "center": (50.0, 74.0, 0.0),
+            "size": (16.0, 9.0, 16.5),
+            "wall": "concrete_dark",
+            "trim": "hazard_yellow",
+            "pane": "hazard_black",
+            "roof": "steel_dark",
+            "stories": 4,
+        },
+        {
+            "center": (-3.5, 22.0, 0.0),
+            "size": (9.0, 16.0, 17.0),
+            "wall": "concrete_wall",
+            "trim": "concrete_dark",
+            "pane": "hazard_black",
+            "roof": "steel_industrial",
+            "stories": 4,
+        },
+        {
+            "center": (-4.0, 50.0, 0.0),
+            "size": (11.0, 11.0, 24.0),
+            "wall": "concrete_wall",
+            "trim": "hazard_yellow",
+            "pane": "hazard_black",
+            "roof": "concrete_dark",
+            "stories": 6,
+        },
+        {
+            "center": (73.5, 24.0, 0.0),
+            "size": (9.0, 18.0, 17.5),
+            "wall": "concrete_dark",
+            "trim": "steel_industrial",
+            "pane": "hazard_black",
+            "roof": "steel_dark",
+            "stories": 5,
+        },
+        {
+            "center": (74.0, 52.0, 0.0),
+            "size": (11.0, 11.0, 24.0),
+            "wall": "concrete_wall",
+            "trim": "hazard_yellow",
+            "pane": "hazard_black",
+            "roof": "concrete_dark",
+            "stories": 6,
+        },
     ]
-    maplib.add_horizon_buildings(col, "Nuke_Horizon", horizon_specs, mats, boxes_fn=add_boxes)
+    maplib.add_horizon_buildings(
+        col, "Nuke_Horizon", horizon_specs, mats, boxes_fn=add_boxes
+    )
 
 
 def build_nuke_scene():
@@ -1117,7 +1673,9 @@ def build_nuke_scene():
     build_outside_yard(c_yard, mats)
     build_layout_revision(get_or_create_collection("Revision"), mats)
     build_dressing_and_lights(get_or_create_collection("Dressing"), mats)
-    build_natural_dressing(get_or_create_collection("Clutter"), mats)  # last: it plans on all of the above
+    build_natural_dressing(
+        get_or_create_collection("Clutter"), mats
+    )  # last: it plans on all of the above
     build_architectural_detail(get_or_create_collection("Arch_Detail"), mats)
     if os.environ.get("HASSAULT_NUKE_SCAN"):
         W.dump_scan(os.environ["HASSAULT_NUKE_SCAN"])

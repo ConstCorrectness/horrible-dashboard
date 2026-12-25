@@ -12,6 +12,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -449,6 +450,47 @@ async def get_map(name: str) -> MapInfo:
         atmosphere=Atmosphere(**atmosphere.resolve(world.atmosphere, map_format)),
         lights=[MapLight(**light) for light in atmosphere.lights(world)],
     )
+
+
+@router.get("/maps/{name}/lineups")
+async def get_map_lineups(name: str) -> list[dict[str, Any]]:
+    """Curated strategic utility lineups for `name` (used by Practice lineup ghosts)."""
+    from backend.modules.hassault import bots, physics
+
+    world_cgz = assets.load_map(name)
+    if world_cgz is None:
+        raise HTTPException(status_code=404, detail=f"Unknown map '{name}'")
+    sim_world = physics.World.from_map(world_cgz)
+    out = []
+    for lu in bots.lineups(name):
+        fz = (
+            lu.from_z
+            if lu.from_z is not None
+            else sim_world.floor_at(int(lu.x), int(lu.y))
+        )
+        lz = (
+            lu.land_z
+            if lu.land_z is not None
+            else sim_world.floor_at(int(lu.land[0]), int(lu.land[1]))
+        )
+        out.append(
+            {
+                "id": lu.id,
+                "site": lu.site,
+                "side": lu.side,
+                "kind": lu.kind,
+                "route": lu.route,
+                "purpose": lu.purpose,
+                "throwStyle": lu.throw_style,
+                "jumpThrow": lu.jump_throw,
+                "power": lu.power,
+                "from": [round(lu.x, 2), round(lu.y, 2), round(fz, 2)],
+                "yaw": round(math.degrees(lu.yaw), 2),
+                "pitch": round(math.degrees(lu.pitch), 2),
+                "land": [round(lu.land[0], 2), round(lu.land[1], 2), round(lz, 2)],
+            }
+        )
+    return out
 
 
 @router.get("/maps/{name}/mesh")
@@ -1060,8 +1102,10 @@ async def throw_physics() -> ThrowPhysicsOut:
         gravity=physics.GRAVITY,
         throwSpeed=grenades.THROW_SPEED,
         lobScale=grenades.LOB_SCALE,
+        mediumScale=grenades.THROW_POWER_MEDIUM,
         throwInherit=grenades.THROW_INHERIT,
         throwInheritUp=grenades.THROW_INHERIT_UP,
+        throwJumpForward=grenades.THROW_JUMP_FORWARD,
         throwForward=grenades.THROW_FORWARD,
         throwDrop=grenades.THROW_DROP,
         restSpeed=grenades.REST_SPEED,
@@ -2771,3 +2815,23 @@ async def complete_tournament_match(match_id: str, payload: MatchCompleteRequest
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/dj/current")
+def get_dj_current() -> dict[str, Any]:
+    """Return the active server-wide Clubhouse DJ track, if any."""
+    from backend.modules.hassault.match import match_server
+
+    return {"track": getattr(match_server, "_dj_track", None)}
+
+
+@router.get("/dj/media/{track_id}")
+def get_dj_media(track_id: str, request: Request) -> Response:
+    """Serve cached Clubhouse DJ audio with HTTP Range support."""
+    from backend.modules.hassault import dj
+    from backend.modules.ranged_file import ranged_file_response
+
+    path = dj.media_path(track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="track not found")
+    return ranged_file_response(path, request, default_mime="audio/mp4")

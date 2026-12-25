@@ -37,7 +37,6 @@ from backend.modules.hassault.weapons import (
     FACE_PY,
     FACE_PZ,
     ray_hits_body,
-    raycast_world,
     raycast_world_face,
 )
 from backend.modules.hassault import weapons
@@ -666,9 +665,7 @@ def test_conformance_shot_trace(index: int):
     world = build_world(data["worlds"][case["world"]])
     direction = aim_vector(case["yaw"], case["pitch"])
     origin = (case["origin"][0], case["origin"][1], case["origin"][2])
-    distance, face = raycast_world_face(
-        world, origin, direction, case["max_distance"]
-    )
+    distance, face = raycast_world_face(world, origin, direction, case["max_distance"])
     assert distance == pytest.approx(case["expect"], abs=data["tolerance"]), case[
         "name"
     ]

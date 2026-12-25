@@ -692,7 +692,7 @@ pub fn draw_brick_tile(width: u32, height: u32) -> Vec<u8> {
             let fu = cu - col;
             let d = (fu.min(1.0 - fu) / cols).min(fv.min(1.0 - fv) / rows);
             let val = if d < mortar {
-                230.0 + (fbm_tiled(u, v, 64.0, 2) - 0.5) * 16.0
+                140.0 + (fbm_tiled(u, v, 64.0, 2) - 0.5) * 16.0
             } else {
                 185.0
                     + (hash(wrap(col, cols), row, 11.0) - 0.5) * 40.0
@@ -1136,11 +1136,7 @@ pub fn generate_detail_normal_roughness_tile(
                 ny *= k;
             }
 
-            let delta = if invert_roughness {
-                0.5 - mc
-            } else {
-                mc - 0.5
-            };
+            let delta = if invert_roughness { 0.5 - mc } else { mc - 0.5 };
             let rough = (base_roughness + delta * roughness_contrast).clamp(0.04, 1.0);
 
             let idx = (y * w + x) * 4;
@@ -1163,18 +1159,53 @@ pub fn texture_layers(size: u32) -> Vec<Vec<u8>> {
         (draw_asphalt_tile(size, size), true, 3.2, 0.88, 0.22, true),
         (draw_marble_tile(size, size), true, 1.8, 0.16, 0.35, true),
         (draw_concrete_tile(size, size), true, 2.8, 0.75, 0.25, true),
-        (draw_vault_steel_tile(size, size), true, 2.4, 0.32, 0.20, true),
+        (
+            draw_vault_steel_tile(size, size),
+            true,
+            2.4,
+            0.32,
+            0.20,
+            true,
+        ),
         (draw_hazard_tile(size, size), true, 1.6, 0.45, 0.18, true),
         (draw_wood_tile(size, size), true, 2.5, 0.32, 0.22, true),
-        (draw_tactical_crate_tile(size, size), true, 3.0, 0.65, 0.25, true),
+        (
+            draw_tactical_crate_tile(size, size),
+            true,
+            3.0,
+            0.65,
+            0.25,
+            true,
+        ),
         (draw_container_tile(size, size), true, 3.8, 0.58, 0.28, true),
         (draw_glass_tile(size, size), false, 0.4, 0.06, 0.04, false),
         (draw_gold_tile(size, size), true, 1.8, 0.20, 0.14, true),
-        (draw_site_decal_tile('A', size, size), false, 0.5, 0.70, 0.10, false),
-        (draw_site_decal_tile('B', size, size), false, 0.5, 0.70, 0.10, false),
+        (
+            draw_site_decal_tile('A', size, size),
+            false,
+            0.5,
+            0.70,
+            0.10,
+            false,
+        ),
+        (
+            draw_site_decal_tile('B', size, size),
+            false,
+            0.5,
+            0.70,
+            0.10,
+            false,
+        ),
         (draw_masonry_tile(size, size), true, 3.4, 0.85, 0.26, true),
         (draw_plaster_tile(size, size), true, 2.0, 0.90, 0.18, true),
-        (draw_cobblestone_tile(size, size), true, 4.0, 0.80, 0.30, true),
+        (
+            draw_cobblestone_tile(size, size),
+            true,
+            4.0,
+            0.80,
+            0.30,
+            true,
+        ),
         (draw_roof_tile_tile(size, size), true, 3.6, 0.70, 0.24, true),
         (draw_carpet_tile(size, size), true, 2.6, 0.95, 0.12, true),
         (draw_brick_tile(size, size), true, 3.5, 0.85, 0.25, false),
@@ -1188,7 +1219,9 @@ pub fn texture_layers(size: u32) -> Vec<Vec<u8>> {
     let gen_details: Vec<Vec<u8>> = raw_specs
         .iter()
         .map(|(raw, _, strength, base_r, contrast, inv)| {
-            generate_detail_normal_roughness_tile(raw, size, size, *strength, *base_r, *contrast, *inv)
+            generate_detail_normal_roughness_tile(
+                raw, size, size, *strength, *base_r, *contrast, *inv,
+            )
         })
         .collect();
 
@@ -1285,8 +1318,7 @@ fn decode_square(bytes: &[u8], size: u32) -> Option<Vec<u8>> {
         return Some(img.into_raw());
     }
     Some(
-        image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3)
-            .into_raw(),
+        image::imageops::resize(&img, size, size, image::imageops::FilterType::Lanczos3).into_raw(),
     )
 }
 
@@ -1306,16 +1338,17 @@ fn decode_square(bytes: &[u8], size: u32) -> Option<Vec<u8>> {
 /// convention (+Y up the image) and a texture's row 0 is the top here.
 fn photo_layers(size: u32) -> Vec<Vec<u8>> {
     let mean = detail_mean();
-    let flat_albedo = vec![
-        (linear_to_srgb(mean) * 255.0 + 0.5) as u8;
-        (size * size * 4) as usize
-    ];
+    let flat_albedo = vec![(linear_to_srgb(mean) * 255.0 + 0.5) as u8; (size * size * 4) as usize];
     let mut albedos = Vec::with_capacity(PHOTO_COUNT as usize);
     let mut details = Vec::with_capacity(PHOTO_COUNT as usize);
     for (set, kind) in PHOTO_SETS.iter().zip(PHOTO_KINDS) {
         // The kind's normal strength, baked in: a layer is the same for every
         // pixel that samples it, so there is nothing for the shader to scale.
-        let strength = surface_table().normal_scale.get(&kind).copied().unwrap_or(1.0);
+        let strength = surface_table()
+            .normal_scale
+            .get(&kind)
+            .copied()
+            .unwrap_or(1.0);
         albedos.push(decode_square(set.color, size).unwrap_or_else(|| {
             let mut flat = flat_albedo.clone();
             flat.chunks_exact_mut(4).for_each(|px| px[3] = 255);
@@ -1551,7 +1584,11 @@ pub fn bind_group(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     layout: &wgpu::BindGroupLayout,
-) -> (wgpu::BindGroup, wgpu::Texture, crate::environment::Environment) {
+) -> (
+    wgpu::BindGroup,
+    wgpu::Texture,
+    crate::environment::Environment,
+) {
     let environment =
         crate::environment::Environment::new(device, queue, &crate::atmosphere::Atmosphere::GLTF);
     let (bind_group, texture) = bind_group_around(
@@ -1822,67 +1859,216 @@ mod tests {
     #[test]
     fn only_the_modelled_maps_own_materials_are_photographed() {
         // Another map's `wood_crate` or `sandstone_ochre` must not change.
-        for name in ["mat_wood_crate", "mat_sandstone_ochre", "Mat_Wood_Crate", "mat_canopy_crimson"] {
+        for name in [
+            "mat_wood_crate",
+            "mat_sandstone_ochre",
+            "Mat_Wood_Crate",
+            "mat_canopy_crimson",
+        ] {
             assert!(!MaterialKind::from_name(name).is_photo(), "{name}");
         }
-        assert_eq!(MaterialKind::from_name("mat_dust2_sandstone_ochre"), MaterialKind::Sandstone);
-        assert_eq!(MaterialKind::from_name("mat_dust2_sandstone_light"), MaterialKind::Limewash);
-        assert_eq!(MaterialKind::from_name("mat_dust2_limestone_paving"), MaterialKind::Paving);
-        assert_eq!(MaterialKind::from_name("mat_dust2_desert_sand"), MaterialKind::Dunesand);
-        assert_eq!(MaterialKind::from_name("mat_dust2_wood_cedar_weathered"), MaterialKind::Cedar);
-        assert_eq!(MaterialKind::from_name("mat_dust2_wood_crate"), MaterialKind::SoukCrate);
-        assert_eq!(MaterialKind::from_name("mat_dust2_metal_iron_rusted"), MaterialKind::RustIron);
-        assert_eq!(MaterialKind::from_name("mat_dust2_sack_burlap"), MaterialKind::Burlap);
-        assert_eq!(MaterialKind::from_name("mat_dust2_moorish_tile_blue"), MaterialKind::Glaze);
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_sandstone_ochre"),
+            MaterialKind::Sandstone
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_sandstone_light"),
+            MaterialKind::Limewash
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_limestone_paving"),
+            MaterialKind::Paving
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_desert_sand"),
+            MaterialKind::Dunesand
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_wood_cedar_weathered"),
+            MaterialKind::Cedar
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_wood_crate"),
+            MaterialKind::SoukCrate
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_metal_iron_rusted"),
+            MaterialKind::RustIron
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_sack_burlap"),
+            MaterialKind::Burlap
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_dust2_moorish_tile_blue"),
+            MaterialKind::Glaze
+        );
         // Mirage's own, by its own infix.
-        assert_eq!(MaterialKind::from_name("mat_mirage_sandstone_ochre"), MaterialKind::Sandstone);
-        assert_eq!(MaterialKind::from_name("mat_mirage_sandstone_light"), MaterialKind::Limewash);
-        assert_eq!(MaterialKind::from_name("mat_mirage_moorish_plaster_warm"), MaterialKind::Limewash);
-        assert_eq!(MaterialKind::from_name("mat_mirage_sandstone_paving"), MaterialKind::Paving);
-        assert_eq!(MaterialKind::from_name("mat_mirage_cedar_wood"), MaterialKind::Cedar);
-        assert_eq!(MaterialKind::from_name("mat_mirage_palm_bark"), MaterialKind::Cedar);
-        assert_eq!(MaterialKind::from_name("mat_mirage_wood_crate"), MaterialKind::SoukCrate);
-        assert_eq!(MaterialKind::from_name("mat_mirage_canopy_indigo"), MaterialKind::Burlap);
-        assert_eq!(MaterialKind::from_name("mat_mirage_mosaic_tile_blue"), MaterialKind::Glaze);
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_sandstone_ochre"),
+            MaterialKind::Sandstone
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_sandstone_light"),
+            MaterialKind::Limewash
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_moorish_plaster_warm"),
+            MaterialKind::Limewash
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_sandstone_paving"),
+            MaterialKind::Paving
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_cedar_wood"),
+            MaterialKind::Cedar
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_palm_bark"),
+            MaterialKind::Cedar
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_wood_crate"),
+            MaterialKind::SoukCrate
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_canopy_indigo"),
+            MaterialKind::Burlap
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_mirage_mosaic_tile_blue"),
+            MaterialKind::Glaze
+        );
         // Inferno's own.
-        assert_eq!(MaterialKind::from_name("mat_inferno_cobblestone_street"), MaterialKind::Paving);
-        assert_eq!(MaterialKind::from_name("mat_inferno_tuscan_stucco_warm"), MaterialKind::Limewash);
-        assert_eq!(MaterialKind::from_name("mat_inferno_tuscan_stucco_ochre"), MaterialKind::Sandstone);
-        assert_eq!(MaterialKind::from_name("mat_inferno_limestone_carved"), MaterialKind::Sandstone);
-        assert_eq!(MaterialKind::from_name("mat_inferno_wood_chestnut_aged"), MaterialKind::Cedar);
-        assert_eq!(MaterialKind::from_name("mat_inferno_wood_crate"), MaterialKind::SoukCrate);
-        assert_eq!(MaterialKind::from_name("mat_inferno_sandbag_burlap"), MaterialKind::Burlap);
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_cobblestone_street"),
+            MaterialKind::Paving
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_tuscan_stucco_warm"),
+            MaterialKind::Limewash
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_tuscan_stucco_ochre"),
+            MaterialKind::Sandstone
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_limestone_carved"),
+            MaterialKind::Sandstone
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_wood_chestnut_aged"),
+            MaterialKind::Cedar
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_wood_crate"),
+            MaterialKind::SoukCrate
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_inferno_sandbag_burlap"),
+            MaterialKind::Burlap
+        );
         assert!(!MaterialKind::from_name("mat_inferno_italian_cypress_leaves").is_photo());
         assert!(!MaterialKind::from_name("mat_cobblestone_street").is_photo());
         // Nuke's own.
-        assert_eq!(MaterialKind::from_name("mat_nuke_concrete_wall"), MaterialKind::CastConcrete);
-        assert_eq!(MaterialKind::from_name("mat_nuke_concrete_dark"), MaterialKind::CastConcrete);
-        assert_eq!(MaterialKind::from_name("mat_nuke_concrete_floor"), MaterialKind::SlabConcrete);
-        assert_eq!(MaterialKind::from_name("mat_nuke_container_red"), MaterialKind::Corrugated);
-        assert_eq!(MaterialKind::from_name("mat_nuke_steel_industrial"), MaterialKind::PaintedMetal);
-        assert_eq!(MaterialKind::from_name("mat_nuke_steel_grate"), MaterialKind::TreadPlate);
-        assert_eq!(MaterialKind::from_name("mat_nuke_wood_crate"), MaterialKind::SoukCrate);
-        assert_eq!(MaterialKind::from_name("mat_nuke_sandbag"), MaterialKind::Burlap);
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_concrete_wall"),
+            MaterialKind::CastConcrete
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_concrete_dark"),
+            MaterialKind::CastConcrete
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_concrete_floor"),
+            MaterialKind::SlabConcrete
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_container_red"),
+            MaterialKind::Corrugated
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_steel_industrial"),
+            MaterialKind::PaintedMetal
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_steel_grate"),
+            MaterialKind::TreadPlate
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_wood_crate"),
+            MaterialKind::SoukCrate
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_nuke_sandbag"),
+            MaterialKind::Burlap
+        );
         assert!(!MaterialKind::from_name("mat_nuke_hazard_yellow").is_photo());
         assert!(!MaterialKind::from_name("mat_nuke_coolant_blue").is_photo());
         assert!(!MaterialKind::from_name("mat_concrete_wall").is_photo());
         assert!(!MaterialKind::from_name("mat_container_red").is_photo());
         // Office's, Bank's and Assault's own.
-        assert_eq!(MaterialKind::from_name("mat_office_carpet_tile"), MaterialKind::CarpetTile);
-        assert_eq!(MaterialKind::from_name("mat_office_marble_floor"), MaterialKind::PolishedMarble);
-        assert_eq!(MaterialKind::from_name("mat_office_wall_drywall"), MaterialKind::WallPlaster);
-        assert_eq!(MaterialKind::from_name("mat_office_ceiling_tile"), MaterialKind::CeilingTile);
-        assert_eq!(MaterialKind::from_name("Mat_Bank_Limestone_Facade"), MaterialKind::LimestoneBlock);
-        assert_eq!(MaterialKind::from_name("Mat_Facility_Steel_Stainless_Brushed"), MaterialKind::BrushedSteel);
-        assert_eq!(MaterialKind::from_name("Mat_Junkflea_Trench_Mud_Dark"), MaterialKind::WetMud);
-        assert_eq!(MaterialKind::from_name("mat_office_mahogany"), MaterialKind::PolishedWood);
-        assert_eq!(MaterialKind::from_name("Mat_Bank_Marble_White"), MaterialKind::PolishedMarble);
-        assert_eq!(MaterialKind::from_name("Mat_Bank_Brick_Commercial_Red"), MaterialKind::RedBrick);
-        assert_eq!(MaterialKind::from_name("Mat_Bank_Asphalt_Street"), MaterialKind::YardAsphalt);
-        assert_eq!(MaterialKind::from_name("Mat_Assault_Asphalt"), MaterialKind::YardAsphalt);
-        assert_eq!(MaterialKind::from_name("Mat_Assault_Office_Floor"), MaterialKind::CeramicTile);
-        assert_eq!(MaterialKind::from_name("Mat_Assault_Concrete"), MaterialKind::CastConcrete);
-        assert_eq!(MaterialKind::from_name("Mat_Assault_Diamond_Plate"), MaterialKind::TreadPlate);
+        assert_eq!(
+            MaterialKind::from_name("mat_office_carpet_tile"),
+            MaterialKind::CarpetTile
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_office_marble_floor"),
+            MaterialKind::PolishedMarble
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_office_wall_drywall"),
+            MaterialKind::WallPlaster
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_office_ceiling_tile"),
+            MaterialKind::CeilingTile
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Bank_Limestone_Facade"),
+            MaterialKind::LimestoneBlock
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Facility_Steel_Stainless_Brushed"),
+            MaterialKind::BrushedSteel
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Junkflea_Trench_Mud_Dark"),
+            MaterialKind::WetMud
+        );
+        assert_eq!(
+            MaterialKind::from_name("mat_office_mahogany"),
+            MaterialKind::PolishedWood
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Bank_Marble_White"),
+            MaterialKind::PolishedMarble
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Bank_Brick_Commercial_Red"),
+            MaterialKind::RedBrick
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Bank_Asphalt_Street"),
+            MaterialKind::YardAsphalt
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Assault_Asphalt"),
+            MaterialKind::YardAsphalt
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Assault_Office_Floor"),
+            MaterialKind::CeramicTile
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Assault_Concrete"),
+            MaterialKind::CastConcrete
+        );
+        assert_eq!(
+            MaterialKind::from_name("Mat_Assault_Diamond_Plate"),
+            MaterialKind::TreadPlate
+        );
         assert!(!MaterialKind::from_name("mat_marble_floor").is_photo());
         assert!(!MaterialKind::from_name("Mat_Marble_White").is_photo());
         assert!(!MaterialKind::from_name("Mat_Office_Floor").is_photo());

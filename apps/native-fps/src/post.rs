@@ -330,7 +330,8 @@ impl Post {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: BLOOM_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -348,7 +349,11 @@ impl Post {
 
     /// The composite's group with `source` as its first input: the scene, or
     /// `fs_tonemap`'s image with FXAA on.
-    fn composite_group_reading(&self, device: &wgpu::Device, source: &wgpu::TextureView) -> wgpu::BindGroup {
+    fn composite_group_reading(
+        &self,
+        device: &wgpu::Device,
+        source: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
         device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("post-composite"),
             layout: &self.composite_layout,
@@ -372,7 +377,9 @@ impl Post {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(
-                        self.afterimage.as_ref().expect("resize builds the afterimage first"),
+                        self.afterimage
+                            .as_ref()
+                            .expect("resize builds the afterimage first"),
                     ),
                 },
             ],
@@ -404,7 +411,8 @@ impl Post {
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format: TONEMAP_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
                 view_formats: &[],
             })
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -413,7 +421,14 @@ impl Post {
     }
 
     /// Bloom and sharpening strengths, 0..1, and whether FXAA runs.
-    pub fn set(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, bloom: f32, sharpen: f32, fxaa: bool) {
+    pub fn set(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        bloom: f32,
+        sharpen: f32,
+        fxaa: bool,
+    ) {
         self.bloom = bloom.clamp(0.0, 1.0);
         self.sharpen = sharpen.clamp(0.0, 1.0);
         self.fxaa = fxaa;
@@ -551,7 +566,17 @@ pub fn display_once(
     output: &wgpu::TextureView,
     output_format: wgpu::TextureFormat,
 ) {
-    display_with(device, queue, encoder, scene, width, height, output, output_format, PostLook::default());
+    display_with(
+        device,
+        queue,
+        encoder,
+        scene,
+        width,
+        height,
+        output,
+        output_format,
+        PostLook::default(),
+    );
 }
 
 /// The final pass's optional steps, for a preview that wants to show them.

@@ -339,7 +339,10 @@ mod tests {
         show.show(Some(Subject::Weapon("sniper".into())));
         assert_eq!(show.zoom, 1.0);
         assert_ne!(show.yaw, yaw);
-        assert!(!show.held(), "a drag does not carry over to the next subject");
+        assert!(
+            !show.held(),
+            "a drag does not carry over to the next subject"
+        );
     }
 
     #[test]
@@ -430,9 +433,21 @@ mod tests {
                     camera.view_projection(w, h) * show.weapon_model((bounds.0 + bounds.1) * 0.5);
                 for corner in 0..8 {
                     let p = Vec3::new(
-                        if corner & 1 == 0 { bounds.0.x } else { bounds.1.x },
-                        if corner & 2 == 0 { bounds.0.y } else { bounds.1.y },
-                        if corner & 4 == 0 { bounds.0.z } else { bounds.1.z },
+                        if corner & 1 == 0 {
+                            bounds.0.x
+                        } else {
+                            bounds.1.x
+                        },
+                        if corner & 2 == 0 {
+                            bounds.0.y
+                        } else {
+                            bounds.1.y
+                        },
+                        if corner & 4 == 0 {
+                            bounds.0.z
+                        } else {
+                            bounds.1.z
+                        },
                     );
                     let clip = view_proj * p.extend(1.0);
                     assert!(clip.w > 0.0, "a corner is behind the camera");

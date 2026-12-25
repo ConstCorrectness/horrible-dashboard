@@ -92,11 +92,14 @@ pub const HONORED: &[&str] = &[
     "draw.crosshair.style",
     "draw.crosshair.thickness",
     "draw.fov",
+    "draw.fps",
     "draw.hitboxes",
     "draw.noise_rings",
     "draw.tracers_firstperson",
+    "draw.viewmodel",
     "net.graph",
     "player.god",
+    "player.noclip",
     "player.sensitivity",
 ];
 
@@ -294,10 +297,13 @@ fn honored_def(name: &str) -> CVarDef {
     let kind = match name {
         "draw.crosshair.dot"
         | "draw.crosshair.outline"
+        | "draw.fps"
         | "draw.hitboxes"
         | "draw.noise_rings"
         | "draw.tracers_firstperson"
-        | "player.god" => "boolean",
+        | "draw.viewmodel"
+        | "player.god"
+        | "player.noclip" => "boolean",
         "draw.crosshair.style" => "string",
         _ => "number",
     };
@@ -487,6 +493,8 @@ pub struct Console {
     /// while the input is ASCII — which is exactly the assumption that breaks on
     /// the first player who types a name with an accent in it.
     pub cursor: usize,
+    /// Optional byte offset of the selection anchor while dragging/shift-selecting.
+    pub selection_anchor: Option<usize>,
     log: VecDeque<LogLine>,
     history: Vec<String>,
     history_index: usize,
@@ -932,7 +940,10 @@ impl Console {
             .map(|name| {
                 if let Some(def) = self.cvar_index.get(name) {
                     let current = if def.is_client() {
-                        cvars.get(&def.name).cloned().unwrap_or_else(|| def.default_value.clone())
+                        cvars
+                            .get(&def.name)
+                            .cloned()
+                            .unwrap_or_else(|| def.default_value.clone())
                     } else {
                         self.server_view
                             .get(&def.name)
@@ -989,11 +1000,49 @@ impl Console {
 
     fn set_input(&mut self, text: String) {
         self.cursor = text.len();
+        self.selection_anchor = None;
         self.input = text;
         self.refresh_suggestions();
     }
 
     // -- editing --------------------------------------------------------------
+
+    pub fn selection_range(&self) -> Option<(usize, usize)> {
+        let anchor = self.selection_anchor?;
+        let a = anchor.min(self.input.len());
+        let b = self.cursor.min(self.input.len());
+        if a == b {
+            None
+        } else {
+            Some((a.min(b), a.max(b)))
+        }
+    }
+
+    pub fn selected_text(&self) -> Option<&str> {
+        let (a, b) = self.selection_range()?;
+        self.input.get(a..b)
+    }
+
+    pub fn delete_selection(&mut self) -> bool {
+        if let Some((a, b)) = self.selection_range() {
+            self.input.replace_range(a..b, "");
+            self.cursor = a;
+            self.selection_anchor = None;
+            self.refresh_suggestions();
+            return true;
+        }
+        false
+    }
+
+    pub fn select_all(&mut self) {
+        if self.input.is_empty() {
+            self.selection_anchor = None;
+            self.cursor = 0;
+        } else {
+            self.selection_anchor = Some(0);
+            self.cursor = self.input.len();
+        }
+    }
 
     pub fn insert(&mut self, text: &str) {
         // Anything printable. The console draws in the system's monospace face
@@ -1005,12 +1054,16 @@ impl Console {
         if filtered.is_empty() {
             return;
         }
+        self.delete_selection();
         self.input.insert_str(self.cursor, &filtered);
         self.cursor += filtered.len();
         self.refresh_suggestions();
     }
 
     pub fn backspace(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
         if self.cursor == 0 {
             return;
         }
@@ -1024,21 +1077,136 @@ impl Console {
         self.refresh_suggestions();
     }
 
-    pub fn move_cursor(&mut self, delta: i32) {
-        if delta < 0 {
-            self.cursor = self.input[..self.cursor]
-                .char_indices()
-                .next_back()
-                .map(|(i, _)| i)
-                .unwrap_or(0);
-        } else if self.cursor < self.input.len() {
-            let step = self.input[self.cursor..]
+    pub fn delete(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
+        if self.cursor >= self.input.len() {
+            return;
+        }
+        let next = self.cursor
+            + self.input[self.cursor..]
                 .chars()
                 .next()
                 .map(|c| c.len_utf8())
                 .unwrap_or(0);
-            self.cursor += step;
+        self.input.replace_range(self.cursor..next, "");
+        self.refresh_suggestions();
+    }
+
+    pub fn move_cursor(&mut self, delta: i32) {
+        self.move_cursor_ext(delta, false, false);
+    }
+
+    pub fn move_cursor_ext(&mut self, delta: i32, by_word: bool, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else if let Some((a, b)) = self.selection_range() {
+            self.cursor = if delta < 0 { a } else { b };
+            self.selection_anchor = None;
+            return;
+        } else {
+            self.selection_anchor = None;
         }
+        if delta < 0 {
+            self.cursor = if by_word {
+                prev_word_boundary(&self.input, self.cursor)
+            } else {
+                self.input[..self.cursor]
+                    .char_indices()
+                    .next_back()
+                    .map(|(i, _)| i)
+                    .unwrap_or(0)
+            };
+        } else if self.cursor < self.input.len() {
+            self.cursor = if by_word {
+                next_word_boundary(&self.input, self.cursor)
+            } else {
+                let step = self.input[self.cursor..]
+                    .chars()
+                    .next()
+                    .map(|c| c.len_utf8())
+                    .unwrap_or(0);
+                self.cursor + step
+            };
+        }
+        if select && self.selection_anchor == Some(self.cursor) {
+            self.selection_anchor = None;
+        }
+    }
+
+    pub fn cursor_home(&mut self, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else {
+            self.selection_anchor = None;
+        }
+        self.cursor = 0;
+        if select && self.selection_anchor == Some(0) {
+            self.selection_anchor = None;
+        }
+    }
+
+    pub fn cursor_end(&mut self, select: bool) {
+        if select {
+            if self.selection_anchor.is_none() {
+                self.selection_anchor = Some(self.cursor);
+            }
+        } else {
+            self.selection_anchor = None;
+        }
+        self.cursor = self.input.len();
+        if select && self.selection_anchor == Some(self.cursor) {
+            self.selection_anchor = None;
+        }
+    }
+
+    pub fn delete_word_back(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
+        if self.cursor == 0 {
+            return;
+        }
+        let start = prev_word_boundary(&self.input, self.cursor);
+        self.input.replace_range(start..self.cursor, "");
+        self.cursor = start;
+        self.refresh_suggestions();
+    }
+
+    pub fn delete_word_forward(&mut self) {
+        if self.delete_selection() {
+            return;
+        }
+        if self.cursor >= self.input.len() {
+            return;
+        }
+        let end = next_word_boundary(&self.input, self.cursor);
+        self.input.replace_range(self.cursor..end, "");
+        self.refresh_suggestions();
+    }
+
+    pub fn kill_to_start(&mut self) {
+        if self.cursor == 0 {
+            return;
+        }
+        self.input.replace_range(0..self.cursor, "");
+        self.cursor = 0;
+        self.selection_anchor = None;
+        self.refresh_suggestions();
+    }
+
+    pub fn kill_to_end(&mut self) {
+        if self.cursor >= self.input.len() {
+            return;
+        }
+        self.input.truncate(self.cursor);
+        self.selection_anchor = None;
+        self.refresh_suggestions();
     }
 
     pub fn scroll_by(&mut self, delta: i32, page: usize) {
@@ -1064,7 +1232,12 @@ impl Console {
         // Only while typing the first token: completing an argument would need
         // to know the command's parameter list, and offering CVar names in an
         // argument slot is worse than offering nothing.
-        if head.is_empty() || self.input[..self.cursor].contains(' ') {
+        let prefix = &self.input[..self.cursor.min(self.input.len())];
+        if head.is_empty()
+            || prefix.contains(' ')
+            || prefix.contains('=')
+            || prefix.contains('(')
+        {
             return;
         }
         let needle = head.to_ascii_lowercase();
@@ -1134,6 +1307,7 @@ impl Console {
         let line = self.input.trim().to_string();
         self.input.clear();
         self.cursor = 0;
+        self.selection_anchor = None;
         self.suggestions.clear();
         if line.is_empty() {
             return Dispatch::Handled;
@@ -1235,7 +1409,10 @@ impl Console {
                 return Dispatch::Handled;
             }
             "help" | "?" => {
-                self.push("-- runs on this client, with or without a server --", Tone::Output);
+                self.push(
+                    "-- runs on this client, with or without a server --",
+                    Tone::Output,
+                );
                 for (_, usage, about) in BUILTINS {
                     self.push(format!("  {usage:<28} {about}"), Tone::Output);
                 }
@@ -1261,7 +1438,9 @@ impl Console {
             "find" | "search" => {
                 let needle = tokens[1..].join(" ").to_ascii_lowercase();
                 if needle.is_empty() {
-                    self.error("find <text> - searches every command and cvar by name and description");
+                    self.error(
+                        "find <text> - searches every command and cvar by name and description",
+                    );
                     return Dispatch::Handled;
                 }
                 let found = self.find(&needle);
@@ -1322,7 +1501,27 @@ impl Console {
             if (def.is_client() || (!online && ClientCvars::is_honored(&def.name)))
                 && !head.contains('(')
             {
-                return self.client_cvar(&def, &tokens, cvars);
+                let d = self.client_cvar(&def, &tokens, cvars);
+                // Mirror `player.noclip` to the server when online so authoritative
+                // movement honors the same toggle.
+                if online && def.name == "player.noclip" && tokens.len() >= 2 {
+                    self.next_req += 1;
+                    let cmd = format!(
+                        "player.noclip = {}",
+                        if cvars.boolean("player.noclip").unwrap_or(false) {
+                            "True"
+                        } else {
+                            "False"
+                        }
+                    );
+                    self.pending
+                        .push((self.next_req, cmd.clone(), Instant::now()));
+                    return Dispatch::Send {
+                        command: cmd,
+                        req_id: self.next_req,
+                    };
+                }
+                return d;
             }
         } else if ClientCvars::is_honored(&head) {
             // Read here, described nowhere: the server sent no definition for
@@ -1352,7 +1551,8 @@ impl Console {
     /// Every served or built-in name matching `needle`, one line each.
     fn find(&self, needle: &str) -> Vec<String> {
         let hit = |name: &str, about: &str| {
-            name.to_ascii_lowercase().contains(needle) || about.to_ascii_lowercase().contains(needle)
+            name.to_ascii_lowercase().contains(needle)
+                || about.to_ascii_lowercase().contains(needle)
         };
         let mut out = Vec::new();
         for def in self.cvar_index.values() {
@@ -1385,9 +1585,15 @@ impl Console {
         let lower = name.to_ascii_lowercase();
         if let Some(def) = self.cvar_index.get(name).cloned() {
             let current = if def.is_client() {
-                cvars.get(&def.name).cloned().unwrap_or_else(|| def.default_value.clone())
+                cvars
+                    .get(&def.name)
+                    .cloned()
+                    .unwrap_or_else(|| def.default_value.clone())
             } else {
-                self.server_view.get(&def.name).cloned().unwrap_or_else(|| def.current_value.clone())
+                self.server_view
+                    .get(&def.name)
+                    .cloned()
+                    .unwrap_or_else(|| def.current_value.clone())
             };
             let range = match (def.min_value, def.max_value) {
                 (Some(lo), Some(hi)) => format!(" [{lo} - {hi}]"),
@@ -1411,12 +1617,19 @@ impl Console {
                 self.error("  no reader in this client yet; the browser has one");
             }
         } else if let Some(cmd) = self.defs.commands.iter().find(|c| c.name == name).cloned() {
-            let signature = if cmd.signature.is_empty() { cmd.name.clone() } else { cmd.signature };
+            let signature = if cmd.signature.is_empty() {
+                cmd.name.clone()
+            } else {
+                cmd.signature
+            };
             self.push(format!("{signature} - {}", cmd.description), Tone::Output);
         } else if let Some((_, usage, about)) = BUILTINS.iter().find(|(n, _, _)| *n == lower) {
             self.push(format!("{usage} - {about}"), Tone::Output);
         } else if let Some((_, target)) = SPELLINGS.iter().find(|(n, _)| *n == lower) {
-            self.push(format!("{lower} is another game's spelling of {target}"), Tone::Output);
+            self.push(
+                format!("{lower} is another game's spelling of {target}"),
+                Tone::Output,
+            );
         } else {
             self.error(format!("nothing called '{name}' - try `find {name}`"));
         }
@@ -1552,6 +1765,48 @@ impl Console {
     }
 }
 
+fn is_word_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '.'
+}
+
+fn prev_word_boundary(s: &str, cursor: usize) -> usize {
+    let before = &s[..cursor.min(s.len())];
+    let mut chars = before.char_indices().rev().peekable();
+    while let Some(&(_, c)) = chars.peek() {
+        if is_word_char(c) {
+            break;
+        }
+        chars.next();
+    }
+    let mut out = 0;
+    for (i, c) in chars {
+        if !is_word_char(c) {
+            out = i + c.len_utf8();
+            break;
+        }
+    }
+    out
+}
+
+fn next_word_boundary(s: &str, cursor: usize) -> usize {
+    let start = cursor.min(s.len());
+    let after = &s[start..];
+    let mut chars = after.char_indices().peekable();
+    while let Some(&(_, c)) = chars.peek() {
+        if is_word_char(c) {
+            break;
+        }
+        chars.next();
+    }
+    while let Some(&(_, c)) = chars.peek() {
+        if !is_word_char(c) {
+            break;
+        }
+        chars.next();
+    }
+    chars.peek().map(|(i, _)| start + i).unwrap_or(s.len())
+}
+
 fn unquote(s: &str) -> String {
     s.trim()
         .trim_start_matches(['"', '\''])
@@ -1569,14 +1824,26 @@ fn unquote(s: &str) -> String {
 /// that would make a generated list either wrong or unreadable. Sorted by name.
 pub const BUILTINS: &[(&str, &str, &str)] = &[
     ("alias", "alias <name> <command>", "name a command"),
-    ("bind", "bind <key> <command>", "run a command when a key is pressed"),
+    (
+        "bind",
+        "bind <key> <command>",
+        "run a command when a key is pressed",
+    ),
     ("clear", "clear", "empty the scrollback"),
     ("copy", "copy", "write the scrollback to a file"),
     ("disconnect", "disconnect", "leave the match"),
-    ("divergence", "divergence", "what this client ignores that the browser does not"),
+    (
+        "divergence",
+        "divergence",
+        "what this client ignores that the browser does not",
+    ),
     ("echo", "echo <text>", "print a line"),
     ("exit", "exit", "close the game"),
-    ("filter", "filter [all|net|draw|server|macro]", "which lines to show (also ^F)"),
+    (
+        "filter",
+        "filter [all|net|draw|server|macro]",
+        "which lines to show (also ^F)",
+    ),
     ("find", "find <text>", "search every command and cvar"),
     ("help", "help [name]", "this list, or what one name is"),
     ("macros", "macros", "list the macros the server offers"),
@@ -1952,7 +2219,7 @@ mod tests {
         assert_eq!(
             c.unread_cvars(),
             vec!["net.prediction", "draw.wireframe"],
-            "net.graph is in HONORED; server.cheats is not a client cvar at all,              and draw.wireframe is one the browser reads and this client does not"
+            "net.graph is in HONORED; server.cheats is not a client cvar at all, and draw.wireframe is one the browser reads and this client does not"
         );
     }
 
@@ -2170,7 +2437,10 @@ mod tests {
     #[test]
     fn another_game_s_spelling_reaches_the_cvar_it_means() {
         let (mut c, mut cvars) = console();
-        assert_eq!(c.execute("sensitivity 2.5", &mut cvars, true), Dispatch::Handled);
+        assert_eq!(
+            c.execute("sensitivity 2.5", &mut cvars, true),
+            Dispatch::Handled
+        );
         assert_eq!(cvars.number("player.sensitivity"), Some(2.5));
         // And a server one is sent as the name the server knows.
         match c.execute("bot_add 3", &mut cvars, true) {
@@ -2185,9 +2455,15 @@ mod tests {
         // go to it and vanish; offline, a number was coerced as a boolean.
         let mut c = Console::default();
         let mut cvars = ClientCvars::default();
-        assert_eq!(c.execute("draw.fov 100", &mut cvars, true), Dispatch::Handled);
+        assert_eq!(
+            c.execute("draw.fov 100", &mut cvars, true),
+            Dispatch::Handled
+        );
         assert_eq!(cvars.number("draw.fov"), Some(100.0));
-        assert_eq!(c.execute("draw.hitboxes 1", &mut cvars, false), Dispatch::Handled);
+        assert_eq!(
+            c.execute("draw.hitboxes 1", &mut cvars, false),
+            Dispatch::Handled
+        );
         assert_eq!(cvars.boolean("draw.hitboxes"), Some(true));
         assert_eq!(c.awaiting(), 0);
     }
@@ -2197,13 +2473,17 @@ mod tests {
         let (mut c, mut cvars) = console();
         assert_eq!(c.execute("quit", &mut cvars, true), Dispatch::Quit);
         assert_eq!(c.execute("exit", &mut cvars, false), Dispatch::Quit);
-        assert_eq!(c.execute("disconnect", &mut cvars, true), Dispatch::Disconnect);
+        assert_eq!(
+            c.execute("disconnect", &mut cvars, true),
+            Dispatch::Disconnect
+        );
     }
 
     #[test]
     fn a_line_the_server_never_answers_is_reported_and_an_answered_one_is_not() {
         let (mut c, mut cvars) = console();
-        let Dispatch::Send { req_id, .. } = c.execute("server.bots.add(1)", &mut cvars, true) else {
+        let Dispatch::Send { req_id, .. } = c.execute("server.bots.add(1)", &mut cvars, true)
+        else {
             panic!("expected a send");
         };
         let Dispatch::Send { .. } = c.execute("server.kick(name='x')", &mut cvars, true) else {
@@ -2224,7 +2504,11 @@ mod tests {
         assert!(!c.lines().iter().any(|l| l.text.contains("no answer")));
         c.expire(Duration::ZERO);
         assert_eq!(c.awaiting(), 0);
-        let said: Vec<&LogLine> = c.lines().iter().filter(|l| l.text.contains("no answer")).collect();
+        let said: Vec<&LogLine> = c
+            .lines()
+            .iter()
+            .filter(|l| l.text.contains("no answer"))
+            .collect();
         assert_eq!(said.len(), 1);
         assert!(said[0].text.contains("server.kick"));
     }
@@ -2233,7 +2517,10 @@ mod tests {
     fn find_searches_names_and_descriptions_across_every_table() {
         let (mut c, mut cvars) = console();
         c.execute("clear", &mut cvars, true);
-        assert_eq!(c.execute("find scrollback", &mut cvars, true), Dispatch::Handled);
+        assert_eq!(
+            c.execute("find scrollback", &mut cvars, true),
+            Dispatch::Handled
+        );
         let text = c.transcript();
         assert!(text.contains("clear"), "{text}");
         assert!(text.contains("copy"), "{text}");
@@ -2248,10 +2535,16 @@ mod tests {
         // Offline: the built-ins, and no error about needing a node.
         assert_eq!(c.execute("help", &mut cvars, false), Dispatch::Handled);
         let text = c.transcript();
-        assert!(text.contains("disconnect") && text.contains("sensitivity"), "{text}");
+        assert!(
+            text.contains("disconnect") && text.contains("sensitivity"),
+            "{text}"
+        );
         assert!(!text.contains("needs the node"), "{text}");
         // Online: the same list, and the server is asked what this player may run.
-        assert!(matches!(c.execute("help", &mut cvars, true), Dispatch::Send { .. }));
+        assert!(matches!(
+            c.execute("help", &mut cvars, true),
+            Dispatch::Send { .. }
+        ));
         // One name is described locally either way.
         assert_eq!(c.execute("help quit", &mut cvars, true), Dispatch::Handled);
     }
@@ -2261,10 +2554,16 @@ mod tests {
         let (mut c, cvars) = console();
         c.insert("dis");
         assert_eq!(c.suggestions, vec!["disconnect".to_string()]);
-        assert!(c.suggestion_detail(&cvars).unwrap().contains("leave the match"));
+        assert!(c
+            .suggestion_detail(&cvars)
+            .unwrap()
+            .contains("leave the match"));
         c.set_input("sens".into());
         assert_eq!(c.suggestions, vec!["sensitivity".to_string()]);
-        assert_eq!(c.suggestion_hints(&cvars), vec!["-> player.sensitivity".to_string()]);
+        assert_eq!(
+            c.suggestion_hints(&cvars),
+            vec!["-> player.sensitivity".to_string()]
+        );
         // Never more than the list can draw.
         c.set_input("d".into());
         assert!(c.suggestions.len() <= MAX_SUGGESTIONS);
@@ -2279,7 +2578,10 @@ mod tests {
         c.submit(&mut cvars, true);
         c.history_prev();
         assert_eq!(c.input, "copy");
-        assert!(c.suggestions.is_empty(), "a list here would swallow the next Up");
+        assert!(
+            c.suggestions.is_empty(),
+            "a list here would swallow the next Up"
+        );
         c.history_prev();
         assert_eq!(c.input, "clear");
         // Typing brings the list back.

@@ -1,23 +1,28 @@
-use std::time::Instant;
-use hassault_native::prop::{Prop, WEAPON_GLBS, KNIFE_ARCHETYPE_GLBS};
+use hassault_native::prop::{Prop, KNIFE_ARCHETYPE_GLBS, WEAPON_GLBS};
 use hassault_native::props_gpu::Props;
+use std::time::Instant;
 
 #[test]
 fn test_measure_prop_preload_and_upload_stall() {
     let instance = wgpu::Instance::default();
-    let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
-        .expect("GPU adapter");
-    let (device, queue) = pollster::block_on(adapter.request_device(
-        &wgpu::DeviceDescriptor {
-            label: Some("test-device"),
-            ..Default::default()
-        },
-    )).expect("device");
+    let adapter =
+        pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default()))
+            .expect("GPU adapter");
+    let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("test-device"),
+        ..Default::default()
+    }))
+    .expect("device");
 
     let camera_layout = hassault_native::atmosphere::camera_layout(&device);
     let _lights_buffer = hassault_native::atmosphere::default_lights_buffer(&device);
 
-    let mut props = Props::new(&device, &camera_layout, hassault_native::renderer::SCENE_FORMAT, 1);
+    let mut props = Props::new(
+        &device,
+        &camera_layout,
+        hassault_native::renderer::SCENE_FORMAT,
+        1,
+    );
 
     println!("\n=== TIMING PROP PARSE & GPU UPLOAD BREAKDOWN ===");
     let mut total_upload_time = std::time::Duration::ZERO;

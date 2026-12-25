@@ -19,10 +19,10 @@
 
 use crate::controls::{self, Controls};
 use crate::hud::{OverlayVertex, Painter};
-use crate::text_kit::TextKit;
-use crate::ui_theme as theme;
 use crate::radar;
 use crate::settings::Settings;
+use crate::text_kit::TextKit;
+use crate::ui_theme as theme;
 
 /// Which page is showing. Flat rather than a stack: there are three of them, and
 /// a back button that always means "up one" needs no history.
@@ -82,7 +82,7 @@ impl KeyGroup {
 }
 
 /// Every action the native client acts on, with its row label and page.
-/// Ping, drop and noclip are left out: they exist in the pane only, and a row
+/// Ping and drop are left out: they exist in the pane only, and a row
 /// here would be a binding that does nothing.
 pub const KEY_ROWS: &[(controls::Action, &str, KeyGroup)] = {
     use controls::Action as A;
@@ -96,6 +96,7 @@ pub const KEY_ROWS: &[(controls::Action, &str, KeyGroup)] = {
         (A::Crouch, "CROUCH", Movement),
         (A::Walk, "WALK", Movement),
         (A::Sprint, "SPRINT", Movement),
+        (A::Noclip, "NOCLIP", Movement),
         (A::Reload, "RELOAD", Combat),
         (A::Inspect, "INSPECT WEAPON", Combat),
         (A::Quickswitch, "QUICK SWITCH", Combat),
@@ -112,6 +113,9 @@ pub const KEY_ROWS: &[(controls::Action, &str, KeyGroup)] = {
         (A::NadeMolotov, "INCENDIARY", Utility),
         (A::Throw, "THROW", Utility),
         (A::Lob, "UNDERHAND THROW", Utility),
+        (A::JumpThrow, "JUMP THROW", Utility),
+        (A::RethrowNade, "RETHROW UTILITY", Utility),
+        (A::ClearNades, "CLEAR SMOKES", Utility),
         (A::Use, "USE", Utility),
         (A::Buy, "BUY MENU", Utility),
         (A::Voice, "PUSH TO TALK", Communication),
@@ -277,7 +281,10 @@ impl LoadoutTable {
             .iter()
             .any(|s| self.choice.get(*s).is_some_and(|v| v.is_object()));
         if per_side {
-            self.choice.get(SIDE_KEYS[side]).cloned().unwrap_or(serde_json::Value::Null)
+            self.choice
+                .get(SIDE_KEYS[side])
+                .cloned()
+                .unwrap_or(serde_json::Value::Null)
         } else {
             self.choice.clone()
         }
@@ -287,7 +294,10 @@ impl LoadoutTable {
     pub fn picked(&self, side: usize, slot: usize) -> Option<&LoadoutWeapon> {
         let offered = self.offered(side, slot);
         let wanted = self.side_choice(side);
-        let wanted = wanted.get(SLOT_KEYS[slot]).and_then(|v| v.as_str()).unwrap_or("");
+        let wanted = wanted
+            .get(SLOT_KEYS[slot])
+            .and_then(|v| v.as_str())
+            .unwrap_or("");
         offered
             .iter()
             .find(|w| w.id == wanted)
@@ -309,12 +319,24 @@ impl LoadoutTable {
     ///
     /// On the table rather than the menu because two things step it: the pause
     /// menu's LOADOUT page and the front end's loadout screen.
-    pub fn step_weapon(&mut self, side: usize, slot: usize, step: i32) -> Option<(&'static str, String)> {
-        let offered: Vec<String> = self.offered(side, slot).iter().map(|w| w.id.clone()).collect();
+    pub fn step_weapon(
+        &mut self,
+        side: usize,
+        slot: usize,
+        step: i32,
+    ) -> Option<(&'static str, String)> {
+        let offered: Vec<String> = self
+            .offered(side, slot)
+            .iter()
+            .map(|w| w.id.clone())
+            .collect();
         if offered.is_empty() {
             return None;
         }
-        let current = self.picked(side, slot).map(|w| w.id.clone()).unwrap_or_default();
+        let current = self
+            .picked(side, slot)
+            .map(|w| w.id.clone())
+            .unwrap_or_default();
         let at = offered.iter().position(|id| *id == current).unwrap_or(0);
         let next = &offered[(at as i32 + step).rem_euclid(offered.len() as i32) as usize];
         // Always written per side, so a flat choice becomes two.
@@ -323,7 +345,10 @@ impl LoadoutTable {
             let half = self.side_choice(i);
             let mut half = half.as_object().cloned().unwrap_or_default();
             if i == side {
-                half.insert(SLOT_KEYS[slot].to_string(), serde_json::Value::String(next.clone()));
+                half.insert(
+                    SLOT_KEYS[slot].to_string(),
+                    serde_json::Value::String(next.clone()),
+                );
             }
             doc.insert(key.to_string(), serde_json::Value::Object(half));
         }
@@ -353,7 +378,11 @@ impl LoadoutTable {
             .get(SIDE_KEYS[side])
             .and_then(|v| v.as_str())
             .unwrap_or("");
-        offered.iter().find(|a| a.id == wanted).or_else(|| offered.first()).copied()
+        offered
+            .iter()
+            .find(|a| a.id == wanted)
+            .or_else(|| offered.first())
+            .copied()
     }
 }
 
@@ -399,8 +428,13 @@ pub fn zoom(height: f32) -> f32 {
 /// Whether a value reads as a figure — set in the monospace face, so a column
 /// of them lines up and a stepping number does not shuffle sideways.
 fn is_figure(value: &str) -> bool {
-    value.chars().next().is_some_and(|c| c.is_ascii_digit() || c == '-' || c == '+')
-        && value.chars().all(|c| c.is_ascii_digit() || ".,-+%x ms".contains(c))
+    value
+        .chars()
+        .next()
+        .is_some_and(|c| c.is_ascii_digit() || c == '-' || c == '+')
+        && value
+            .chars()
+            .all(|c| c.is_ascii_digit() || ".,-+%x ms".contains(c))
 }
 
 // The menu's roles, over the shared palette (`ui_theme`). Menu text is a
@@ -553,16 +587,14 @@ impl Menu {
                 self.store_available
                     .then(|| row("MARKET", String::from(">"), Action::Open(Page::Market))),
             )
-            .chain([
-                row(
-                    // A match is left by disconnecting; Train is left by closing.
-                    // Saying which one this is avoids the worst possible surprise
-                    // in a menu — a button that ends something you were winning.
-                    if in_match { "LEAVE MATCH" } else { "QUIT" },
-                    String::new(),
-                    Action::Quit,
-                ),
-            ])
+            .chain([row(
+                // A match is left by disconnecting; Train is left by closing.
+                // Saying which one this is avoids the worst possible surprise
+                // in a menu — a button that ends something you were winning.
+                if in_match { "LEAVE MATCH" } else { "QUIT" },
+                String::new(),
+                Action::Quit,
+            )])
             .collect(),
             Page::Replays => {
                 let mut rows = vec![row("BACK", String::new(), Action::Back)];
@@ -614,7 +646,11 @@ impl Menu {
                         for (i, case) in w.cases.iter().enumerate().take(12) {
                             rows.push(row(
                                 &format!("OPEN {}", case.name.to_uppercase()),
-                                if w.keys > 0 { "1 KEY".into() } else { "NO KEY".into() },
+                                if w.keys > 0 {
+                                    "1 KEY".into()
+                                } else {
+                                    "NO KEY".into()
+                                },
                                 Action::OpenCase(i as u8),
                             ));
                         }
@@ -639,8 +675,15 @@ impl Menu {
                         ));
                     }
                     if table.agents_for(side).len() > 1 {
-                        let value = table.agent(side).map(|a| a.name.to_uppercase()).unwrap_or_default();
-                        rows.push(row(&format!("{name} AGENT"), value, Action::AgentPick(side as u8)));
+                        let value = table
+                            .agent(side)
+                            .map(|a| a.name.to_uppercase())
+                            .unwrap_or_default();
+                        rows.push(row(
+                            &format!("{name} AGENT"),
+                            value,
+                            Action::AgentPick(side as u8),
+                        ));
                     }
                 }
                 rows.push(row("BACK", String::new(), Action::Back));
@@ -664,7 +707,11 @@ impl Menu {
                         format!("{:.1}", c.thickness),
                         Action::CrosshairThickness,
                     ),
-                    row("COLOUR", c.color.label().to_string(), Action::CrosshairColor),
+                    row(
+                        "COLOUR",
+                        c.color.label().to_string(),
+                        Action::CrosshairColor,
+                    ),
                     row("OUTLINE", on_off(c.outline > 0.0), Action::CrosshairOutline),
                     row(
                         "OUTLINE WIDTH",
@@ -688,8 +735,16 @@ impl Menu {
                 let r = &settings.radar;
                 vec![
                     row("ZOOM", format!("{:.2}", r.scale), Action::RadarScale),
-                    row("SIZE", format!("{:.2}X", r.hud_scale), Action::RadarHudScale),
-                    row("ICON SIZE", format!("{:.2}", r.icon_scale), Action::RadarIconScale),
+                    row(
+                        "SIZE",
+                        format!("{:.2}X", r.hud_scale),
+                        Action::RadarHudScale,
+                    ),
+                    row(
+                        "ICON SIZE",
+                        format!("{:.2}", r.icon_scale),
+                        Action::RadarIconScale,
+                    ),
                     row("ROTATE WITH VIEW", on_off(r.rotate), Action::RadarRotate),
                     row("ALWAYS CENTRED", on_off(r.centered), Action::RadarCentered),
                     row(
@@ -697,7 +752,11 @@ impl Menu {
                         on_off(r.full_on_scores),
                         Action::RadarFullOnScores,
                     ),
-                    row("SOUND PINGS", on_off(r.sound_pings), Action::RadarSoundPings),
+                    row(
+                        "SOUND PINGS",
+                        on_off(r.sound_pings),
+                        Action::RadarSoundPings,
+                    ),
                     row("BACK", String::new(), Action::Back),
                 ]
             }
@@ -1102,7 +1161,11 @@ impl Menu {
                     rect.y + 6.0 * k,
                     right - chip_x,
                     rect.h - 12.0 * k,
-                    if selected { [1.0, 1.0, 1.0, 0.06] } else { [1.0, 1.0, 1.0, 0.025] },
+                    if selected {
+                        [1.0, 1.0, 1.0, 0.06]
+                    } else {
+                        [1.0, 1.0, 1.0, 0.025]
+                    },
                 );
                 let colour = if selected { ACCENT } else { TEXT_DIM };
                 let vx = right - arrows - 4.0 * k - vw;
@@ -1134,7 +1197,13 @@ impl Menu {
             [1.0, 1.0, 1.0, 0.10],
             ACCENT,
         );
-        p.text(px + 16.0 * k, footer_y, 1.3 * k, TEXT_DIM, "< > CHANGES A VALUE");
+        p.text(
+            px + 16.0 * k,
+            footer_y,
+            1.3 * k,
+            TEXT_DIM,
+            "< > CHANGES A VALUE",
+        );
         p.text_right(
             px + panel_w - 16.0 * k,
             footer_y,
@@ -1195,7 +1264,11 @@ impl Menu {
                 x + 16.0 * k,
                 below + 22.0 * k,
                 1.2 * k,
-                if *ok { TEXT_DIM } else { [0.97, 0.32, 0.28, 0.95] },
+                if *ok {
+                    TEXT_DIM
+                } else {
+                    [0.97, 0.32, 0.28, 0.95]
+                },
                 note,
             );
         }
@@ -1829,7 +1902,7 @@ mod tests {
             }));
         }
         for (action, name, _) in controls::DEFAULTS {
-            let pane_only = matches!(name, &"ping" | &"drop" | &"noclip");
+            let pane_only = matches!(name, &"ping" | &"drop");
             assert_eq!(listed.contains(action), !pane_only, "{name}");
         }
         m.page = Page::Controls;
@@ -1898,7 +1971,15 @@ mod tests {
         ] {
             m.page = page;
             let mut out = Vec::new();
-            m.build(&s, &Controls::default(), false, 1920.0, 1080.0, None, &mut out);
+            m.build(
+                &s,
+                &Controls::default(),
+                false,
+                1920.0,
+                1080.0,
+                None,
+                &mut out,
+            );
             assert!(!out.is_empty(), "{page:?} drew nothing");
             // Every vertex inside clip space, or the panel is off screen.
             assert!(out
@@ -1907,7 +1988,15 @@ mod tests {
         }
         m.close();
         let mut out = Vec::new();
-        m.build(&s, &Controls::default(), false, 1920.0, 1080.0, None, &mut out);
+        m.build(
+            &s,
+            &Controls::default(),
+            false,
+            1920.0,
+            1080.0,
+            None,
+            &mut out,
+        );
         assert!(out.is_empty());
     }
 

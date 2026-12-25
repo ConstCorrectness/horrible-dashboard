@@ -9,7 +9,6 @@ Covers:
 """
 
 import json
-import math
 import os
 import time
 import pytest
@@ -19,15 +18,14 @@ from backend.app import app
 from backend.modules.hassault import grenades, match, noise, physics
 from backend.modules.hassault.physics import MoveInput, PlayerState, flat_world
 from backend.modules.hassault.tournaments import (
-    ACTIVE_DUTY_MAPS,
     TournamentEngine,
-    tournament_manager,
 )
 
 
 # ============================================================================
 # Frontier 1: Multi-Level Arena hd_nuke Tests
 # ============================================================================
+
 
 def test_hd_nuke_json_map_structure_and_verticality():
     """Verify hd_nuke.json map exists, passes lint requirements, and includes Sites A and B."""
@@ -62,10 +60,11 @@ def test_hd_nuke_json_map_structure_and_verticality():
 # Frontier 2: Authoritative Tournament Bracket & Pick/Ban Veto Engine
 # ============================================================================
 
+
 def test_tournament_creation_and_swiss_round_1():
     """Verify 16-team tournament creation, Swiss stage seeding and Round 1 pairings."""
     engine = TournamentEngine()
-    tourn_id = f"test_tourn_{int(time.time()*1000)}"
+    tourn_id = f"test_tourn_{int(time.time() * 1000)}"
     t_state = engine.create_major(tourn_id, "Test Major 2026")
 
     assert t_state["id"] == tourn_id
@@ -84,7 +83,7 @@ def test_tournament_creation_and_swiss_round_1():
 def test_map_veto_bo1_sequence():
     """Verify full BO1 6-ban + 1-decider map veto sequence."""
     engine = TournamentEngine()
-    tourn_id = f"test_tourn_veto_{int(time.time()*1000)}"
+    tourn_id = f"test_tourn_veto_{int(time.time() * 1000)}"
     t_state = engine.create_major(tourn_id, "Test Major Veto")
     match_id = t_state["matches"][0]["id"]
     team_a = t_state["matches"][0]["team_a_id"]
@@ -127,7 +126,7 @@ def test_map_veto_bo1_sequence():
 def test_tournament_swiss_progression_and_playoffs():
     """Simulate Swiss rounds until qualification and verify playoffs seeding."""
     engine = TournamentEngine()
-    tourn_id = f"test_tourn_prog_{int(time.time()*1000)}"
+    tourn_id = f"test_tourn_prog_{int(time.time() * 1000)}"
     t_state = engine.create_major(tourn_id, "Test Major Progression")
 
     # Simulate 5 Swiss rounds
@@ -136,7 +135,11 @@ def test_tournament_swiss_progression_and_playoffs():
         if curr_state["stage"] != "swiss":
             break
         # Complete all matches in current round
-        round_matches = [m for m in curr_state["matches"] if m["round"] == r and m["status"] != "completed"]
+        round_matches = [
+            m
+            for m in curr_state["matches"]
+            if m["round"] == r and m["status"] != "completed"
+        ]
         for m in round_matches:
             # Team A always wins for deterministic progression
             winner = m["team_a_id"]
@@ -152,9 +155,13 @@ def test_tournament_swiss_progression_and_playoffs():
 @pytest.mark.anyio
 async def test_tournament_rest_endpoints():
     """Verify REST endpoints for tournament state, match query, veto and completion."""
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://test"
+    ) as client:
         # GET /api/hassault/tournaments/major
-        res = await client.get("/api/hassault/tournaments/major?tournament_id=rest_major_test")
+        res = await client.get(
+            "/api/hassault/tournaments/major?tournament_id=rest_major_test"
+        )
         assert res.status_code == 200
         data = res.json()
         assert data["id"] == "rest_major_test"
@@ -199,6 +206,7 @@ async def test_tournament_rest_endpoints():
 # Frontier 3: Tickrate Invariant Sub-Tick Movement Tests
 # ============================================================================
 
+
 def test_subtick_command_parsing():
     """Verify subtick field parses from raw network dictionary."""
     raw = {
@@ -222,11 +230,15 @@ def test_subtick_jump_impulse_immediate_displacement():
 
     # Standard jump at tick boundary (subtick = 0.0)
     p_standard = PlayerState(x=10.0, y=10.0, z=0.0, on_ground=True)
-    physics.step(world, p_standard, MoveInput(jump=True, dt=1 / 64, subtick=0.0), dt=1 / 64)
+    physics.step(
+        world, p_standard, MoveInput(jump=True, dt=1 / 64, subtick=0.0), dt=1 / 64
+    )
 
     # Sub-tick jump occurring at 50% through the tick (subtick = 0.5)
     p_subtick = PlayerState(x=10.0, y=10.0, z=0.0, on_ground=True)
-    physics.step(world, p_subtick, MoveInput(jump=True, dt=1 / 64, subtick=0.5), dt=1 / 64)
+    physics.step(
+        world, p_subtick, MoveInput(jump=True, dt=1 / 64, subtick=0.5), dt=1 / 64
+    )
 
     # Subtick jump begins climbing within the tick so z position is greater than standard starting at floor
     assert p_subtick.z > 0.0
@@ -237,10 +249,13 @@ def test_subtick_jump_impulse_immediate_displacement():
 # Frontier 4: Procedural Tactical Smoke & Volumetric Blast Dissipation
 # ============================================================================
 
+
 def test_volumetric_smoke_nodes_generation():
     """Verify volumetric smoke nodes expand outwards around solid walls."""
     world = flat_world(64, floor=0, ceil=16)
-    nodes = grenades.generate_volumetric_smoke_nodes(world, x=30.0, y=30.0, z=0.0, radius=4.5)
+    nodes = grenades.generate_volumetric_smoke_nodes(
+        world, x=30.0, y=30.0, z=0.0, radius=4.5
+    )
     assert len(nodes) >= 8
     center_node = nodes[0]
     assert center_node["x"] == 30.0
@@ -292,21 +307,35 @@ def test_he_dispersion_clears_smoke_temporarily():
     )
     # Initially active
     assert zone.cleared_until <= now
-    assert grenades.sight_blocked_by([zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now) is True
+    assert (
+        grenades.sight_blocked_by([zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now)
+        is True
+    )
 
     # HE explosion sets cleared_until
     zone.cleared_until = now + 2.5
 
     # During 2.5s dissipation window, smoke is cleared and sight is unblocked
-    assert grenades.sight_blocked_by([zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now + 1.0) is False
+    assert (
+        grenades.sight_blocked_by(
+            [zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now + 1.0
+        )
+        is False
+    )
 
     # After 2.5s expires, smoke re-blooms
-    assert grenades.sight_blocked_by([zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now + 3.0) is True
+    assert (
+        grenades.sight_blocked_by(
+            [zone], (20.0, 10.0, 1.0), (20.0, 30.0, 1.0), now=now + 3.0
+        )
+        is True
+    )
 
 
 # ============================================================================
 # Frontier 5: Spatial 3D HRTF Audio Propagation & Occlusion Tests
 # ============================================================================
+
 
 def test_hrtf_spatial_params_woodworth():
     """Verify Woodworth ITD calculation and stereo panning across azimuth angles."""
@@ -350,7 +379,15 @@ def test_acoustic_wall_occlusion_and_lowpass_muffle():
         vdelta=world.vdelta,
     )
 
-    sound = noise.Noise(kind="shot", source="enemy", x=30.0, y=20.0, z=1.0, loudness=100.0, weapon="ak47")
+    sound = noise.Noise(
+        kind="shot",
+        source="enemy",
+        x=30.0,
+        y=20.0,
+        z=1.0,
+        loudness=100.0,
+        weapon="ak47",
+    )
     listener_pos = (20.0, 20.0, 1.7)
 
     # Unoccluded sound (open world)

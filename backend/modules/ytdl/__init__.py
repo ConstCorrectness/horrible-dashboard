@@ -210,7 +210,46 @@ JS_RUNTIMES: dict[str, dict[str, Any]] = {"deno": {}, "node": {}, "bun": {}}
 #: or 403.
 AUDIO_FORMAT = "ba[ext=m4a]/ba/b"
 
+#: HLS audio fallback used when progressive googlevideo.com URLs return HTTP 403.
+HLS_AUDIO_FORMAT = "ba[protocol^=m3u8]/ba/b"
+
+#: Alternate YouTube player clients tried when the default client gets HTTP 403.
+FALLBACK_YOUTUBE_CLIENTS = ["ios_producer", "visionos", "tv_downgraded"]
+
 AUDIO_EXTS = frozenset({".m4a", ".mp3", ".opus", ".ogg", ".aac", ".wav", ".flac"})
+
+
+def _is_http_403(exc: BaseException) -> bool:
+    msg = str(exc).lower()
+    return "http error 403" in msg or "403: forbidden" in msg
+
+
+def _is_youtube_url(url: str) -> bool:
+    lower = url.lower()
+    return bool(parse_video_id(url)) or "youtube.com" in lower or "youtu.be" in lower
+
+
+def _clean_partial_files(opts: dict[str, Any]) -> None:
+    outtmpl = opts.get("outtmpl")
+    if not isinstance(outtmpl, str) or not outtmpl.endswith(".%(ext)s"):
+        return
+    base = Path(outtmpl.removesuffix(".%(ext)s"))
+    try:
+        for path in base.parent.glob(f"{base.name}.*"):
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+def _fresh_opts(opts: dict[str, Any], **overrides: Any) -> dict[str, Any]:
+    return {
+        **opts,
+        "js_runtimes": {name: dict(cfg) for name, cfg in JS_RUNTIMES.items()},
+        **overrides,
+    }
 
 
 def base_opts(file_id: str, target: Path) -> dict[str, Any]:
@@ -230,11 +269,41 @@ def base_opts(file_id: str, target: Path) -> dict[str, Any]:
 
 
 def fetch_blocking(yt_dlp: Any, url: str, opts: dict[str, Any]) -> dict[str, Any]:
-    """Fetch one URL with `opts`. Returns the info dict; raises on failure."""
+    """Fetch one URL with `opts`. Returns the info dict; raises on failure.
+
+    On YouTube HTTP 403 errors, retries with alternate player clients and (for
+    audio-only downloads) HLS audio before re-raising the original error.
+    """
     if yt_dlp is None:
         raise RuntimeError(INSTALL_HINT)
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except Exception as exc:
+        if not (_is_http_403(exc) and _is_youtube_url(url)):
+            raise
+        fallbacks: list[dict[str, Any]] = [
+            _fresh_opts(
+                opts,
+                extractor_args={
+                    "youtube": {"player_client": list(FALLBACK_YOUTUBE_CLIENTS)}
+                },
+            )
+        ]
+        if opts.get("format") == AUDIO_FORMAT:
+            fallbacks.append(_fresh_opts(opts, format=HLS_AUDIO_FORMAT))
+        for alt_opts in fallbacks:
+            _clean_partial_files(opts)
+            try:
+                with yt_dlp.YoutubeDL(alt_opts) as ydl:
+                    info = ydl.extract_info(url, download=True)
+            except Exception as retry_exc:  # noqa: BLE001 — try next fallback
+                logger.warning("yt-dlp HTTP 403 fallback failed for %s: %s", url, retry_exc)
+                continue
+            if isinstance(info, dict):
+                logger.info("yt-dlp HTTP 403 fallback succeeded for %s", url)
+                return info
+        raise exc
     if not isinstance(info, dict):
         raise RuntimeError("yt-dlp returned no metadata")
     return info

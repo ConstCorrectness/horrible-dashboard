@@ -134,6 +134,10 @@ export interface Command {
   lob?: boolean;
   /** Throw power scaling: 1.0 full overhand, 0.72 medium lob, 0.42 underhand. */
   throwPower?: number;
+  /** Atomic jump + throw fired from the dedicated Jump-Throw bind (`KeyJ`). */
+  jumpThrow?: boolean;
+  /** Authoritative noclip flight (honoured by server only in Practice rooms). */
+  noclip?: boolean;
   /**
    * Tactical ping / callout.
    *
@@ -646,7 +650,17 @@ export interface ObjectiveFx {
   hasKit?: boolean;
 }
 
-export type Fx = ShotFx | KillFx | SpawnFx | DetonateFx | PickupFx | ObjectiveFx;
+export interface NadeThrowFx {
+  kind: 'nade_throw';
+  id: string;
+  owner: string;
+  nadeKind: string;
+  origin: [number, number, number];
+  land: [number, number, number];
+  bounces: Array<{ x: number; y: number; z: number; kind?: string }>;
+}
+
+export type Fx = ShotFx | KillFx | SpawnFx | DetonateFx | PickupFx | ObjectiveFx | NadeThrowFx;
 
 /**
  * One thing the buy menu can sell.
@@ -1024,7 +1038,7 @@ export class Predictor {
     dt: number,
     shot?: ShotIntent,
     kick?: Vec3,
-    thrown?: { throw: boolean; nade: number; lob: boolean; power?: number },
+    thrown?: { throw: boolean; nade: number; lob: boolean; power?: number; jumpThrow?: boolean },
     use?: boolean,
     buy?: number,
     ping?: PingIntent,
@@ -1046,6 +1060,7 @@ export class Predictor {
       dt: clamped,
     };
     if (input.walk) command.walk = true;
+    if (input.noclip) command.noclip = true;
     // Only when there is something to say. Combat fields ride on movement
     // commands so a shot carries the exact angles of the frame it happened on,
     // but most frames are not shots and an empty field is bytes on the wire
@@ -1071,6 +1086,10 @@ export class Predictor {
       command.nade = thrown.nade;
       if (thrown.lob) command.lob = true;
       if (thrown.power !== undefined) command.throwPower = thrown.power;
+      if (thrown.jumpThrow) {
+        command.jumpThrow = true;
+        command.jump = true;
+      }
     }
     // **Held, not edge-triggered** — the opposite of `throw` directly above,
     // and for the opposite reason. A throw is instantaneous, so a key read as
@@ -1094,11 +1113,12 @@ export class Predictor {
       player.velX = 0;
       player.velY = 0;
     }
+    const stepJump = input.jump || Boolean(command.jumpThrow);
     step(
       world,
       player,
       this.withKnife(
-        this.frozen ? { ...input, forward: 0, strafe: 0, jump: false } : input,
+        this.frozen ? { ...input, forward: 0, strafe: 0, jump: false } : { ...input, jump: stepJump },
       ),
       clamped,
     );
@@ -1176,10 +1196,10 @@ export class Predictor {
         this.withKnife({
           forward: this.frozen ? 0 : command.forward,
           strafe: this.frozen ? 0 : command.strafe,
-          jump: this.frozen ? false : command.jump,
+          jump: this.frozen ? false : (command.jump || Boolean(command.jumpThrow)),
           crouch: command.crouch,
           walk: command.walk ?? false,
-          noclip: false,
+          noclip: command.noclip ?? false,
         }),
         command.dt,
       );

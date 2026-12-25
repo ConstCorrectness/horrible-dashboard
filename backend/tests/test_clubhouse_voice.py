@@ -559,6 +559,35 @@ def test_an_html_error_page_is_not_read_out_as_the_reason():
     assert R._plain_text("<p>Failed to load model gemma-4-e2b</p>") == (
         "Failed to load model gemma-4-e2b"
     )
+    # <style> and <script> contents must be dropped completely before stripping tags.
+    styled = (
+        "<html><head><style type='text/css'>div#header { display: block; }</style>"
+        "<script>alert(1)</script></head><body><p>Upstream overloaded</p></body></html>"
+    )
+    assert R._plain_text(styled) == "Upstream overloaded"
+
+
+def test_jupyter_xsrf_403_explains_port_conflict():
+    """If Jupyter Server answers on port 8888 instead of Unsloth, report the port
+    conflict cleanly instead of dumping Jupyter's CSS/noscript HTML."""
+    import httpx
+
+    req = httpx.Request("POST", "http://127.0.0.1:8888/v1/chat/completions")
+    html_body = (
+        "<!DOCTYPE HTML><html><head><title>Jupyter Server</title>"
+        "<style type='text/css'>/* disable initial hide */ div#header { display: block; }</style>"
+        "</head><body><p>403 : Forbidden</p>"
+        "<p>The error was: '_xsrf' argument missing from POST</p></body></html>"
+    )
+    exc = httpx.HTTPStatusError(
+        "403 Forbidden",
+        request=req,
+        response=httpx.Response(403, text=html_body, request=req),
+    )
+    msg = R._explain_provider_error(exc)
+    assert "Jupyter Server" in msg
+    assert "port 8888 conflict" in msg
+    assert "display: block" not in msg
 
 
 def test_only_the_servers_own_failures_are_retried():

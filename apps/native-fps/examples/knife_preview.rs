@@ -7,7 +7,7 @@
 //! ```
 
 use hassault_native::camera::Camera;
-use hassault_native::prop::{weapon_glb, KNIFE_ARCHETYPE_GLBS, Prop};
+use hassault_native::prop::{weapon_glb, Prop, KNIFE_ARCHETYPE_GLBS};
 use hassault_native::props_gpu::Props;
 use hassault_native::renderer::DEPTH_FORMAT;
 
@@ -19,7 +19,9 @@ const FORMAT: wgpu::TextureFormat = hassault_native::renderer::SCENE_FORMAT;
 const OUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or("native_knives_preview.png".into());
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or("native_knives_preview.png".into());
     pollster::block_on(run(&path));
 }
 
@@ -173,7 +175,8 @@ async fn run(path: &str) {
                                 // A near-black backdrop, run backwards through the tone curve
                                 // so the readback holds exactly these bytes —
                                 // the coverage count below keys on them.
-                                let [r, g, b] = hassault_native::atmosphere::display_hex_to_scene(0x121419);
+                                let [r, g, b] =
+                                    hassault_native::atmosphere::display_hex_to_scene(0x121419);
                                 wgpu::Color {
                                     r: r as f64,
                                     g: g as f64,
@@ -207,7 +210,10 @@ async fn run(path: &str) {
                 0.0,
                 1.0,
             );
-            assert!(props.draw(&mut pass, std::slice::from_ref(&camera_group)), "{name} drew nothing");
+            assert!(
+                props.draw(&mut pass, std::slice::from_ref(&camera_group)),
+                "{name} drew nothing"
+            );
         }
         queue.submit([encoder.finish()]);
         cleared = true;

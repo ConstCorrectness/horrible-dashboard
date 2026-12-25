@@ -3,6 +3,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import { LobbyVoice } from '../lobby-voice';
 import { radioSpeakers } from '../radio';
 import { MatchSession } from '../session';
 
@@ -64,5 +65,41 @@ describe('session radio relay', () => {
     const { session, deliver } = joined();
     deliver({ event: 'voice', data: { playerId: 'p1', playerName: 'rob', transmitting: true } });
     expect(session.state.radio).toEqual({});
+  });
+
+  it('tracks matchVoice peers and server-wide DJ playback events', () => {
+    const { session, deliver } = joined();
+    deliver({ event: 'lobby_voice', data: { from: 'p2', on: true, muted: false } });
+    expect(session.state.matchVoice).toEqual({ p2: { on: true, muted: false } });
+    deliver({ event: 'lobby_voice', data: { from: 'p2', on: false, muted: false } });
+    expect(session.state.matchVoice).toEqual({});
+
+    deliver({
+      event: 'dj_track',
+      data: {
+        id: 't1',
+        title: 'Darude - Sandstorm',
+        url: '/api/hassault/dj/media/t1',
+        requester: 'rob',
+        startedAt: 123456,
+      },
+    });
+    expect(session.state.djTrack?.title).toBe('Darude - Sandstorm');
+    deliver({ event: 'dj_stop', data: {} });
+    expect(session.state.djTrack).toBeNull();
+  });
+
+  it('clamps mic gain and switches PTT cleanly on LobbyVoice', () => {
+    const v = new LobbyVoice();
+    v.setMicGain(5);
+    expect(v.current.micGain).toBe(2);
+    v.setMicGain(-1);
+    expect(v.current.micGain).toBe(0);
+    v.setPushToTalk(true);
+    expect(v.current.pushToTalk).toBe(true);
+    v.setTalking(true);
+    expect(v.current.talking).toBe(true);
+    v.setTalking(false);
+    expect(v.current.talking).toBe(false);
   });
 });

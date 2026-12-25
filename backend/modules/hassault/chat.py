@@ -30,6 +30,7 @@ collapse to one space.
 
 from __future__ import annotations
 
+import asyncio
 import time
 import unicodedata
 import uuid
@@ -170,4 +171,13 @@ async def post(
     await server.broadcast_event(
         room, "chat", payload, team=player.team if is_team else None
     )
+    from backend.modules.hassault import dj
+
+    cmd = dj.parse_song_command(text)
+    if cmd is not None:
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(dj.handle_command(server, room, player.name, cmd))
+        except RuntimeError:
+            pass
     return None

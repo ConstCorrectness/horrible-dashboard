@@ -358,7 +358,8 @@ fn invert3(m: &[f32; 9]) -> [f32; 9] {
 /// before the sRGB encode: what `post.wgsl`'s `display` computes.
 pub fn aces(color: [f32; 3]) -> [f32; 3] {
     let v = mul3(&ACES_IN, color.map(|c| c / 0.6));
-    let fit = v.map(|x| (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081));
+    let fit =
+        v.map(|x| (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.432951) + 0.238081));
     mul3(&ACES_OUT, fit).map(|x| x.clamp(0.0, 1.0))
 }
 
@@ -425,7 +426,12 @@ mod tests {
                 // White sits at the curve's ceiling, where there is no exact
                 // preimage; everything a map actually uses is well under it.
                 let tol = if hex == 0xffffff { 0.02 } else { 2e-3 };
-                assert!((got[k] - want[k]).abs() < tol, "{hex:06x}[{k}]: {} vs {}", got[k], want[k]);
+                assert!(
+                    (got[k] - want[k]).abs() < tol,
+                    "{hex:06x}[{k}]: {} vs {}",
+                    got[k],
+                    want[k]
+                );
             }
         }
     }
@@ -437,7 +443,10 @@ mod tests {
         // transcription slip in a coefficient shows up here.
         let out = super::aces([0.18 * 1.15; 3]);
         assert!((out[0] - 0.2525).abs() < 2e-3, "{out:?}");
-        assert!((out[0] - out[1]).abs() < 1e-3 && (out[1] - out[2]).abs() < 1e-3, "grey stays grey: {out:?}");
+        assert!(
+            (out[0] - out[1]).abs() < 1e-3 && (out[1] - out[2]).abs() < 1e-3,
+            "grey stays grey: {out:?}"
+        );
     }
 
     use super::*;

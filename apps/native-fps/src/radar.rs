@@ -1205,13 +1205,21 @@ mod conformance {
         let v = vectors();
         let radii = v["noise"]["ownRadii"].as_object().unwrap();
         for (kind, want) in radii {
-            close(own_noise_radius(kind, None, false).expect(kind), f(want), kind);
+            close(
+                own_noise_radius(kind, None, false).expect(kind),
+                f(want),
+                kind,
+            );
         }
         for s in v["noise"]["shots"].as_array().unwrap() {
             close(shot_radius(f(&s["damage"]), false), f(&s["radius"]), "shot");
         }
         close(shot_radius(50.0, true), f(&v["noise"]["knife"]), "knife");
-        assert_eq!(own_noise_radius("step_metal", None, false), Some(42.0), "a step on a vent is a step");
+        assert_eq!(
+            own_noise_radius("step_metal", None, false),
+            Some(42.0),
+            "a step on a vent is a step"
+        );
     }
 
     #[test]

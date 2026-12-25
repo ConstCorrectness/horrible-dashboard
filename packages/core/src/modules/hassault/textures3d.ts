@@ -714,7 +714,7 @@ export function drawBrickTile(width = SIZE, height = SIZE): Uint8Array {
       const d = Math.min(Math.min(fu, 1 - fu) / cols, Math.min(fv, 1 - fv) / rows);
       const val =
         d < mortar
-          ? 230 + (fbmTiled(u, v, 64, 2) - 0.5) * 16
+          ? 140 + (fbmTiled(u, v, 64, 2) - 0.5) * 16
           : 185 + (hash(wrap(col, cols), row, 11) - 0.5) * 40 + (fbmTiled(u, v, 64) - 0.5) * 20;
       writeGrey(out, (y * width + x) * 4, val);
     }

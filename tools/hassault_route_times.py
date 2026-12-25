@@ -56,17 +56,44 @@ def load(path):
 #: What a jump costs on top of the cells it crosses, in cubes of running: the
 #: time to leave the ground and land, at the speed a body runs.
 JUMP_COST = 3.0
+#: A 5-cube crouch-jump slows momentum cleanly vs a 4-cube stand jump.
+CROUCH_JUMP_COST = JUMP_COST + 1.5
 
 
-def dijkstra(world, cells, starts, blocked=frozenset()):
+def _ladder_links(world, cells, climb):
+    """Map `(x, y)` cells at ladder feet/heads to adjacent reachable cells."""
+    links = defaultdict(list)
+    for ladder in world.ladders:
+        near = [
+            (int(ladder.x) + dx, int(ladder.y) + dy)
+            for dx in (-2, -1, 0, 1, 2)
+            for dy in (-2, -1, 0, 1, 2)
+            if (int(ladder.x) + dx, int(ladder.y) + dy) in cells
+        ]
+        feet = [
+            c
+            for c in near
+            if abs(world.floor_at(*c) - ladder.base) <= physics.STEP_HEIGHT
+        ]
+        heads = [c for c in near if abs(world.floor_at(*c) - ladder.top) <= climb]
+        span = max(1.0, ladder.top - ladder.base)
+        climb_cost = span * (physics.MOVE_SPEED / physics.LADDER_SPEED)
+        for a in feet:
+            for b in heads:
+                links[a].append((b, climb_cost))
+                links[b].append((a, span * 0.6))
+    return links
+
+
+def dijkstra(world, cells, starts, blocked=frozenset(), max_jump=None):
     """Distance in cubes from the nearest of `starts` to every standable cell.
 
-    Walks, steps up to `STEP_HEIGHT`, and jumps up to the lint's `JUMP_CLIMB`
-    (two cells at a time, as `maplint._reachable` does, because a body cannot stand
-    in the cell hugging a ledge it cannot step onto), a jump costing `JUMP_COST`.
-    Drops off a ledge the same two cells at a time, for the same reason: that is
-    how a body falls into Nuke's vent.
+    Walks, steps up to `STEP_HEIGHT`, jumps up to `max_jump` (defaulting to
+    `maplint.JUMP_CLIMB` = 5 cubes crouch-jump; `STAND_JUMP_CLIMB` = 4 cubes),
+    and climbs ladders. Drops off ledges two cells at a time.
     """
+    climb = maplint.JUMP_CLIMB if max_jump is None else max_jump
+    ladders = _ladder_links(world, cells, climb)
     dist = {s: 0.0 for s in starts if s in cells}
     prev = {}
     heap = [(0.0, s) for s in dist]
@@ -77,7 +104,7 @@ def dijkstra(world, cells, starts, blocked=frozenset()):
             continue
         cx, cy = cur
         here = world.floor_at(cx, cy)
-        moves = []
+        moves = list(ladders.get(cur, ()))
         for dx, dy, cost in DIRS:
             nxt = (cx + dx, cy + dy)
             if nxt not in cells or nxt in blocked:
@@ -91,8 +118,11 @@ def dijkstra(world, cells, starts, blocked=frozenset()):
                 moves.append((nxt, cost))
             elif rise <= physics.STEP_HEIGHT:
                 moves.append((nxt, cost))
-            elif rise <= maplint.JUMP_CLIMB:
-                moves.append((nxt, cost + JUMP_COST))
+            elif rise <= climb:
+                jcost = (
+                    CROUCH_JUMP_COST if rise > maplint.STAND_JUMP_CLIMB else JUMP_COST
+                )
+                moves.append((nxt, cost + jcost))
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
             near, far = (cx + dx, cy + dy), (cx + dx * 2, cy + dy * 2)
             if (
@@ -103,8 +133,11 @@ def dijkstra(world, cells, starts, blocked=frozenset()):
             ):
                 continue
             rise = world.floor_at(*far) - here
-            if physics.STEP_HEIGHT < rise <= maplint.JUMP_CLIMB:
-                moves.append((far, 2.0 + JUMP_COST))
+            if physics.STEP_HEIGHT < rise <= climb:
+                jcost = (
+                    CROUCH_JUMP_COST if rise > maplint.STAND_JUMP_CLIMB else JUMP_COST
+                )
+                moves.append((far, 2.0 + jcost))
             elif rise < -physics.STEP_HEIGHT:
                 # Off a ledge: the cell at its foot is never standable (the body
                 # would overlap the ledge), but walking off it lands two cells out.

@@ -30,10 +30,24 @@ fn shared_cases_agree_with_the_browser() {
     let json: serde_json::Value = serde_json::from_str(TABLE).unwrap();
     for case in json["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
-        let mats: Vec<&str> = case["materials"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
-        let s: Vec<f32> = case["size"].as_array().unwrap().iter().map(|v| v.as_f64().unwrap() as f32).collect();
+        let mats: Vec<&str> = case["materials"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m.as_str().unwrap())
+            .collect();
+        let s: Vec<f32> = case["size"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v.as_f64().unwrap() as f32)
+            .collect();
         let want = case["collides"].as_bool().unwrap();
-        assert_eq!(glb_node_collides(name, &mats, [s[0], s[1], s[2]]), want, "{name}");
+        assert_eq!(
+            glb_node_collides(name, &mats, [s[0], s[1], s[2]]),
+            want,
+            "{name}"
+        );
     }
 }
 
@@ -41,7 +55,11 @@ fn shared_cases_agree_with_the_browser() {
 fn no_map_can_be_walked_out_of() {
     let mut failures = Vec::new();
     for name in GLB_MAPS {
-        let world = create_world_3d(MapInfo { name: (*name).into(), ssize: 256, ..Default::default() });
+        let world = create_world_3d(MapInfo {
+            name: (*name).into(),
+            ssize: 256,
+            ..Default::default()
+        });
         let physics = RapierPhysicsWorld::new(&world.col_vertices, &world.col_indices);
         let [cx, cy, _] = world.bounds.center;
         let reach = world.bounds.extent * 3.0;
@@ -51,7 +69,10 @@ fn no_map_can_be_walked_out_of() {
             // Chest height over the ground floor, where a walking body meets a wall.
             let (hit, _, _) = physics.cast_ray([cx, cy, 2.5], dir, reach);
             if !hit {
-                failures.push(format!("{name}: nothing stops a body heading {}°", k * 45 / 2));
+                failures.push(format!(
+                    "{name}: nothing stops a body heading {}°",
+                    k * 45 / 2
+                ));
             }
         }
     }

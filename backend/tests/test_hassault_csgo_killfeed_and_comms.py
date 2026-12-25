@@ -3,10 +3,13 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
-import pytest
 
 from backend.modules.hassault import channel, grenades, match, weapons
-from backend.modules.hassault.match import MatchRoom, MatchServer, PseudoWeapon, _segment_intersects_zone
+from backend.modules.hassault.match import (
+    MatchRoom,
+    MatchServer,
+    _segment_intersects_zone,
+)
 from backend.modules.hassault.physics import flat_world
 
 
@@ -19,7 +22,9 @@ class FakeConn:
 
 
 class Spawn:
-    def __init__(self, x: float, y: float, z: float = 0.0, yaw: float = 0.0, team: int = 0) -> None:
+    def __init__(
+        self, x: float, y: float, z: float = 0.0, yaw: float = 0.0, team: int = 0
+    ) -> None:
         self.x = x
         self.y = y
         self.z = z
@@ -182,13 +187,19 @@ def test_chat_and_voice_routing(monkeypatch):
 
     asyncio.run(run_chat_and_voice())
 
-    all_chat_ct = [m for m in conn_ct.sent if m.get("event") == "chat" and not m["data"]["isTeam"]]
+    all_chat_ct = [
+        m for m in conn_ct.sent if m.get("event") == "chat" and not m["data"]["isTeam"]
+    ]
     assert len(all_chat_ct) == 1
     assert all_chat_ct[0]["data"]["text"] == "gg wp"
 
-    team_chat_ct = [m for m in conn_ct.sent if m.get("event") == "chat" and m["data"]["isTeam"]]
+    team_chat_ct = [
+        m for m in conn_ct.sent if m.get("event") == "chat" and m["data"]["isTeam"]
+    ]
     assert len(team_chat_ct) == 0
-    team_chat_t2 = [m for m in conn_t2.sent if m.get("event") == "chat" and m["data"]["isTeam"]]
+    team_chat_t2 = [
+        m for m in conn_t2.sent if m.get("event") == "chat" and m["data"]["isTeam"]
+    ]
     assert len(team_chat_t2) == 1
     assert team_chat_t2[0]["data"]["text"] == "rush B"
 
@@ -318,5 +329,3 @@ def test_knife_slash_and_front_stab_damage():
     ev = kill_events[0]
     # Not a backstab because they were facing each other!
     assert ev["backstab"] is False
-
-

@@ -78,8 +78,10 @@ MAPS_DIR = os.path.join(REPO_ROOT, "backend", "modules", "hassault", "maps")
 WEB_DIR = os.path.join(REPO_ROOT, "apps", "web", "public")
 #: `BLENDER` if set, else `blender` on the PATH, else the old Windows default.
 #: The pipeline is checked on 5.3 (`docs/modules/hassault.mdx`); 4.1 still works.
-BLENDER = os.environ.get("BLENDER") or shutil.which("blender") or (
-    r"C:\Program Files\Blender Foundation\Blender 4.1\blender.exe"
+BLENDER = (
+    os.environ.get("BLENDER")
+    or shutil.which("blender")
+    or (r"C:\Program Files\Blender Foundation\Blender 4.1\blender.exe")
 )
 
 #: `bounce = BOUNCE_SCALE * c^2`. Four irradiance units is twice the brightest
@@ -290,30 +292,67 @@ def blender_main(glb: str, rig_path: str, out_path: str) -> None:
         f"{len(lights)} lamps, {BOUNCE_SAMPLES} samples on {device}"
     )
 
-    for o in receivers:
+    names = [o.data.name for o in receivers]
+    vert_counts = [len(o.data.vertices) for o in receivers]
+    joined_mode = len(receivers) > 500
+
+    for idx, o in enumerate(receivers):
+        if joined_mode:
+            if o.data.users > 1:
+                o.data = o.data.copy()
+            nv = vert_counts[idx]
+            a_obj = o.data.attributes.new("bb_obj", "INT", "POINT")
+            a_obj.data.foreach_set("value", np.full(nv, idx, dtype=np.int32))
+            a_vtx = o.data.attributes.new("bb_vtx", "INT", "POINT")
+            a_vtx.data.foreach_set("value", np.arange(nv, dtype=np.int32))
         attrs = o.data.color_attributes
         if BOUNCE_ATTRIBUTE in attrs:
             attrs.remove(attrs[BOUNCE_ATTRIBUTE])
         attr = attrs.new(BOUNCE_ATTRIBUTE, "FLOAT_COLOR", "POINT")
         attrs.active_color = attr
+
     bpy.ops.object.select_all(action="DESELECT")
     for o in receivers:
         o.select_set(True)
     bpy.context.view_layer.objects.active = receivers[0]
+    if joined_mode:
+        # High-object-count scenes (e.g. hd_bank's 3,550 meshes) hit O(N) Cycles
+        # per-object sync overhead; join into one temporary receiver mesh for bake.
+        bpy.ops.object.join()
+        joined = bpy.context.view_layer.objects.active
+        joined.data.color_attributes.active_color = joined.data.color_attributes[
+            BOUNCE_ATTRIBUTE
+        ]
     bpy.ops.object.bake(
         type="DIFFUSE", pass_filter={"INDIRECT"}, target="VERTEX_COLORS", use_clear=True
     )
 
     # Per glTF mesh (the importer names each Blender mesh after it, one Blender
     # vertex per glTF vertex, in order: the driver checks the count).
-    names, arrays = [], []
-    for o in receivers:
-        data = o.data.color_attributes[BOUNCE_ATTRIBUTE].data
-        buf = np.empty(len(data) * 4, np.float32)
-        data.foreach_get("color", buf)
-        # The bake reads E / pi; the clients add E.
-        arrays.append(buf.reshape(-1, 4)[:, :3] * math.pi)
-        names.append(o.data.name)
+    arrays = []
+    if joined_mode:
+        joined = bpy.context.view_layer.objects.active
+        total = len(joined.data.vertices)
+        buf = np.empty(total * 4, np.float32)
+        joined.data.color_attributes[BOUNCE_ATTRIBUTE].data.foreach_get("color", buf)
+        rgb = buf.reshape(-1, 4)[:, :3] * math.pi
+        obj_ids = np.empty(total, np.int32)
+        vtx_ids = np.empty(total, np.int32)
+        joined.data.attributes["bb_obj"].data.foreach_get("value", obj_ids)
+        joined.data.attributes["bb_vtx"].data.foreach_get("value", vtx_ids)
+        starts = np.zeros(len(vert_counts), dtype=np.int64)
+        if len(vert_counts) > 1:
+            np.cumsum(vert_counts[:-1], out=starts[1:])
+        flat = np.zeros((sum(vert_counts), 3), dtype=np.float32)
+        flat[starts[obj_ids] + vtx_ids] = rgb
+        arrays = [flat[s : s + c] for s, c in zip(starts, vert_counts)]
+    else:
+        for o in receivers:
+            data = o.data.color_attributes[BOUNCE_ATTRIBUTE].data
+            buf = np.empty(len(data) * 4, np.float32)
+            data.foreach_get("color", buf)
+            # The bake reads E / pi; the clients add E.
+            arrays.append(buf.reshape(-1, 4)[:, :3] * math.pi)
     np.savez(out_path, *arrays)
     with open(out_path + ".json", "w", encoding="utf-8") as f:
         json.dump(names, f)

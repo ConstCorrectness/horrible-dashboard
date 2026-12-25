@@ -529,8 +529,7 @@ pub fn resolve_surface_impact(
 }
 
 fn mark_seed(at: [f32; 3], slot: usize) -> f32 {
-    let n = (at[0] * 127.1 + at[1] * 311.7 + at[2] * 74.7 + slot as f32 * 19.31).sin()
-        * 43758.5453;
+    let n = (at[0] * 127.1 + at[1] * 311.7 + at[2] * 74.7 + slot as f32 * 19.31).sin() * 43758.5453;
     n - n.floor()
 }
 
@@ -715,10 +714,7 @@ impl DecalPool {
 
     /// Emit textured/procedural Counter-Strike decal vertices for `fs_volume`:
     /// `push(render_position, [local_u, local_v, seed], [r, g, b, alpha], shader_mode)`.
-    pub fn vertices(
-        &self,
-        mut push: impl FnMut([f32; 3], [f32; 3], [f32; 4], f32),
-    ) {
+    pub fn vertices(&self, mut push: impl FnMut([f32; 3], [f32; 3], [f32; 4], f32)) {
         for mark in self.marks.iter() {
             if !mark.live {
                 continue;
@@ -1105,7 +1101,12 @@ mod tests {
         let materials = vec![255, 255, 2, 2];
         let grid = DecalSurfaceGrid::build(vertices, indices, materials);
         let hit = grid
-            .project([5.0, 5.0, 2.0], [10.0, 5.0, 2.0], FACE_NX, SurfaceMaterial::Concrete)
+            .project(
+                [5.0, 5.0, 2.0],
+                [10.0, 5.0, 2.0],
+                FACE_NX,
+                SurfaceMaterial::Concrete,
+            )
             .expect("projected hit");
         assert_eq!(hit.material, SurfaceMaterial::Wood);
         assert!((hit.position[0] - 10.0).abs() < 1e-4);

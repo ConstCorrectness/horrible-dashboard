@@ -51,10 +51,17 @@ async fn run(map_name: &str, path: &str) {
     };
 
     let m3d = world.to_mesh_data();
-    println!("loaded map {}: {} collision vertices", map_name, world.col_vertices.len());
+    println!(
+        "loaded map {}: {} collision vertices",
+        map_name,
+        world.col_vertices.len()
+    );
 
     let verts = mesh_vertices(&m3d);
-    println!("generated {} render vertices with PBR attributes", verts.len());
+    println!(
+        "generated {} render vertices with PBR attributes",
+        verts.len()
+    );
 
     let instance = wgpu::Instance::default();
     let adapter = instance
@@ -103,10 +110,10 @@ async fn run(map_name: &str, path: &str) {
     let mut camera_uniform = [0.0f32; 40];
     camera_uniform[0..16].copy_from_slice(vp.as_ref());
     camera_uniform[16] = 0.0055; // fog density
-    camera_uniform[17] = 2.0;    // detail (sun + fill + hemisphere)
-    camera_uniform[18] = 0.0;    // height
-    camera_uniform[19] = 1.0;    // receives shadow
-    camera_uniform[20] = 1.0;    // reveal progress (1.0 = fully visible)
+    camera_uniform[17] = 2.0; // detail (sun + fill + hemisphere)
+    camera_uniform[18] = 0.0; // height
+    camera_uniform[19] = 1.0; // receives shadow
+    camera_uniform[20] = 1.0; // reveal progress (1.0 = fully visible)
     camera_uniform[21] = 0.0;
     camera_uniform[22] = 0.0;
     camera_uniform[23] = 1000.0; // reveal radius
@@ -145,7 +152,10 @@ async fn run(map_name: &str, path: &str) {
         &queue,
         &world_buffer,
         (verts.len() as u32).min(3000),
-        (glam::Vec3::new(-50.0, -50.0, -10.0), glam::Vec3::new(100.0, 100.0, 40.0)),
+        (
+            glam::Vec3::new(-50.0, -50.0, -10.0),
+            glam::Vec3::new(100.0, 100.0, 40.0),
+        ),
         hassault_native::atmosphere::Atmosphere::CUBE.sun_direction(),
         hassault_native::shadow::ShadowQuality::default(),
     );

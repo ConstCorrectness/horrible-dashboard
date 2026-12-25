@@ -232,7 +232,11 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     let shin_len = 0.70;
 
     // --- Left Leg ---
-    let l_swing = if crouch > 0.05 { -0.35 * crouch } else { leg_swing };
+    let l_swing = if crouch > 0.05 {
+        -0.35 * crouch
+    } else {
+        leg_swing
+    };
     push_oriented_box(
         out,
         origin,
@@ -246,7 +250,11 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     push_oriented_box(
         out,
         origin,
-        [leg_span, l_swing * 0.35 + 0.12, hip_z - thigh_len * 2.0 + 0.15],
+        [
+            leg_span,
+            l_swing * 0.35 + 0.12,
+            hip_z - thigh_len * 2.0 + 0.15,
+        ],
         [0.16, 0.08, 0.12],
         yaw,
         0.0,
@@ -264,7 +272,11 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     );
 
     // --- Right Leg ---
-    let r_swing = if crouch > 0.05 { -0.35 * crouch } else { -leg_swing };
+    let r_swing = if crouch > 0.05 {
+        -0.35 * crouch
+    } else {
+        -leg_swing
+    };
     push_oriented_box(
         out,
         origin,
@@ -278,7 +290,11 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     push_oriented_box(
         out,
         origin,
-        [-leg_span, r_swing * 0.35 + 0.12, hip_z - thigh_len * 2.0 + 0.15],
+        [
+            -leg_span,
+            r_swing * 0.35 + 0.12,
+            hip_z - thigh_len * 2.0 + 0.15,
+        ],
         [0.16, 0.08, 0.12],
         yaw,
         0.0,
@@ -288,7 +304,11 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     push_oriented_box(
         out,
         origin,
-        [-leg_span, r_swing * 0.18, hip_z - thigh_len * 2.0 - shin_len],
+        [
+            -leg_span,
+            r_swing * 0.18,
+            hip_z - thigh_len * 2.0 - shin_len,
+        ],
         [0.14, 0.16, shin_len],
         yaw,
         0.0,
@@ -475,7 +495,7 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
 #[allow(clippy::too_many_arguments)]
 fn push_oriented_box(
     out: &mut Vec<Vertex>,
-    origin: [f32; 3],       // cube [x, y, z]
+    origin: [f32; 3],        // cube [x, y, z]
     center_offset: [f32; 3], // local [right, forward, up]
     half_size: [f32; 3],     // [hx, hy, hz]
     yaw: f32,
@@ -498,9 +518,18 @@ fn push_oriented_box(
     let up = [-fwd_h[0] * sin_p, -fwd_h[1] * sin_p, cos_p];
 
     // Center in world cube coordinates
-    let cx = origin[0] + right[0] * center_offset[0] + fwd[0] * center_offset[1] + up[0] * center_offset[2];
-    let cy = origin[1] + right[1] * center_offset[0] + fwd[1] * center_offset[1] + up[1] * center_offset[2];
-    let cz = origin[2] + right[2] * center_offset[0] + fwd[2] * center_offset[1] + up[2] * center_offset[2];
+    let cx = origin[0]
+        + right[0] * center_offset[0]
+        + fwd[0] * center_offset[1]
+        + up[0] * center_offset[2];
+    let cy = origin[1]
+        + right[1] * center_offset[0]
+        + fwd[1] * center_offset[1]
+        + up[1] * center_offset[2];
+    let cz = origin[2]
+        + right[2] * center_offset[0]
+        + fwd[2] * center_offset[1]
+        + up[2] * center_offset[2];
 
     let [hx, hy, hz] = half_size;
 
@@ -583,12 +612,30 @@ fn push_extents(
     let (y0, y1) = (z, z + dz);
 
     let faces: [([f32; 3], [[f32; 3]; 4]); 6] = [
-        ([1.0, 0.0, 0.0], [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]]),
-        ([-1.0, 0.0, 0.0], [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]]),
-        ([0.0, 0.0, 1.0], [[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]]),
-        ([0.0, 0.0, -1.0], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]]),
-        ([0.0, 1.0, 0.0], [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]),
-        ([0.0, -1.0, 0.0], [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]]),
+        (
+            [1.0, 0.0, 0.0],
+            [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]],
+        ),
+        (
+            [-1.0, 0.0, 0.0],
+            [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]],
+        ),
+        (
+            [0.0, 0.0, 1.0],
+            [[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]],
+        ),
+        (
+            [0.0, 0.0, -1.0],
+            [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]],
+        ),
+        (
+            [0.0, 1.0, 0.0],
+            [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]],
+        ),
+        (
+            [0.0, -1.0, 0.0],
+            [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]],
+        ),
     ];
 
     for (normal, corners) in faces {
@@ -631,7 +678,10 @@ mod tests {
     fn you_are_not_drawn_inside_your_own_head() {
         let rows = vec![player("me", true), player("them", true)];
         assert!(!build(&rows, "me", &spec()).is_empty());
-        assert_eq!(build(&rows, "me", &spec()).len(), build(&[player("them", true)], "nobody", &spec()).len());
+        assert_eq!(
+            build(&rows, "me", &spec()).len(),
+            build(&[player("them", true)], "nobody", &spec()).len()
+        );
     }
 
     #[test]
@@ -645,9 +695,21 @@ mod tests {
         let ys: Vec<f32> = verts.iter().map(|v| v.position[1]).collect();
         let lowest = ys.iter().cloned().fold(f32::INFINITY, f32::min);
         let highest = ys.iter().cloned().fold(f32::NEG_INFINITY, f32::max);
-        assert!(lowest >= 3.8 && lowest <= 4.2, "lowest vertex is near feet 4.0, got {}", lowest);
-        assert!(highest <= 4.0 + spec().standing_height + 0.1, "highest vertex is within standing height, got {}", highest);
-        assert!(highest >= 4.0 + spec().standing_height - 0.25, "highest vertex reaches near standing height, got {}", highest);
+        assert!(
+            lowest >= 3.8 && lowest <= 4.2,
+            "lowest vertex is near feet 4.0, got {}",
+            lowest
+        );
+        assert!(
+            highest <= 4.0 + spec().standing_height + 0.1,
+            "highest vertex is within standing height, got {}",
+            highest
+        );
+        assert!(
+            highest >= 4.0 + spec().standing_height - 0.25,
+            "highest vertex reaches near standing height, got {}",
+            highest
+        );
     }
 
     #[test]

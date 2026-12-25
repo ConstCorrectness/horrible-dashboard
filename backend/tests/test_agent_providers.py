@@ -790,3 +790,62 @@ def test_unsloth_listing_gets_a_longer_read_but_the_same_connect(monkeypatch) ->
     asyncio.run(go("lmstudio"))
     assert seen[0]["read"] == 8.0 and seen[0]["connect"] == 0.75
     assert seen[1]["read"] == 2 and seen[1]["connect"] == 0.75
+
+
+def test_discover_unsloth_endpoint_follows_desktop_backend_port(
+    tmp_path, monkeypatch
+) -> None:
+    """When port 8888 is taken (e.g. by Jupyter Server), Unsloth Desktop steps up
+    to 8889+ and writes its live port/PID to ``run/desktop_backend.json``."""
+    import json
+    import os
+
+    from backend.modules.agent.models import AgentConfig
+    from backend.modules.agent.routes import _endpoint_for
+
+    studio = tmp_path / "unsloth-studio"
+    (studio / "run").mkdir(parents=True)
+    (studio / "run" / "desktop_backend.json").write_text(
+        json.dumps({"port": 8889, "requested_port": 8888, "backend_pid": os.getpid()}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("UNSLOTH_STUDIO_HOME", str(studio))
+
+    assert P.discover_unsloth_endpoint() == "http://127.0.0.1:8889"
+
+    # Saved loopback `:8888` follows the live stepped-up port; a remote endpoint
+    # is preserved untouched.
+    info = P.PROVIDERS["unsloth"]
+    local_cfg = AgentConfig(
+        provider="unsloth", model="m", endpoint="http://127.0.0.1:8888"
+    )
+    remote_cfg = AgentConfig(
+        provider="unsloth", model="m", endpoint="http://192.168.1.50:8888"
+    )
+    assert _endpoint_for(info, local_cfg) == "http://127.0.0.1:8889"
+    assert _endpoint_for(info, None) == "http://127.0.0.1:8889"
+    assert _endpoint_for(info, remote_cfg) == "http://192.168.1.50:8888"
+
+
+def test_discover_unsloth_endpoint_ignores_stale_pid_and_falls_back_to_pidfile(
+    tmp_path, monkeypatch
+) -> None:
+    import json
+    import os
+
+    studio = tmp_path / "unsloth-studio"
+    (studio / "run").mkdir(parents=True)
+    # Dead PID in desktop_backend.json must be ignored.
+    (studio / "run" / "desktop_backend.json").write_text(
+        json.dumps({"port": 8891, "backend_pid": 999_999_999}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(P, "_pid_alive", lambda pid: pid == os.getpid())
+    monkeypatch.setenv("UNSLOTH_STUDIO_HOME", str(studio))
+    assert P.discover_unsloth_endpoint() is None
+
+    # A live CLI `studio-<port>-<pid>.pid` file is picked up as fallback.
+    (studio / f"studio-8890-{os.getpid()}.pid").write_text(
+        f"{os.getpid()}\n1797969931.11\n127.0.0.1\n", encoding="utf-8"
+    )
+    assert P.discover_unsloth_endpoint() == "http://127.0.0.1:8890"

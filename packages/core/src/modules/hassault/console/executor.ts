@@ -183,7 +183,26 @@ export class ConsoleExecutor {
     }
 
     // Handle Client-only special commands (bind, unbind, alias, clear)
-    const tokens = expandedLine.split(/\s+/);
+    const rawTokens = expandedLine.split(/\s+/);
+    const tokens = [...rawTokens];
+    // Normalize `cvar=val` and `cvar = val` before lookup
+    if (tokens.length >= 1 && tokens[0].includes('=') && !tokens[0].includes('(')) {
+      const eqIdx = tokens[0].indexOf('=');
+      const lhs = tokens[0].slice(0, eqIdx).trim();
+      const rhs = tokens[0].slice(eqIdx + 1).trim();
+      if (lhs) {
+        tokens.splice(0, 1, lhs, ...(rhs ? [rhs] : []));
+      }
+    } else if (tokens.length >= 3 && tokens[1] === '=') {
+      tokens.splice(1, 1);
+    }
+    // Normalize common shorthand aliases (`play.*` -> `player.*`, bare `god` -> `player.god 1`)
+    if (tokens[0]?.toLowerCase().startsWith('play.')) {
+      tokens[0] = `player.${tokens[0].slice(5)}`;
+    } else if (tokens[0]?.toLowerCase() === 'god') {
+      tokens[0] = 'player.god';
+      if (tokens.length === 1) tokens.push('1');
+    }
     const cmd = tokens[0].toLowerCase();
 
     if (cmd === 'bind' && tokens.length >= 3) {
@@ -271,14 +290,34 @@ export class ConsoleExecutor {
           result_data: targetCvar.current_value,
         };
       }
-      if (tokens.length === 2 || (tokens.length === 3 && tokens[1] === '=')) {
-        const valStr = tokens.length === 3 ? tokens[2] : tokens[1];
+      if (tokens.length >= 2) {
+        const valStr = tokens.slice(1).join(' ').replace(/^["']|["']$/g, '');
         const ok = consoleRegistry.set(targetCvar.name, valStr);
         if (ok) {
           // `set` coerces in place, so the definition already holds the new value —
           // reading it back through `get` only reintroduced an `undefined` that
           // cannot happen on this branch.
           const newVal = targetCvar.current_value;
+          // Mirror `player.noclip` to the server when inside a room so the server
+          // authorizes flight on its authoritative simulation too.
+          if (targetCvar.name === 'player.noclip' && context?.room) {
+            try {
+              const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+              const token = gameServerToken();
+              if (token) headers.Authorization = `Bearer ${token}`;
+              await fetch(apiUrl('/api/hassault/console/exec'), {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                  command: `${targetCvar.name} = ${newVal ? 'True' : 'False'}`,
+                  room_id: context.room,
+                  player_id: context.player || null,
+                }),
+              });
+            } catch {
+              // Offline or unreachable backend: local noclip override still stands.
+            }
+          }
           return {
             ok: true,
             command: line,

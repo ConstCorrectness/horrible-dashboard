@@ -13,8 +13,11 @@ from mathutils import Vector, Euler
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_dust2
 
-ARTIFACT_DIR = "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+ARTIFACT_DIR = (
+    "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+)
 os.makedirs(ARTIFACT_DIR, exist_ok=True)
+
 
 def setup_scene():
     generate_dust2.clear_scene()
@@ -34,7 +37,9 @@ def setup_scene():
     sun_data.energy = 5.2
     sun_data.color = (1.0, 0.95, 0.85)
     sun_obj = bpy.data.objects.new(name="Desert_Sun", object_data=sun_data)
-    sun_obj.rotation_euler = Euler((math.radians(50.0), math.radians(16.0), math.radians(45.0)), "XYZ")
+    sun_obj.rotation_euler = Euler(
+        (math.radians(50.0), math.radians(16.0), math.radians(45.0)), "XYZ"
+    )
     bpy.context.scene.collection.objects.link(sun_obj)
 
     # Ambient Sky Fill
@@ -56,10 +61,16 @@ def setup_scene():
 
     # Render settings
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items else "BLENDER_EEVEE"
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE_NEXT"
+        in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+        else "BLENDER_EEVEE"
+    )
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
     scene.render.image_settings.file_format = "PNG"
+
 
 def render_shot(cam_name, loc, target, filename):
     cam_data = bpy.data.cameras.new(name=cam_name)
@@ -87,22 +98,49 @@ def render_shot(cam_name, loc, target, filename):
     bpy.data.objects.remove(cam_obj, do_unlink=True)
     bpy.data.cameras.remove(cam_data, do_unlink=True)
 
+
 def main():
     print("Setting up HD Dust II 3D scene...")
     setup_scene()
 
     shots = [
-        ("Cam_Overview", (62.0, 10.0, 24.0), (34.0, 38.0, 2.0), "dust2_proof_01_overview.png"),
-        ("Cam_SiteA", (52.0, 38.0, 2.4), (48.0, 54.0, 2.2), "dust2_proof_02_site_a.png"),
-        ("Cam_MidDoors", (30.8, 22.0, 1.8), (30.8, 48.0, 2.0), "dust2_proof_03_mid_doors.png"),
-        ("Cam_SiteB", (22.0, 48.0, 2.2), (14.0, 55.0, 1.5), "dust2_proof_04_site_b.png"),
-        ("Cam_Tunnels", (15.0, 26.0, 1.7), (15.0, 36.0, 1.8), "dust2_proof_05_tunnels.png"),
+        (
+            "Cam_Overview",
+            (62.0, 10.0, 24.0),
+            (34.0, 38.0, 2.0),
+            "dust2_proof_01_overview.png",
+        ),
+        (
+            "Cam_SiteA",
+            (52.0, 38.0, 2.4),
+            (48.0, 54.0, 2.2),
+            "dust2_proof_02_site_a.png",
+        ),
+        (
+            "Cam_MidDoors",
+            (30.8, 22.0, 1.8),
+            (30.8, 48.0, 2.0),
+            "dust2_proof_03_mid_doors.png",
+        ),
+        (
+            "Cam_SiteB",
+            (22.0, 48.0, 2.2),
+            (14.0, 55.0, 1.5),
+            "dust2_proof_04_site_b.png",
+        ),
+        (
+            "Cam_Tunnels",
+            (15.0, 26.0, 1.7),
+            (15.0, 36.0, 1.8),
+            "dust2_proof_05_tunnels.png",
+        ),
     ]
 
     for name, loc, target, filename in shots:
         render_shot(name, loc, target, filename)
 
     print("All Dust II proof renders completed successfully!")
+
 
 if __name__ == "__main__":
     main()

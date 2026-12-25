@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import httpx
-from backend.modules.agent.routes import _load_config
+from backend.modules.agent.routes import _endpoint_for, _load_config
 from backend.modules.agent import providers as P
 
 logger = logging.getLogger(__name__)
@@ -174,8 +174,7 @@ def _embedding_provider() -> tuple[P.ProviderInfo, str, str] | None:
     same = config is not None and config.provider == info.kind
     # `embed_endpoint` first: it is set only where the chat endpoint is not where
     # embeddings live (litellm providers have no chat endpoint to save at all).
-    saved = config.endpoint if config is not None and same else ""
-    endpoint = info.embed_endpoint or saved or info.default_endpoint
+    endpoint = info.embed_endpoint or _endpoint_for(info, config)
     if info.dialect not in ("ollama", "openai") and not info.embed_endpoint:
         logger.warning(f"{info.label} serves no embeddings this node can call.")
         return None

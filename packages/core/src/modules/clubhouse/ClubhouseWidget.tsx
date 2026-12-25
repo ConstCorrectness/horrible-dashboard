@@ -28,6 +28,30 @@ const METHOD_LABELS: Record<AuthMethod, string> = {
   token: 'Auth token',
 };
 
+export const LAST_PHONE_KEY = 'clubhouseLastPhone';
+const PHONE_RE = /^\+\d{7,15}$/;
+
+export function readLastPhone(): string {
+  try {
+    const raw = globalThis.localStorage?.getItem(LAST_PHONE_KEY);
+    if (!raw) return '';
+    const cleaned = raw.replace(/[^\d+]/g, '');
+    return PHONE_RE.test(cleaned) ? cleaned : '';
+  } catch {
+    return '';
+  }
+}
+
+export function writeLastPhone(phone: string): void {
+  const trimmed = phone.trim();
+  if (!PHONE_RE.test(trimmed)) return;
+  try {
+    globalThis.localStorage?.setItem(LAST_PHONE_KEY, trimmed);
+  } catch {
+    /* storage unavailable: the phone number simply is not remembered */
+  }
+}
+
 /**
  * Clubdeck-style account onboarding: phone number -> SMS code -> connected
  * profile. All Clubhouse traffic goes through the backend; the browser never
@@ -37,7 +61,7 @@ export function ClubhouseWidget() {
   const [status, setStatus] = useState<ClubhouseStatus | 'loading' | 'backend-down'>('loading');
   const [method, setMethod] = useState<AuthMethod>('sms');
   const [step, setStep] = useState<'phone' | 'code'>('phone');
-  const [phone, setPhone] = useState('');
+  const [phone, setPhone] = useState(readLastPhone);
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +157,8 @@ export function ClubhouseWidget() {
               void disconnectClubhouse().then(() => {
                 setMethod('sms');
                 setStep('phone');
+                setCode('');
+                setPhone((prev) => prev || readLastPhone());
                 void refresh();
               });
             }}
@@ -150,8 +176,11 @@ export function ClubhouseWidget() {
   const sendCode = async () => {
     setBusy(true);
     setError(null);
+    const trimmed = phone.trim();
+    writeLastPhone(trimmed);
     try {
-      await startClubhouseAuth(phone.trim());
+      await startClubhouseAuth(trimmed);
+      setCode('');
       setStep('code');
     } catch (e) {
       setError(String(e));
@@ -163,8 +192,10 @@ export function ClubhouseWidget() {
   const verify = async () => {
     setBusy(true);
     setError(null);
+    const trimmed = phone.trim();
+    writeLastPhone(trimmed);
     try {
-      await completeClubhouseAuth(phone.trim(), code.trim());
+      await completeClubhouseAuth(trimmed, code.trim());
       await refresh();
     } catch (e) {
       setError(String(e));
@@ -199,7 +230,7 @@ export function ClubhouseWidget() {
     }
   };
 
-  const phoneValid = /^\+\d{7,15}$/.test(phone.trim());
+  const phoneValid = PHONE_RE.test(phone.trim());
   const codeValid = /^\d{4,8}$/.test(code.trim());
 
   return (

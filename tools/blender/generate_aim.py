@@ -448,7 +448,9 @@ def build_architectural_detail(col, mats):
     # 2. Lead-fume HVAC extraction ducts along North & South upper walls + backstop hood
     steel_boxes.append((((x0 + x1) * 0.5, y0 + 0.65, 6.65), (37.0, 0.65, 0.55)))
     steel_boxes.append((((x0 + x1) * 0.5, y1 - 0.65, 6.65), (37.0, 0.65, 0.55)))
-    steel_boxes.append(((x1 - 0.55, (y0 + y1) * 0.5, 5.05), (0.75, y1 - y0 - 0.8, 0.65)))
+    steel_boxes.append(
+        ((x1 - 0.55, (y0 + y1) * 0.5, 5.05), (0.75, y1 - y0 - 0.8, 0.65))
+    )
 
     # 3. Shooter booth digital scoring terminals & acoustic canopy ribs
     for bx, by, bw, bh in BOOTHS:
@@ -459,7 +461,9 @@ def build_architectural_detail(col, mats):
         glow_boxes.append(((bcx, by1 - 0.095, C + 1.42), (0.44, 0.015, 0.26)))
         # Acoustic wood ribs under booth canopy
         for rx in (bx0 + 0.25, bcx, bx1 - 0.25):
-            baffle_boxes.append(((rx, (by0 + by1) * 0.5, 2.84), (0.12, (by1 - by0) - 0.1, 0.08)))
+            baffle_boxes.append(
+                ((rx, (by0 + by1) * 0.5, 2.84), (0.12, (by1 - by0) - 0.1, 0.08))
+            )
 
     maplib.add_boxes(col, "Aim_Overhead_Rails_NonCol", rail_boxes, mats["rail"])
     maplib.add_boxes(col, "Aim_HVAC_Ducts_NonCol", steel_boxes, mats["steel"])

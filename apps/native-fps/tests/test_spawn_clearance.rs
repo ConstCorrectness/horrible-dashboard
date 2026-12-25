@@ -94,8 +94,15 @@ fn spawn_failures(name: &str) -> Vec<String> {
 
 #[test]
 fn every_glb_spawn_has_room_for_a_standing_body() {
-    let failures: Vec<String> = GLB_MAPS.iter().flat_map(|name| spawn_failures(name)).collect();
-    assert!(failures.is_empty(), "spawns without room:\n  {}", failures.join("\n  "));
+    let failures: Vec<String> = GLB_MAPS
+        .iter()
+        .flat_map(|name| spawn_failures(name))
+        .collect();
+    assert!(
+        failures.is_empty(),
+        "spawns without room:\n  {}",
+        failures.join("\n  ")
+    );
 }
 
 /// Office only: its items were moved out of the furniture with this check.
@@ -113,9 +120,17 @@ fn office_items_are_reachable_on_foot() {
         .items
         .iter()
         .filter_map(|item| {
-            obstruction(&physics, item.x, item.y, item.z)
-                .map(|why| format!("item {} {} ({}, {}): {why}", item.id, item.kind, item.x, item.y))
+            obstruction(&physics, item.x, item.y, item.z).map(|why| {
+                format!(
+                    "item {} {} ({}, {}): {why}",
+                    item.id, item.kind, item.x, item.y
+                )
+            })
         })
         .collect();
-    assert!(failures.is_empty(), "office items without room:\n  {}", failures.join("\n  "));
+    assert!(
+        failures.is_empty(),
+        "office items without room:\n  {}",
+        failures.join("\n  ")
+    );
 }

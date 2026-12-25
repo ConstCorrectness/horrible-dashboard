@@ -222,13 +222,14 @@ class BuyItem:
 
 
 def _weapon_rows() -> list[BuyItem]:
-    """Every gun with a price, from the served weapon table: sidearms first,
-    then primaries, each in table order. Prices and sides are the weapon's own,
-    so a gun added to `weapons.py` is for sale without touching this file."""
+    """Every gun with a price, from the served weapon table, grouped by menu
+    category (`secondary`, `smg`, `rifle`, `heavy`). Prices and sides are the
+    weapon's own, so a gun added to `weapons.py` is for sale without touching
+    this file."""
     rows = []
-    for category in ("secondary", "primary"):
+    for category in ("secondary", "smg", "rifle", "heavy"):
         for index, spec in enumerate(weapons.WEAPONS):
-            if index in FREE_SLOTS or spec.slot != category or spec.price <= 0:
+            if index in FREE_SLOTS or spec.category != category or spec.price <= 0:
                 continue
             rows.append(
                 BuyItem(

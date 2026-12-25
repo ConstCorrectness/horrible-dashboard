@@ -28,30 +28,32 @@ from generate_nuke import build_nuke_scene
 
 def setup_cycles_lighting():
     scene = bpy.context.scene
-    scene.render.engine = 'CYCLES'
-    scene.cycles.device = 'CPU'
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
     scene.cycles.samples = 64
     scene.cycles.preview_samples = 16
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
 
     # Sun lamp
-    sun_data = bpy.data.lights.new(name="Sun_Key", type='SUN')
+    sun_data = bpy.data.lights.new(name="Sun_Key", type="SUN")
     sun_data.energy = 3.5
     sun_data.color = (1.0, 0.96, 0.90)
     sun_obj = bpy.data.objects.new(name="Sun_Key", object_data=sun_data)
     scene.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = Euler((math.radians(52.0), math.radians(18.0), math.radians(-42.0)), 'XYZ')
+    sun_obj.rotation_euler = Euler(
+        (math.radians(52.0), math.radians(18.0), math.radians(-42.0)), "XYZ"
+    )
 
     # Reactor interior point lights
-    p1 = bpy.data.lights.new(name="Point_Reactor_Cyan", type='POINT')
+    p1 = bpy.data.lights.new(name="Point_Reactor_Cyan", type="POINT")
     p1.energy = 850.0
     p1.color = (0.15, 0.85, 0.98)
     p1_obj = bpy.data.objects.new(name="Point_Reactor_Cyan", object_data=p1)
     p1_obj.location = (36.0, 40.0, -2.0)
     scene.collection.objects.link(p1_obj)
 
-    p2 = bpy.data.lights.new(name="Point_SiteA_Warm", type='POINT')
+    p2 = bpy.data.lights.new(name="Point_SiteA_Warm", type="POINT")
     p2.energy = 600.0
     p2.color = (1.0, 0.85, 0.65)
     p2_obj = bpy.data.objects.new(name="Point_SiteA_Warm", object_data=p2)
@@ -62,7 +64,7 @@ def setup_cycles_lighting():
 def set_camera(cam_obj, loc, target):
     cam_obj.location = Vector(loc)
     direction = Vector(target) - Vector(loc)
-    rot_quat = direction.to_track_quat('-Z', 'Y')
+    rot_quat = direction.to_track_quat("-Z", "Y")
     cam_obj.rotation_euler = rot_quat.to_euler()
 
 

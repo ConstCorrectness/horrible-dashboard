@@ -308,7 +308,7 @@ impl PlayKind {
         match self {
             PlayKind::Quick => "busiest open room, or a new one",
             PlayKind::Browse => "pick a room off the list",
-            PlayKind::Practice => "alone on a map, no server",
+            PlayKind::Practice => "infinite utility, lineup guides & practice room",
         }
     }
 }
@@ -2719,7 +2719,12 @@ impl Front {
             &self.mode_name(&room.mode),
         );
         let seats = if room.bots > 0 {
-            format!("{} / {} (+{} BOTS)", room.human_count(), room.seats(), room.bots)
+            format!(
+                "{} / {} (+{} BOTS)",
+                room.human_count(),
+                room.seats(),
+                room.bots
+            )
         } else {
             format!("{} / {}", room.players, room.seats())
         };

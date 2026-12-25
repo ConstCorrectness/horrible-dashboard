@@ -213,7 +213,7 @@ def test_the_map_hole_is_public_and_the_contents_are_private():
     assert room.shared_view()["itemsOut"] == [item.id]
 
     mine = taker.private_view(time.time())
-    assert mine["picked"] == [{"item": item.id, "kind": "health", "health": 25}]
+    assert mine["picked"] == [{"item": item.id, "kind": "health", "health": 50}]
     assert other.private_view(time.time())["picked"] == []
     # And drained: a pickup is reported once, not every tick until you die.
     assert taker.private_view(time.time())["picked"] == []
@@ -332,7 +332,7 @@ def test_running_over_an_item_takes_it():
         if player.health > 10:
             break
 
-    assert player.health == 35, "walked over a health pack and did not pick it up"
+    assert player.health == 60, "walked over a health pack and did not pick it up"
     assert room.items.taken_ids()
 
 

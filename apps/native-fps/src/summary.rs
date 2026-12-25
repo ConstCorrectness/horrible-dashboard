@@ -37,9 +37,9 @@
 //! reproduce.
 
 use crate::hud::{OverlayVertex, Painter};
-use crate::text_kit::TextKit;
 use crate::menu::{ACCENT, SCRIM, TEXT, TEXT_DIM};
 use crate::protocol::HitMarker;
+use crate::text_kit::TextKit;
 
 /// The card's own background, and the one thing about it that matters: it is
 /// **opaque**.
@@ -306,11 +306,16 @@ impl SummaryScreen {
         let k = scale(height);
         let (cx, cy) = card_origin(width, height);
         // Seconds since the card came up; a card nobody opened is settled.
-        let age = self
-            .opened
-            .map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
+        let age = self.opened.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
         p.rect(cx, cy, CARD_W * k, CARD_H * k, CARD_BG);
-        p.grid(cx, cy, CARD_W * k, CARD_H * k, 18.0 * k, crate::ui_theme::GRID);
+        p.grid(
+            cx,
+            cy,
+            CARD_W * k,
+            CARD_H * k,
+            18.0 * k,
+            crate::ui_theme::GRID,
+        );
         // An accent along the top, the same rule the pause menu and every HUD
         // panel follow: the house style is a top edge, never a full perimeter.
         p.rect(cx, cy, CARD_W * k, 2.0 * k, ACCENT);
@@ -383,7 +388,13 @@ impl SummaryScreen {
                 (20.0 + 7.0 * 3.4) * k,
                 crate::ui_theme::faded(ACCENT, 0.5 * shown),
             );
-            p.text(x, y, 1.3 * k, crate::ui_theme::faded(TEXT_DIM, shown), label);
+            p.text(
+                x,
+                y,
+                1.3 * k,
+                crate::ui_theme::faded(TEXT_DIM, shown),
+                label,
+            );
             p.num(
                 x,
                 y + 20.0 * k,

@@ -10,15 +10,15 @@
     "skyHorizon": 12107460,
     "hemiSky": 13029337,
     "hemiGround": 5919820,
-    "hemiIntensity": 2.0,
+    "hemiIntensity": 1.25,
     "sunColor": 15789284,
-    "sunIntensity": 1.3,
-    "sunDir": [0.3, 0.85, 0.42],
+    "sunIntensity": 2.35,
+    "sunDir": [0.42, 0.72, 0.55],
     "fillColor": 12109010,
-    "fillIntensity": 0.4,
+    "fillIntensity": 0.35,
     "fillDir": [-0.5, 0.4, -0.6],
     "fogColor": 11449530,
-    "fogDensity": 0.0022,
+    "fogDensity": 0.0014,
     "exposure": 1.05,
     "sunDisc": false
   },
@@ -1275,7 +1275,7 @@
     },
     {
       "op": "room",
-      "rect": [40, 72, 35, 6],
+      "rect": [40, 72, 35, 1],
       "floor": 0,
       "ceil": 26
     },
@@ -1341,8 +1341,38 @@
     },
     {
       "op": "room",
+      "rect": [40, 73, 22, 1],
+      "floor": 0,
+      "ceil": 26
+    },
+    {
+      "op": "room",
+      "rect": [62, 73, 4, 5],
+      "floor": 4,
+      "ceil": 26
+    },
+    {
+      "op": "room",
+      "rect": [66, 73, 9, 19],
+      "floor": 0,
+      "ceil": 26
+    },
+    {
+      "op": "room",
       "rect": [39, 74, 1, 1],
       "floor": 5,
+      "ceil": 26
+    },
+    {
+      "op": "room",
+      "rect": [40, 74, 21, 4],
+      "floor": 0,
+      "ceil": 26
+    },
+    {
+      "op": "room",
+      "rect": [61, 74, 1, 4],
+      "floor": 4,
       "ceil": 26
     },
     {
@@ -1479,7 +1509,7 @@
     },
     {
       "op": "room",
-      "rect": [64, 78, 11, 14],
+      "rect": [64, 78, 2, 28],
       "floor": 0,
       "ceil": 26
     },
@@ -1959,12 +1989,6 @@
     },
     {
       "op": "room",
-      "rect": [64, 92, 2, 14],
-      "floor": 0,
-      "ceil": 26
-    },
-    {
-      "op": "room",
       "rect": [66, 92, 1, 2],
       "floor": 1,
       "ceil": 26
@@ -2049,7 +2073,7 @@
     },
     {
       "op": "room",
-      "rect": [144, 93, 8, 3],
+      "rect": [144, 93, 8, 18],
       "floor": 16,
       "ceil": 48
     },
@@ -2129,18 +2153,6 @@
       "op": "room",
       "rect": [140, 96, 4, 2],
       "floor": 2,
-      "ceil": 48
-    },
-    {
-      "op": "room",
-      "rect": [144, 96, 3, 15],
-      "floor": 16,
-      "ceil": 48
-    },
-    {
-      "op": "room",
-      "rect": [149, 96, 3, 15],
-      "floor": 16,
       "ceil": 48
     },
     {
@@ -2314,8 +2326,8 @@
     {
       "op": "room",
       "rect": [44, 106, 5, 4],
-      "floor": 27,
-      "ceil": 48
+      "floor": 5,
+      "ceil": 23
     },
     {
       "op": "room",
@@ -2376,12 +2388,6 @@
       "rect": [140, 108, 4, 10],
       "floor": -1,
       "ceil": 6
-    },
-    {
-      "op": "room",
-      "rect": [147, 108, 2, 3],
-      "floor": 16,
-      "ceil": 48
     },
     {
       "op": "room",
@@ -3058,14 +3064,14 @@
     {
       "op": "room",
       "rect": [53, 139, 1, 1],
-      "floor": 27,
-      "ceil": 48
+      "floor": 17,
+      "ceil": 26
     },
     {
       "op": "room",
       "rect": [54, 139, 1, 1],
-      "floor": 31,
-      "ceil": 48
+      "floor": 16,
+      "ceil": 26
     },
     {
       "op": "room",
@@ -3684,13 +3690,14 @@
     {"type": "health", "x": 42, "y": 18, "z": 0.54},
     {"type": "health", "x": 165, "y": 48, "z": 0},
     {"type": "health", "x": 114, "y": 156, "z": 12.6},
-    {"type": "armour", "x": 60, "y": 108, "z": 0},
-    {"type": "armour", "x": 96, "y": 132, "z": 12.6},
-    {"type": "ammo", "x": 65, "y": 46, "z": 0},
-    {"type": "ammo", "x": 162, "y": 90, "z": 0},
-    {"type": "ammo", "x": 75, "y": 21, "z": 1},
-    {"type": "clips", "x": 31, "y": 120, "z": 12.6},
-    {"type": "grenade", "x": 48, "y": 90, "z": 27},
+    {"type": "health", "x": 60, "y": 108, "z": 0},
+    {
+      "type": "ladder",
+      "x": 148,
+      "y": 111,
+      "z": 0,
+      "attrs": [17]
+    },
     {
       "type": "light",
       "x": 48,
@@ -3747,7 +3754,7 @@
     },
     {
       "type": "light",
-      "x": 109,
+      "x": 108,
       "y": 64,
       "z": 0,
       "radius": 24,
@@ -3807,58 +3814,83 @@
     ]
   },
   "collision": "baked",
-  "collisionSource": "b46cb6f2acf64574",
-  "collisionBaked": "b46cb6f2acf64574",
+  "collisionSource": "904178de6741b9b2",
+  "collisionBaked": "904178de6741b9b2",
   "lineups": [
     {
       "id": "a_route1_smoke",
       "site": "A",
+      "side": "T",
       "kind": "smoke",
       "route": "route1",
-      "from": [99.5, 114.5],
-      "yaw": 88.67,
-      "pitch": 41.6,
-      "land": [100.5, 157.6]
+      "purpose": "Block defender sightline into A from route1",
+      "throwStyle": "overhand",
+      "jumpThrow": false,
+      "power": 1.0,
+      "from": [99.5, 114.5, 0.0],
+      "yaw": 89.36,
+      "pitch": 38.1,
+      "land": [100.4, 157.4, 0.0]
     },
     {
       "id": "a_route1_flash",
       "site": "A",
+      "side": "T",
       "kind": "flash",
       "route": "route1",
-      "from": [99.5, 114.5],
-      "yaw": 57.53,
-      "pitch": 45.38,
-      "land": [120.5, 147.6]
+      "purpose": "Flash A defenders for route1 execute",
+      "throwStyle": "overhand",
+      "jumpThrow": false,
+      "power": 1.0,
+      "from": [99.5, 114.5, 0.0],
+      "yaw": 77.35,
+      "pitch": 1.66,
+      "land": [120.6, 147.5, 0.0]
     },
     {
       "id": "a_a_east_door_smoke",
       "site": "A",
+      "side": "T",
       "kind": "smoke",
       "route": "a_east_door",
-      "from": [125.5, 119.5],
-      "yaw": 123.34,
-      "pitch": 32.31,
-      "land": [100.6, 157.4]
+      "purpose": "Block defender sightline into A from a_east_door",
+      "throwStyle": "overhand",
+      "jumpThrow": false,
+      "power": 1.0,
+      "from": [133.5, 111.5, 0.0],
+      "yaw": 125.66,
+      "pitch": -8.02,
+      "land": [100.5, 157.5, 0.0]
     },
     {
       "id": "b_site_b_workshop_smoke",
       "site": "B",
+      "side": "T",
       "kind": "smoke",
       "route": "site_b_workshop",
-      "from": [63.5, 134.5],
-      "yaw": 102.15,
-      "pitch": -10.66,
-      "land": [63.5, 162.0]
+      "purpose": "Block defender sightline into B from site_b_workshop",
+      "throwStyle": "overhand",
+      "jumpThrow": false,
+      "power": 1.0,
+      "from": [57.5, 130.5, 0.0],
+      "yaw": 83.96,
+      "pitch": 60.16,
+      "land": [63.6, 160.7, 2.8]
     },
     {
       "id": "b_site_b_workshop_flash",
       "site": "B",
+      "side": "T",
       "kind": "flash",
       "route": "site_b_workshop",
-      "from": [63.5, 134.5],
-      "yaw": 159.58,
-      "pitch": 57.75,
-      "land": [42.4, 141.8]
+      "purpose": "Flash B defenders for site_b_workshop execute",
+      "throwStyle": "medium",
+      "jumpThrow": false,
+      "power": 0.72,
+      "from": [57.5, 130.5, 0.0],
+      "yaw": 152.65,
+      "pitch": 38.1,
+      "land": [41.6, 150.4, 10.8]
     }
   ]
 }

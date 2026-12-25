@@ -265,6 +265,12 @@ apps/web/public/hassault-*.glb
 !apps/web/public/hassault-weapon-lancer-s.glb
 !apps/web/public/hassault-weapon-scout.glb
 !apps/web/public/hassault-weapon-breacher.glb
+!apps/web/public/hassault-weapon-ak47.glb
+!apps/web/public/hassault-weapon-p90.glb
+!apps/web/public/hassault-weapon-famas.glb
+!apps/web/public/hassault-weapon-galil.glb
+!apps/web/public/hassault-weapon-usp-s.glb
+!apps/web/public/hassault-weapon-m249.glb
 apps/web/public/models/*.glb
 
 

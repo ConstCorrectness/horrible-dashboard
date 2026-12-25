@@ -226,16 +226,57 @@ fn push_shape(
     let dark = [0.14, 0.15, 0.18];
     let red_cross = [0.88, 0.12, 0.12];
     match kind {
-        // Tactical Medic Trauma Hardcase with embossed Red Cross
+        // Halo 3-style Tactical Medic Trauma Hardcase with carry handle & dual-face cross
         "health" => {
+            let medic_green = [0.13, 0.77, 0.37];
             // Main hardcase shell
-            push_box(out, at, [0.75 * size, 0.38 * size, 0.55 * size], spin, white);
-            // Black protective corner bumpers & latch band
-            push_box(out, at, [0.78 * size, 0.40 * size, 0.12 * size], spin, dark);
-            // Red cross emblem: horizontal bar
-            push_box(out, at, [0.45 * size, 0.42 * size, 0.14 * size], spin, red_cross);
+            push_box(
+                out,
+                at,
+                [0.84 * size, 0.34 * size, 0.56 * size],
+                spin,
+                white,
+            );
+            // Protective lower bumper band
+            push_box(
+                out,
+                [at[0], at[1], at[2] - 0.22 * size],
+                [0.88 * size, 0.36 * size, 0.12 * size],
+                spin,
+                dark,
+            );
+            // Green medic status strip
+            push_box(
+                out,
+                [at[0], at[1], at[2] - 0.22 * size],
+                [0.26 * size, 0.38 * size, 0.05 * size],
+                spin,
+                medic_green,
+            );
+            // Top carry handle bar
+            push_box(
+                out,
+                [at[0], at[1], at[2] + 0.32 * size],
+                [0.34 * size, 0.10 * size, 0.08 * size],
+                spin,
+                dark,
+            );
+            // Red cross emblem: horizontal bar (projects through front & back)
+            push_box(
+                out,
+                [at[0], at[1], at[2] + 0.02 * size],
+                [0.42 * size, 0.38 * size, 0.13 * size],
+                spin,
+                red_cross,
+            );
             // Red cross emblem: vertical bar
-            push_box(out, at, [0.14 * size, 0.42 * size, 0.45 * size], spin, red_cross);
+            push_box(
+                out,
+                [at[0], at[1], at[2] + 0.02 * size],
+                [0.13 * size, 0.38 * size, 0.42 * size],
+                spin,
+                red_cross,
+            );
         }
         // Ballistic FAST Combat Helmet with NVG shroud and brim
         "helmet" => {
@@ -255,18 +296,42 @@ fn push_shape(
         // Tactical Ballistic Plate Carrier with trauma plate insert
         "armour" => {
             // Main vest carrier body
-            push_box(out, at, [0.70 * size, 0.28 * size, 0.85 * size], spin, colour);
+            push_box(
+                out,
+                at,
+                [0.70 * size, 0.28 * size, 0.85 * size],
+                spin,
+                colour,
+            );
             // Raised front trauma plate insert
-            push_box(out, at, [0.55 * size, 0.34 * size, 0.55 * size], spin, scale(colour, 1.25));
+            push_box(
+                out,
+                at,
+                [0.55 * size, 0.34 * size, 0.55 * size],
+                spin,
+                scale(colour, 1.25),
+            );
             // Heavy shoulder harness straps
             push_box(out, at, [0.74 * size, 0.30 * size, 0.12 * size], spin, dark);
         }
         // Military Steel Ammunition Canister
         "ammo" | "ammo_assault" | "ammo_sniper" => {
             // Main steel ammo box
-            push_box(out, at, [0.75 * size, 0.40 * size, 0.50 * size], spin, colour);
+            push_box(
+                out,
+                at,
+                [0.75 * size, 0.40 * size, 0.50 * size],
+                spin,
+                colour,
+            );
             // Top lid rim
-            push_box(out, at, [0.79 * size, 0.44 * size, 0.12 * size], spin, scale(colour, 0.85));
+            push_box(
+                out,
+                at,
+                [0.79 * size, 0.44 * size, 0.12 * size],
+                spin,
+                scale(colour, 0.85),
+            );
             // Front latch clasp
             push_box(out, at, [0.16 * size, 0.46 * size, 0.18 * size], spin, dark);
         }
@@ -280,13 +345,7 @@ fn push_shape(
                 colour,
             );
             // Steel mag coupler clamp
-            push_box(
-                out,
-                at,
-                [0.26 * size, 0.44 * size, 0.18 * size],
-                spin,
-                dark,
-            );
+            push_box(out, at, [0.26 * size, 0.44 * size, 0.18 * size], spin, dark);
         }
         // M67 Fragmentation Grenade
         "grenade" => {
@@ -300,7 +359,13 @@ fn push_shape(
             );
             // Fuse neck & safety spoon lever
             push_box(out, at, [0.10 * size, 0.10 * size, 0.50 * size], spin, dark);
-            push_box(out, at, [0.06 * size, 0.26 * size, 0.24 * size], spin, scale(colour, 0.6));
+            push_box(
+                out,
+                at,
+                [0.06 * size, 0.26 * size, 0.24 * size],
+                spin,
+                scale(colour, 0.6),
+            );
         }
         _ => push_box(out, at, [0.5 * size; 3], spin, colour),
     }
@@ -424,7 +489,13 @@ pub fn planted_blink_hz(fuse_in: f32) -> f32 {
     }
 }
 
-fn push_scaled_ring(out: &mut Vec<Vertex>, centre: [f32; 3], inner: f32, outer: f32, colour: [f32; 3]) {
+fn push_scaled_ring(
+    out: &mut Vec<Vertex>,
+    centre: [f32; 3],
+    inner: f32,
+    outer: f32,
+    colour: [f32; 3],
+) {
     let up = [0.0, 1.0, 0.0];
     let at = |angle: f32, r: f32| -> [f32; 3] {
         [

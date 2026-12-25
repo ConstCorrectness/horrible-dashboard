@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import pytest
 from backend.modules.hassault import rating
 
 
@@ -44,28 +43,32 @@ def test_glicko2_step_loss_decreases_rating() -> None:
 
 def test_performance_score_scaling() -> None:
     # Dominant win with high ADR & first bloods
-    high_perf = rating.calculate_performance_score({
-        "won": True,
-        "roundsWon": 13,
-        "roundsLost": 2,
-        "adr": 145.0,
-        "firstBloods": 4,
-        "nutshotKills": 2,
-        "hsRate": 0.65,
-        "mvp": True,
-    })
+    high_perf = rating.calculate_performance_score(
+        {
+            "won": True,
+            "roundsWon": 13,
+            "roundsLost": 2,
+            "adr": 145.0,
+            "firstBloods": 4,
+            "nutshotKills": 2,
+            "hsRate": 0.65,
+            "mvp": True,
+        }
+    )
 
     # Close loss with low stats
-    low_perf = rating.calculate_performance_score({
-        "won": False,
-        "roundsWon": 11,
-        "roundsLost": 13,
-        "adr": 42.0,
-        "firstBloods": 0,
-        "nutshotKills": 0,
-        "hsRate": 0.10,
-        "mvp": False,
-    })
+    low_perf = rating.calculate_performance_score(
+        {
+            "won": False,
+            "roundsWon": 11,
+            "roundsLost": 13,
+            "adr": 42.0,
+            "firstBloods": 0,
+            "nutshotKills": 0,
+            "hsRate": 0.10,
+            "mvp": False,
+        }
+    )
 
     assert high_perf > 0.85
     assert low_perf < 0.40

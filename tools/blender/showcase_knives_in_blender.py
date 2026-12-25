@@ -4,11 +4,20 @@ import json
 import math
 from pathlib import Path
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Vector
 
 REPO_ROOT = Path(r"c:\Users\Horrible\Code\horrible-dashboard")
 PUBLIC_DIR = REPO_ROOT / "apps" / "web" / "public"
-INSPECTS_PATH = REPO_ROOT / "packages" / "core" / "src" / "modules" / "hassault" / "models" / "inspects.json"
+INSPECTS_PATH = (
+    REPO_ROOT
+    / "packages"
+    / "core"
+    / "src"
+    / "modules"
+    / "hassault"
+    / "models"
+    / "inspects.json"
+)
 BLEND_OUTPUT = REPO_ROOT / "tools" / "blender" / "tactical_knives_showroom.blend"
 
 
@@ -90,7 +99,7 @@ def bake_action_for_object(
     if base_loc is None:
         base_loc = Vector(obj.location)
     if base_rot is None:
-        base_rot = Euler(obj.rotation_euler, 'XYZ')
+        base_rot = Euler(obj.rotation_euler, "XYZ")
 
     base_rot_mat = base_rot.to_matrix().to_4x4()
 
@@ -98,7 +107,7 @@ def bake_action_for_object(
         t_norm = (frame - 1) / float(max(1, total_frames - 1))
         sample = sample_clip(clip_data, t_norm)
         pos = Vector(sample["pos"])
-        rot = Euler(sample["rot"], 'XYZ')
+        rot = Euler(sample["rot"], "XYZ")
 
         if origin.length > 1e-6:
             r_mat = rot.to_matrix().to_4x4()
@@ -111,7 +120,7 @@ def bake_action_for_object(
         transformed_anim_pos = base_rot_mat @ anim_offset
         world_pos = base_loc + transformed_anim_pos
         anim_rot_mat = rot.to_matrix().to_4x4()
-        world_rot = (base_rot_mat @ anim_rot_mat).to_euler('XYZ')
+        world_rot = (base_rot_mat @ anim_rot_mat).to_euler("XYZ")
 
         obj.location = world_pos
         obj.rotation_euler = world_rot
@@ -120,9 +129,12 @@ def bake_action_for_object(
         obj.keyframe_insert(data_path="rotation_euler", frame=frame)
 
     # In Blender 5.2 (Slotted Actions), explicitly assign and verify the active action_slot
-    if hasattr(action, 'slots') and action.slots:
+    if hasattr(action, "slots") and action.slots:
         for s in action.slots:
-            if s.identifier == f"OB{obj.name}" or getattr(s, 'name_display', '') == obj.name:
+            if (
+                s.identifier == f"OB{obj.name}"
+                or getattr(s, "name_display", "") == obj.name
+            ):
                 obj.animation_data.action_slot = s
                 break
         if obj.animation_data.action_slot is None:
@@ -159,7 +171,7 @@ def setup_materials():
 
 def build_showroom():
     # Clear existing objects
-    bpy.ops.object.select_all(action='SELECT')
+    bpy.ops.object.select_all(action="SELECT")
     bpy.ops.object.delete(use_global=False)
 
     scene = bpy.context.scene
@@ -174,7 +186,7 @@ def build_showroom():
     floor_obj.data.materials.append(mat_floor)
 
     # 3-Point Lighting
-    key_light_data = bpy.data.lights.new(name="Key_Light", type='AREA')
+    key_light_data = bpy.data.lights.new(name="Key_Light", type="AREA")
     key_light_data.energy = 90.0
     key_light_data.size = 0.9
     key_light_data.color = (1.0, 0.96, 0.90)
@@ -183,7 +195,7 @@ def build_showroom():
     key_light.location = (0.50, -0.75, 0.70)
     key_light.rotation_euler = (math.radians(50), math.radians(10), math.radians(25))
 
-    rim_light_data = bpy.data.lights.new(name="Rim_Light", type='AREA')
+    rim_light_data = bpy.data.lights.new(name="Rim_Light", type="AREA")
     rim_light_data.energy = 130.0
     rim_light_data.size = 0.7
     rim_light_data.color = (0.70, 0.88, 1.0)
@@ -192,7 +204,7 @@ def build_showroom():
     rim_light.location = (-0.60, 0.70, 0.50)
     rim_light.rotation_euler = (math.radians(-45), math.radians(15), math.radians(-140))
 
-    fill_light_data = bpy.data.lights.new(name="Fill_Light", type='AREA')
+    fill_light_data = bpy.data.lights.new(name="Fill_Light", type="AREA")
     fill_light_data.energy = 40.0
     fill_light_data.size = 1.4
     fill_light_data.color = (0.85, 0.90, 0.95)
@@ -213,11 +225,31 @@ def build_showroom():
     # 6 Shipped Tactical Knives Lineup
     knives_meta = [
         ("Tactical Tanto", "hassault-weapon-knife.glb", "knife-tactical", -0.55),
-        ("Karambit Fade", "hassault-weapon-knife-karambit.glb", "knife-karambit", -0.33),
-        ("Butterfly Marble Fade", "hassault-weapon-knife-butterfly.glb", "knife-butterfly", -0.11),
+        (
+            "Karambit Fade",
+            "hassault-weapon-knife-karambit.glb",
+            "knife-karambit",
+            -0.33,
+        ),
+        (
+            "Butterfly Marble Fade",
+            "hassault-weapon-knife-butterfly.glb",
+            "knife-butterfly",
+            -0.11,
+        ),
         ("M9 Bayonet Lore", "hassault-weapon-knife-bayonet.glb", "knife-bayonet", 0.11),
-        ("Skeleton Crimson Web", "hassault-weapon-knife-skeleton.glb", "knife-skeleton", 0.33),
-        ("Huntsman Case Hardened", "hassault-weapon-knife-huntsman.glb", "knife-huntsman", 0.55),
+        (
+            "Skeleton Crimson Web",
+            "hassault-weapon-knife-skeleton.glb",
+            "knife-skeleton",
+            0.33,
+        ),
+        (
+            "Huntsman Case Hardened",
+            "hassault-weapon-knife-huntsman.glb",
+            "knife-huntsman",
+            0.55,
+        ),
     ]
 
     clips_data = json.loads(INSPECTS_PATH.read_text(encoding="utf-8"))
@@ -228,7 +260,9 @@ def build_showroom():
         if not glb_file.exists():
             continue
 
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.07, depth=0.06, location=(x_pos, 0.08, 0.03))
+        bpy.ops.mesh.primitive_cylinder_add(
+            radius=0.07, depth=0.06, location=(x_pos, 0.08, 0.03)
+        )
         ped = bpy.context.active_object
         ped.name = f"Pedestal_{clip_name}"
         ped.data.materials.append(mat_pedestal)
@@ -242,11 +276,18 @@ def build_showroom():
         knife_obj = new_objs[0]
         knife_obj.name = f"Showcase_{title.replace(' ', '_')}"
         base_loc = Vector((x_pos, 0.08, 0.09))
-        base_rot = Euler((math.radians(40), math.radians(15), math.radians(-35)), 'XYZ')
+        base_rot = Euler((math.radians(40), math.radians(15), math.radians(-35)), "XYZ")
 
         # Bake each knife's inspect animation directly onto it
         clip_data = clips_data.get(clip_name, clips_data["assault"])
-        bake_action_for_object(knife_obj, clip_name, clip_data, fps=60, base_loc=base_loc, base_rot=base_rot)
+        bake_action_for_object(
+            knife_obj,
+            clip_name,
+            clip_data,
+            fps=60,
+            base_loc=base_loc,
+            base_rot=base_rot,
+        )
 
     # Center Hero Animated Knife (Karambit Fade)
     hero_glb = PUBLIC_DIR / "hassault-weapon-knife-karambit.glb"
@@ -257,7 +298,9 @@ def build_showroom():
         hero = hero_objs[0]
         hero.name = "HERO_Karambit_Fade_Animated"
         hero_base_loc = Vector((0.0, -0.16, 0.08))
-        hero_base_rot = Euler((math.radians(-25), math.radians(15), math.radians(75)), 'XYZ')
+        hero_base_rot = Euler(
+            (math.radians(-25), math.radians(15), math.radians(75)), "XYZ"
+        )
 
         karambit_clip = clips_data["knife-karambit"]
         bake_action_for_object(
@@ -279,11 +322,11 @@ def build_showroom():
 
     # Configure Viewport
     for area in bpy.context.screen.areas:
-        if area.type == 'VIEW_3D':
+        if area.type == "VIEW_3D":
             for space in area.spaces:
-                if space.type == 'VIEW_3D':
-                    space.region_3d.view_perspective = 'CAMERA'
-                    space.shading.type = 'MATERIAL'
+                if space.type == "VIEW_3D":
+                    space.region_3d.view_perspective = "CAMERA"
+                    space.shading.type = "MATERIAL"
                     space.overlay.show_extras = False
                     space.overlay.show_relationship_lines = False
                     space.overlay.show_outline_selected = False
@@ -293,7 +336,9 @@ def build_showroom():
                     space.overlay.show_axis_y = False
                     space.overlay.show_axis_z = False
 
-    print(f"\nShowroom setup complete! Animation range: {scene.frame_start} to {scene.frame_end} at {scene.render.fps} FPS.")
+    print(
+        f"\nShowroom setup complete! Animation range: {scene.frame_start} to {scene.frame_end} at {scene.render.fps} FPS."
+    )
 
 
 if __name__ == "__main__":

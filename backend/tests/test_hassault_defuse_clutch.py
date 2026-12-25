@@ -7,25 +7,14 @@ from dataclasses import replace
 
 import pytest
 
-from backend.modules.hassault import modes, physics, pickups, weapons
-from backend.modules.hassault.match import Command, MatchRoom
-from backend.modules.hassault.modes import objectives
+from backend.modules.hassault.match import Command
 from backend.modules.hassault.modes.defuse import (
     CATALOG,
     DEFUSE_TIME_KIT,
     DEFUSE_TIME_STANDARD,
     DEFUSER_PRICE,
-    FUSE_TIME,
     LIVE,
-    PLANT_TIME,
     POST,
-    ROUNDS_TO_WIN,
-    START_MONEY,
-    Defuse,
-    DroppedKit,
-    Facts,
-    RoundState,
-    advance,
 )
 from backend.tests.test_hassault_defuse import defuse_room, go_live, hold_use
 
@@ -60,7 +49,16 @@ def test_defender_can_buy_defuse_kit_attacker_cannot(defuse_match):
     mode.on_command(
         room,
         att1,
-        Command(seq=1, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.016, buy=defuser_index),
+        Command(
+            seq=1,
+            forward=0,
+            strafe=0,
+            jump=False,
+            yaw=0,
+            pitch=0,
+            dt=0.016,
+            buy=defuser_index,
+        ),
         time.monotonic(),
     )
     assert "defuser" not in att1.owned_extras
@@ -70,7 +68,16 @@ def test_defender_can_buy_defuse_kit_attacker_cannot(defuse_match):
     mode.on_command(
         room,
         dfn1,
-        Command(seq=1, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.016, buy=defuser_index),
+        Command(
+            seq=1,
+            forward=0,
+            strafe=0,
+            jump=False,
+            yaw=0,
+            pitch=0,
+            dt=0.016,
+            buy=defuser_index,
+        ),
         time.monotonic(),
     )
     assert "defuser" in dfn1.owned_extras
@@ -93,7 +100,9 @@ def test_defusal_time_comparison(defuse_match):
     site = mode.sites[0]
     where = (site.x, site.y, site.z)
     att1.state.x, att1.state.y, att1.state.z = where
-    hold_use(room, att1, where, 1, 250, until=lambda: mode.state.bomb.state == "planted")
+    hold_use(
+        room, att1, where, 1, 250, until=lambda: mode.state.bomb.state == "planted"
+    )
     assert mode.state.bomb.state == "planted"
 
     bomb = mode.state.bomb
@@ -149,7 +158,9 @@ def test_ninja_defuse_and_clutch_detection(defuse_match):
     site = mode.sites[0]
     where = (site.x, site.y, site.z)
     att1.state.x, att1.state.y, att1.state.z = where
-    hold_use(room, att1, where, 1, 250, until=lambda: mode.state.bomb.state == "planted")
+    hold_use(
+        room, att1, where, 1, 250, until=lambda: mode.state.bomb.state == "planted"
+    )
 
     # Ensure both attackers are alive (ninja defuse condition >= 2 alive Ts)
     assert att1.alive and att2.alive
@@ -165,9 +176,11 @@ def test_ninja_defuse_and_clutch_detection(defuse_match):
 
     events = []
     orig_emit = room._emit
+
     def intercept(payload):
         events.append(payload)
         orig_emit(payload)
+
     room._emit = intercept
 
     hold_use(room, dfn1, at_bomb, 100, 350, until=lambda: mode.state.phase != LIVE)

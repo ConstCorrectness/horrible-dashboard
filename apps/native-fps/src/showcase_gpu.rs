@@ -130,9 +130,11 @@ impl ShowcaseGpu {
         let camera_layout = crate::atmosphere::camera_layout(device);
         let lights = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("stage-lights"),
-            contents: bytemuck::cast_slice(&[
-                Lighting::new(STUDIO, &[]).uniform(Vec3::ZERO, 0, 1.0)
-            ]),
+            contents: bytemuck::cast_slice(&[Lighting::new(STUDIO, &[]).uniform(
+                Vec3::ZERO,
+                0,
+                1.0,
+            )]),
             usage: wgpu::BufferUsages::UNIFORM,
         });
         let camera_buffer = device.create_buffer(&wgpu::BufferDescriptor {
@@ -323,21 +325,22 @@ impl ShowcaseGpu {
         }
         let texture = |label, format, usage| {
             device.create_texture(&wgpu::TextureDescriptor {
-                    label: Some(label),
-                    size: wgpu::Extent3d {
-                        width,
-                        height,
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                })
+                label: Some(label),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
         };
-        let view = |texture: &wgpu::Texture| texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let view =
+            |texture: &wgpu::Texture| texture.create_view(&wgpu::TextureViewDescriptor::default());
         let sampled = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
         let scene = view(&texture("stage-scene", SCENE_FORMAT, sampled));
         let depth = view(&texture(

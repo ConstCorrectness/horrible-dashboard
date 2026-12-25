@@ -147,14 +147,17 @@ BUILTIN_MACROS: list[MacroDefinition] = [
     ),
     MacroDefinition(
         name="smoke_practice",
-        description="Grenade / trajectory practice with visual tracers and free respawn",
+        description="Grenade / trajectory practice with infinite utility, grenade trajectory arc, god mode, and rethrow support",
         code=(
             "server.cheats = True\n"
             "player.god = True\n"
             "player.infinite_ammo = True\n"
+            "player.infinite_nades = True\n"
+            "server.grenade_trajectory = True\n"
+            "server.show_lineup_guides = True\n"
             "draw.trajectories = True\n"
             "draw.hitboxes = True\n"
-            'print("[macro] Trajectory & Grenade practice lab ready.")'
+            'print("[macro] Smoke & Utility Practice lab ready (rethrow: nade.rethrow / K, clear: nade.clear / L).")'
         ),
         builtin=True,
     ),
@@ -514,6 +517,22 @@ class ConsoleRegistry:
             flags=["server"],
         )
         self._register_cvar(
+            "server.grenade_trajectory",
+            "server",
+            "boolean",
+            False,
+            "Show multi-bounce grenade trajectory preview in practice/hosted rooms",
+            flags=["server", "replicated"],
+        )
+        self._register_cvar(
+            "server.show_lineup_guides",
+            "server",
+            "boolean",
+            False,
+            "Show strategic smoke/flash lineup ghosts on the map in practice rooms",
+            flags=["server", "replicated"],
+        )
+        self._register_cvar(
             "server.bots.freeze",
             "server",
             "boolean",
@@ -545,6 +564,14 @@ class ConsoleRegistry:
             "boolean",
             False,
             "Infinite magazine and reserve ammo without reloading",
+            flags=["cheat", "server"],
+        )
+        self._register_cvar(
+            "player.infinite_nades",
+            "player",
+            "boolean",
+            False,
+            "Infinite tactical grenades with rapid practice cooldown",
             flags=["cheat", "server"],
         )
         self._register_cvar(
@@ -1180,6 +1207,52 @@ class ConsoleRegistry:
             signature="edit.playtest()",
             example="edit.playtest()",
         )
+        self._register_command(
+            "nade.rethrow",
+            "nade",
+            self._cmd_nade_rethrow,
+            description="Re-throw your last thrown grenade from its exact origin and velocity",
+            signature="nade.rethrow()",
+            flags=["cheat"],
+            example="nade.rethrow()",
+        )
+        self._register_command(
+            "nade.clear",
+            "nade",
+            self._cmd_nade_clear,
+            description="Clear all active smoke clouds, fires, and flying grenades",
+            signature="nade.clear()",
+            flags=["cheat"],
+            example="nade.clear()",
+        )
+        self._register_command(
+            "nade.tp_land",
+            "nade",
+            self._cmd_nade_tp_land,
+            description="Teleport to where your last thrown grenade landed",
+            signature="nade.tp_land()",
+            flags=["cheat"],
+            example="nade.tp_land()",
+        )
+        self._register_command(
+            "nade.load_lineup",
+            "nade",
+            self._cmd_nade_load_lineup,
+            description="Teleport to a map lineup spot and aim at its target angles",
+            signature="nade.load_lineup(id: str)",
+            params=[ConCommandParameter(name="id", type="string", required=True)],
+            flags=["cheat"],
+            example='nade.load_lineup("b_site_b_window_smoke")',
+        )
+        self._register_command(
+            "practice.start",
+            "practice",
+            self._cmd_practice_start,
+            description="Open a local Utility & Jump Practice room on a map",
+            signature="practice.start(map: str = 'hd_dust2')",
+            params=[ConCommandParameter(name="map", type="string", default="hd_dust2")],
+            example='practice.start("hd_mirage")',
+        )
 
     # -------------------------------------------------------------------------
     # Macro Persistence
@@ -1517,6 +1590,97 @@ class ConsoleRegistry:
         ctx.print("[player] No live player in scope.")
         return {}
 
+    async def _cmd_nade_rethrow(
+        self, _args: dict[str, Any], ctx: ConsoleExecutionContext
+    ) -> Any:
+        room = ctx.resolve_room()
+        player = ctx.resolve_player()
+        if not room or not player:
+            ctx.print("[nade] No active match room/player.")
+            return {"ok": False}
+        if not room.rethrow_last(player):
+            ctx.print("[nade] No previous grenade throw recorded yet.")
+            return {"ok": False}
+        ctx.print("[nade] Rethrew last grenade from recorded origin & velocity.")
+        return {"ok": True}
+
+    async def _cmd_nade_clear(
+        self, _args: dict[str, Any], ctx: ConsoleExecutionContext
+    ) -> Any:
+        room = ctx.resolve_room()
+        if not room:
+            ctx.print("[nade] No active match room.")
+            return {"cleared": 0}
+        cleared = room.clear_utility()
+        ctx.print(f"[nade] Cleared {cleared} active grenade/zone entities.")
+        return {"cleared": cleared}
+
+    async def _cmd_nade_tp_land(
+        self, _args: dict[str, Any], ctx: ConsoleExecutionContext
+    ) -> Any:
+        from backend.modules.hassault import grenades
+
+        room = ctx.resolve_room()
+        player = ctx.resolve_player()
+        if not room or not player or not player.last_throw:
+            ctx.print("[nade] No previous grenade throw recorded.")
+            return {"ok": False}
+        rec = player.last_throw
+        spec = grenades.spec_at(int(rec["slot"]))
+        if spec is None:
+            return {"ok": False}
+        sim = grenades.simulate_throw_path(
+            room.world, rec["origin"], rec["velocity"], spec
+        )
+        lx, ly, lz = physics.place_body(room.world, sim.end_pos[0], sim.end_pos[1])
+        player.state.x = lx
+        player.state.y = ly
+        player.state.z = lz
+        player.state.on_ground = True
+        player.queue.clear()
+        ctx.print(f"[nade] Teleported to landing spot ({lx:.1f}, {ly:.1f}, {lz:.1f}).")
+        return {"ok": True, "land": [lx, ly, lz]}
+
+    async def _cmd_nade_load_lineup(
+        self, args: dict[str, Any], ctx: ConsoleExecutionContext
+    ) -> Any:
+        from backend.modules.hassault import bots
+
+        room = ctx.resolve_room()
+        player = ctx.resolve_player()
+        target_id = str(args.get("id") or "").strip()
+        if not room or not player:
+            ctx.print("[nade] No active match room/player.")
+            return {"ok": False}
+        lu = next((x for x in bots.lineups(room.map_name) if x.id == target_id), None)
+        if lu is None:
+            raise ValueError(f"lineup {target_id!r} not found on {room.map_name}")
+        x, y, z = physics.place_body(room.world, lu.x, lu.y)
+        player.state.x = x
+        player.state.y = y
+        player.state.z = z
+        player.state.yaw = lu.yaw
+        player.state.pitch = lu.pitch
+        player.state.on_ground = True
+        player.queue.clear()
+        ctx.print(
+            f"[nade] Loaded lineup {lu.id} ({lu.kind} -> {lu.site}): aim yaw={math.degrees(lu.yaw):.1f}° pitch={math.degrees(lu.pitch):.1f}°"
+        )
+        return {
+            "ok": True,
+            "id": lu.id,
+            "yaw": math.degrees(lu.yaw),
+            "pitch": math.degrees(lu.pitch),
+        }
+
+    async def _cmd_practice_start(
+        self, args: dict[str, Any], ctx: ConsoleExecutionContext
+    ) -> Any:
+        map_name = str(args.get("map") or "hd_dust2").strip()
+        room = match_server.create(map_name, mode="practice")
+        ctx.print(f"[practice] Created practice room {room.id} on {map_name}.")
+        return {"room": room.id, "map": map_name, "mode": "practice"}
+
     async def _cmd_hitbox_get(
         self, _args: dict[str, Any], ctx: ConsoleExecutionContext
     ) -> Any:
@@ -1568,10 +1732,35 @@ class ConsoleRegistry:
         if name == "server.bots.freeze":
             room.bots_frozen = bool(val)
             return
+        if name == "server.cheats":
+            if getattr(room, "ranked", False) and bool(val):
+                raise ValueError("cheats cannot be enabled in a ranked match")
+            room.cheats_enabled = bool(val)
+            return
+        if name in ("player.noclip", "play.noclip"):
+            if getattr(room, "ranked", False) and bool(val):
+                raise ValueError("noclip cannot be enabled in a ranked match")
+            b_val = bool(val)
+            player = ctx.resolve_player()
+            if player:
+                player.noclip = b_val
+            else:
+                for p in room.players.values():
+                    if not getattr(p, "is_bot", False):
+                        p.noclip = b_val
+            return
         settings = getattr(room, "settings", None)
         if not settings:
             return
-        if name == "gameplay.player_max_health":
+        if name == "player.infinite_ammo":
+            settings.infinite_ammo = bool(val)
+        elif name == "player.infinite_nades":
+            settings.infinite_nades = bool(val)
+        elif name == "server.grenade_trajectory":
+            settings.grenade_trajectory = bool(val)
+        elif name == "server.show_lineup_guides":
+            settings.show_lineup_guides = bool(val)
+        elif name == "gameplay.player_max_health":
             settings.player_max_health = float(val)
         elif name == "gameplay.damage_scale":
             settings.damage_scale = float(val)
@@ -1699,6 +1888,37 @@ class ConsoleRegistry:
                 affected_cvars=affected_cvars,
                 result_data=last_res,
             )
+
+        # 0. Direct single-line CVar assignment (`player.noclip = True`, `server.cheats = true`,
+        # `draw.fov=95`) handled BEFORE `_is_python_code` so both `True`/`true` and `1`/`0`
+        # coerce cleanly through `_coerce_cvar_value` without Python NameErrors.
+        if "\n" not in line and "=" in line and "==" not in line and "(" not in line:
+            lhs, rhs = line.split("=", 1)
+            lhs_clean = lhs.strip()
+            if lhs_clean.startswith("play."):
+                lhs_clean = "player." + lhs_clean[5:]
+            if lhs_clean in self.cvars and rhs.strip():
+                cvar = self.cvars[lhs_clean]
+                parsed_val = self._coerce_cvar_value(cvar, rhs.strip())
+                cvar.current_value = parsed_val
+                ctx.affected_cvars[cvar.name] = parsed_val
+                try:
+                    self._apply_cvar_to_game(ctx, cvar.name, parsed_val)
+                except ValueError as exc:
+                    return ConsoleExecResponse(
+                        ok=False,
+                        command=line,
+                        output=ctx.output_lines,
+                        error=str(exc),
+                    )
+                ctx.print(f"{cvar.name} = {parsed_val}")
+                return ConsoleExecResponse(
+                    ok=True,
+                    command=line,
+                    output=ctx.output_lines,
+                    affected_cvars=ctx.affected_cvars,
+                    result_data=parsed_val,
+                )
 
         # 1. Try Python Syntax / Multi-line script first if it looks Pythonic
         if self._is_python_code(line):
@@ -2415,6 +2635,8 @@ class ConsoleExecutionContext:
             "server": NamespaceProxy("server", self),
             "player": NamespaceProxy("player", self),
             "play": NamespaceProxy("player", self),
+            "nade": NamespaceProxy("nade", self),
+            "practice": NamespaceProxy("practice", self),
             "hitbox": NamespaceProxy("hitbox", self),
             "physics": NamespaceProxy("physics", self),
             "macro": NamespaceProxy("macro", self),
@@ -2422,6 +2644,8 @@ class ConsoleExecutionContext:
             "math": math,
             "json": json,
             "time": time,
+            "true": True,
+            "false": False,
         }
         return sandbox
 

@@ -4,10 +4,19 @@ import json
 import math
 from pathlib import Path
 import bpy
-from mathutils import Euler, Matrix, Vector
+from mathutils import Euler, Vector
 
 REPO_ROOT = Path(r"c:\Users\Horrible\Code\horrible-dashboard")
-INSPECTS_PATH = REPO_ROOT / "packages" / "core" / "src" / "modules" / "hassault" / "models" / "inspects.json"
+INSPECTS_PATH = (
+    REPO_ROOT
+    / "packages"
+    / "core"
+    / "src"
+    / "modules"
+    / "hassault"
+    / "models"
+    / "inspects.json"
+)
 
 
 def catmull_rom_1d(p0: float, p1: float, p2: float, p3: float, u: float) -> float:
@@ -62,7 +71,9 @@ def sample_clip(clip: dict, t_norm: float) -> dict:
     return {"pos": pos, "rot": rot}
 
 
-def bake_clip_to_action(obj: bpy.types.Object, clip_name: str, clip_data: dict, fps: int = 60) -> bpy.types.Action:
+def bake_clip_to_action(
+    obj: bpy.types.Object, clip_name: str, clip_data: dict, fps: int = 60
+) -> bpy.types.Action:
     duration = clip_data.get("duration", 1.5)
     total_frames = int(round(duration * fps))
     origin = Vector(clip_data.get("origin", [0.0, 0.0, 0.0]))
@@ -79,7 +90,7 @@ def bake_clip_to_action(obj: bpy.types.Object, clip_name: str, clip_data: dict, 
         t_norm = (frame - 1) / float(max(1, total_frames - 1))
         sample = sample_clip(clip_data, t_norm)
         pos = Vector(sample["pos"])
-        rot = Euler(sample["rot"], 'XYZ')
+        rot = Euler(sample["rot"], "XYZ")
 
         # If origin is non-zero (e.g. karambit ring spin), rotate around origin point
         if origin.length > 1e-6:
@@ -107,7 +118,7 @@ def setup_scene_and_camera():
     light_name = "InspectKeyLight"
     light = bpy.data.objects.get(light_name)
     if not light:
-        light_data = bpy.data.lights.new(name=light_name, type='SUN')
+        light_data = bpy.data.lights.new(name=light_name, type="SUN")
         light_data.energy = 4.5
         light = bpy.data.objects.new(name=light_name, object_data=light_data)
         scene.collection.objects.link(light)
@@ -118,7 +129,7 @@ def setup_scene_and_camera():
     fill_name = "InspectFillLight"
     fill = bpy.data.objects.get(fill_name)
     if not fill:
-        fill_data = bpy.data.lights.new(name=fill_name, type='POINT')
+        fill_data = bpy.data.lights.new(name=fill_name, type="POINT")
         fill_data.energy = 25.0
         fill = bpy.data.objects.new(name=fill_name, object_data=fill_data)
         scene.collection.objects.link(fill)
@@ -151,7 +162,9 @@ def main():
     for clip_name, clip_data in clips.items():
         act = bake_clip_to_action(obj, clip_name, clip_data, fps=60)
         actions[clip_name] = act.name
-        print(f"Baked {clip_name} -> Action '{act.name}' ({len(act.fcurves) if hasattr(act, 'fcurves') else 'ok'} curves)")
+        print(
+            f"Baked {clip_name} -> Action '{act.name}' ({len(act.fcurves) if hasattr(act, 'fcurves') else 'ok'} curves)"
+        )
 
     # Set Karambit inspect as active and configure timeline
     karambit_act = bpy.data.actions.get("Inspect_knife-karambit")
@@ -162,7 +175,9 @@ def main():
         bpy.context.scene.frame_end = int(round(duration * 60))
         bpy.context.scene.frame_set(1)
 
-    print(f"\nSuccessfully baked all {len(actions)} inspect animations into Blender 5.2 Actions!")
+    print(
+        f"\nSuccessfully baked all {len(actions)} inspect animations into Blender 5.2 Actions!"
+    )
 
 
 if __name__ == "__main__":

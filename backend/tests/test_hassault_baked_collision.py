@@ -7,8 +7,8 @@ import pytest
 from backend.modules.hassault import maplint, mapsource, physics
 
 
-def _ledge_landing(height: int) -> float:
-    """Run at a ledge of `height`, jump, and report where the body ends up."""
+def _ledge_landing(height: int, *, crouch_jump: bool = False) -> float:
+    """Run at a ledge of `height`, jump (optionally crouch-tucking mid-air), and report where the body ends up."""
     best = 0.0
     for jump_at in (0.30, 0.35, 0.40, 0.45, 0.50):
         source = {
@@ -23,7 +23,10 @@ def _ledge_landing(height: int) -> float:
         for i in range(240):
             t = i / 120
             move = physics.MoveInput(
-                forward=1, jump=jump_at < t < jump_at + 0.05, dt=1 / 120
+                forward=1,
+                jump=jump_at < t < jump_at + 0.05,
+                crouch=crouch_jump and t >= jump_at + 0.04,
+                dt=1 / 120,
             )
             physics.step(world, player, move, 1 / 120)
         best = max(best, player.z)
@@ -31,18 +34,20 @@ def _ledge_landing(height: int) -> float:
 
 
 def test_maplint_jump_climb():
-    """`JUMP_CLIMB` is the highest ledge a running jump lands on, measured."""
-    top = int(maplint.JUMP_CLIMB)
-    assert _ledge_landing(top) == pytest.approx(top)
-    assert _ledge_landing(top + 1) == pytest.approx(0.0)
+    """`STAND_JUMP_CLIMB` (4) and crouch-jump `JUMP_CLIMB` (5) are measured."""
+    stand_top = int(maplint.STAND_JUMP_CLIMB)
+    assert _ledge_landing(stand_top, crouch_jump=False) == pytest.approx(stand_top)
+    assert _ledge_landing(stand_top + 1, crouch_jump=False) == pytest.approx(0.0)
+
+    crouch_top = int(maplint.JUMP_CLIMB)
+    assert _ledge_landing(crouch_top, crouch_jump=True) == pytest.approx(crouch_top)
+    assert _ledge_landing(crouch_top + 1, crouch_jump=True) == pytest.approx(0.0)
 
 
 GLB_MAPS = [
     name
     for name in mapsource.bundled_names()
-    if json.loads(
-        mapsource.source_path(name).read_text(encoding="utf-8")
-    ).get("format")
+    if json.loads(mapsource.source_path(name).read_text(encoding="utf-8")).get("format")
     == "gltf"
 ]
 

@@ -774,6 +774,28 @@ def hassault_rooms_list() -> dict[str, Any]:
     return {"rooms": hassault_rooms.referee.active_rooms()}
 
 
+@app.get("/api/hassault/dj/current")
+def hassault_dj_current() -> dict[str, Any]:
+    """Return the active server-wide Clubhouse DJ track on this game server."""
+    from backend.games_server import hassault_rooms
+
+    return {"track": getattr(hassault_rooms.referee.server, "_dj_track", None)}
+
+
+@app.get("/api/hassault/dj/media/{track_id}")
+def hassault_dj_media(track_id: str, request: Request) -> Any:
+    """Serve cached Clubhouse DJ audio with HTTP Range support."""
+    from fastapi import HTTPException
+
+    from backend.modules.hassault import dj
+    from backend.modules.ranged_file import ranged_file_response
+
+    path = dj.media_path(track_id)
+    if path is None:
+        raise HTTPException(status_code=404, detail="track not found")
+    return ranged_file_response(path, request, default_mime="audio/mp4")
+
+
 @app.get("/api/hassault/rooms/{room_id}")
 def hassault_room_detail(room_id: str) -> dict[str, Any]:
     """One room and its roster, for a server browser that shows who is in."""
@@ -961,6 +983,11 @@ async def hassault_ws(websocket: WebSocket) -> None:
                 await conn.send_json(
                     {"channel": "hassault", "event": "welcome", "data": welcome}
                 )
+                dj_track = getattr(referee.server, "_dj_track", None)
+                if dj_track is not None:
+                    await conn.send_json(
+                        {"channel": "hassault", "event": "dj_track", "data": dj_track}
+                    )
             elif event == "input":
                 referee.apply_input(conn, data)
             elif event == "duel_queue":

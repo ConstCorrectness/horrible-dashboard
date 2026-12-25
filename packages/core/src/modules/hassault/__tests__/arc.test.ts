@@ -15,7 +15,13 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import type { ThrowPhysics } from '../api';
-import { simulateThrow, throwOrigin, throwVelocity, type ThrowArc } from '../arc';
+import {
+  simulateThrow,
+  simulateThrowBounces,
+  throwOrigin,
+  throwVelocity,
+  type ThrowArc,
+} from '../arc';
 import { buildWorld, type WorldSpec } from './build-world';
 
 interface ThrowCase {
@@ -72,11 +78,12 @@ const PHYSICS: ThrowPhysics = (() => {
     lobScale: num(source, 'LOB_SCALE'),
     throwInherit: num(source, 'THROW_INHERIT'),
     throwInheritUp: num(source, 'THROW_INHERIT_UP'),
+    throwJumpForward: num(source, 'THROW_JUMP_FORWARD'),
     throwForward: num(source, 'THROW_FORWARD'),
     throwDrop: num(source, 'THROW_DROP'),
     restSpeed: num(source, 'REST_SPEED'),
-    // `SUBSTEP = 1.0 / 120.0` is an expression, not a literal.
-    substep: 1 / 120,
+    // `SUBSTEP = 1.0 / 160.0` is an expression, not a literal.
+    substep: 1 / 160,
     maxSubsteps: num(source, 'MAX_SUBSTEPS'),
   };
 })();
@@ -210,5 +217,26 @@ describe('what the arc is for', () => {
     const origin = throwOrigin(10, 10, 4.5, 0, 0, PHYSICS);
     expect(origin[0]).toBeCloseTo(10 + PHYSICS.throwForward, 9);
     expect(origin[2]).toBeCloseTo(4.5 - PHYSICS.throwDrop, 9);
+  });
+
+  it('predicts multi-bounce wall/floor contacts to final landing position', () => {
+    const world = buildWorld({
+      ssize: 64,
+      rects: [
+        { x0: 2, y0: 2, x1: 61, y1: 61, type: 4, floor: 0, ceil: 24 },
+        { x0: 24, y0: 20, x1: 25, y1: 40, type: 1, floor: 0, ceil: 24 },
+      ],
+    });
+    const origin = throwOrigin(10, 32, 4.5, 0, 0.25, PHYSICS);
+    const vel = throwVelocity(0, 0.25, false, [0, 0, 0], PHYSICS, 1.0);
+    const bounced = simulateThrowBounces(world, origin, vel, PHYSICS, {
+      fuseTime: 1.7,
+      bounceDamping: 0.35,
+      friction: 5.5,
+      effectRadius: 10.5,
+    });
+    expect(bounced.bounces?.some((b) => b.kind === 'wall')).toBe(true);
+    expect(bounced.endPos).toBeTruthy();
+    expect(bounced.effectRadius).toBe(10.5);
   });
 });

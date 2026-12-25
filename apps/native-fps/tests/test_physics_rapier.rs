@@ -96,6 +96,7 @@ fn test_rapier_step_player() {
         sprint: false,
         knife: false,
         knife_boost: hassault_native::physics::KNIFE_SPEED_BOOST,
+        noclip: false,
     };
 
     for _ in 0..15 {
@@ -142,7 +143,10 @@ fn test_rapier_sprint_and_stamina() {
     assert!(state.sprinting, "should be sprinting");
     assert!(state.stamina < 100.0, "stamina should drain");
     let speed = (state.vx * state.vx + state.vy * state.vy).sqrt();
-    assert!(speed > hassault_native::physics_rapier::RUN_SPEED, "sprint speed should exceed run speed");
+    assert!(
+        speed > hassault_native::physics_rapier::RUN_SPEED,
+        "sprint speed should exceed run speed"
+    );
 }
 
 #[test]
@@ -177,7 +181,10 @@ fn test_rapier_power_slide_and_cancel() {
 
     physics.step(&mut state, slide_input);
     assert!(state.sliding, "player should enter slide");
-    assert!(state.vy >= RUN_SPEED, "velocity should be boosted/preserved");
+    assert!(
+        state.vy >= RUN_SPEED,
+        "velocity should be boosted/preserved"
+    );
 
     // Jump to cancel slide
     let cancel_input = RapierMoveInput {
@@ -190,6 +197,8 @@ fn test_rapier_power_slide_and_cancel() {
     physics.step(&mut state, cancel_input);
     assert!(!state.sliding, "slide should be canceled");
     assert!(state.vz > 0.0, "jump should launch upward");
-    assert!(state.vy > 8.0 * U, "horizontal velocity should be preserved");
+    assert!(
+        state.vy > 8.0 * U,
+        "horizontal velocity should be preserved"
+    );
 }
-

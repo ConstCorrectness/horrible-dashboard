@@ -22,7 +22,9 @@ def _room_with_player() -> tuple[MatchRoom, MatchPlayer]:
     return room, player
 
 
-def cmd(seq: int = 1, dt: float = 0.016, reload: bool = False, weapon: int = -1) -> Command:
+def cmd(
+    seq: int = 1, dt: float = 0.016, reload: bool = False, weapon: int = -1
+) -> Command:
     return Command(
         seq=seq,
         forward=0.0,

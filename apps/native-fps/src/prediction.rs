@@ -328,6 +328,7 @@ impl Prediction {
                     forward: 0.0,
                     strafe: 0.0,
                     jump: false,
+                    noclip: false,
                     ..with_knife(c.input, held, self.knife_boost)
                 }
             } else {
@@ -834,7 +835,16 @@ mod tests {
             frozen: true,
             ..Default::default()
         };
-        p.reconcile(&world, 0, start.x, start.y, start.z, true, 2, Some(&frozen_move));
+        p.reconcile(
+            &world,
+            0,
+            start.x,
+            start.y,
+            start.z,
+            true,
+            2,
+            Some(&frozen_move),
+        );
         assert!(p.is_frozen());
 
         for seq in 1..=15 {
@@ -861,7 +871,16 @@ mod tests {
             frozen: false,
             ..Default::default()
         };
-        p.reconcile(&world, 15, start.x, start.y, start.z, true, 2, Some(&live_move));
+        p.reconcile(
+            &world,
+            15,
+            start.x,
+            start.y,
+            start.z,
+            true,
+            2,
+            Some(&live_move),
+        );
         assert!(!p.is_frozen());
         p.predict(&world, 16, forward(), 1.0 / 60.0, 0.0, 0.0, -1);
         assert!(p.settled.x > start.x);
@@ -895,7 +914,10 @@ mod tests {
             -1,
         );
         let predicted_z = p.settled.z;
-        assert!(predicted_z > 0.2, "expected upward launch from predicted kick");
+        assert!(
+            predicted_z > 0.2,
+            "expected upward launch from predicted kick"
+        );
 
         // Reconcile against seq 0 (neither command acked yet): replaying both
         // unacked commands with seq 1's kick lands at the exact predicted z.

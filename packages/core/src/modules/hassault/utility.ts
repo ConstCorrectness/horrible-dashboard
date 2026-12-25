@@ -31,6 +31,8 @@ export interface ThrowIntent {
   nade: number;
   lob: boolean;
   power?: number;
+  /** Frame-exact jump+throw combination (`Action: jumpThrow`). */
+  jumpThrow?: boolean;
 }
 
 /**
@@ -51,17 +53,12 @@ export const NO_THROW: ThrowIntent = { throw: false, nade: -1, lob: false };
  * field every frame on a throw the server has already decided to refuse.
  */
 export const THROW_COOLDOWN_MS = 900;
+export const PRACTICE_THROW_COOLDOWN_MS = 350;
 
-/** Minimum overhand LMB tap power, full wind-up LMB hold power, and charge window (ms). */
-export const OVERHAND_MIN_POWER = 1.15;
-export const OVERHAND_MAX_POWER = 2.25;
-export const THROW_CHARGE_MS = 550;
-
-export function chargedOverhandPower(heldMs: number): number {
-  const t = Math.max(0, Math.min(1, heldMs / THROW_CHARGE_MS));
-  const eased = 1 - (1 - t) * (1 - t);
-  return Number((OVERHAND_MIN_POWER + (OVERHAND_MAX_POWER - OVERHAND_MIN_POWER) * eased).toFixed(4));
-}
+/** Deterministic throw tier multipliers (overhand / medium / underhand). */
+export const OVERHAND_POWER = 1.0;
+export const MEDIUM_POWER = 0.72;
+export const UNDERHAND_POWER = 0.42;
 
 export class GrenadeController {
   /** The served catalogue, in slot order. Empty until `/tacticals` answers. */
@@ -72,8 +69,11 @@ export class GrenadeController {
   private counts: Record<string, number> = {};
   private wantThrow = false;
   private wantLob = false;
+  private wantJumpThrow = false;
   private throwPower: number | undefined = undefined;
   private lastThrowAt = -Infinity;
+  /** Practice mode: keep pouch replenished and allow rapid repeat throws. */
+  private infiniteNades = false;
   /**
    * The slot currently **in your hand**, or `-1` when a weapon is.
    *
@@ -92,7 +92,10 @@ export class GrenadeController {
   private pinPulledState = false;
   private pullLobState = false;
   private pullPowerState: number | undefined = undefined;
-  private pullStartedAt: number | null = null;
+
+  setInfiniteNades(enabled: boolean): void {
+    this.infiniteNades = enabled;
+  }
 
   setSpecs(specs: TacticalSpec[]): void {
     this.specs = specs;
@@ -164,7 +167,6 @@ export class GrenadeController {
       this.pinPulledState = false;
       this.pullLobState = false;
       this.pullPowerState = undefined;
-      this.pullStartedAt = null;
     }
     this.slot = slot;
     this.equippedSlot = slot;
@@ -178,53 +180,65 @@ export class GrenadeController {
     // the next one.
     this.wantThrow = false;
     this.wantLob = false;
+    this.wantJumpThrow = false;
     this.throwPower = undefined;
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
-    this.pullStartedAt = null;
   }
 
   /**
-   * Pull the grenade pin and hold it ready until `releasePin()` is called.
-   *
-   * When `!lob && power === undefined && nowMs !== undefined`, holding LMB
-   * winds up throw power smoothly from `OVERHAND_MIN_POWER` to `OVERHAND_MAX_POWER`.
+   * Pull the grenade pin and hold it ready at a deterministic throw tier.
+   * If the other mouse button is pressed while already holding a pin, promotes
+   * to the medium toss (`0.72`) just like Counter-Strike's LMB+RMB.
    */
-  pullPin(lob = false, power?: number, nowMs?: number): boolean {
+  pullPin(lob = false, power?: number): boolean {
     if (this.equippedSlot < 0 || this.countOf(this.slot) <= 0) return false;
+    if (this.pinPulledState && this.pullLobState !== lob) {
+      this.pullLobState = false;
+      this.pullPowerState = MEDIUM_POWER;
+      return true;
+    }
     this.pinPulledState = true;
     this.pullLobState = lob;
-    this.pullPowerState = power;
-    this.pullStartedAt = !lob && power === undefined && nowMs !== undefined ? nowMs : null;
+    this.pullPowerState = power ?? (lob ? UNDERHAND_POWER : OVERHAND_POWER);
     return true;
   }
 
-  /**
-   * Current effective throw power (live wind-up while holding LMB, fixed power
-   * for explicit toss/lob, or `undefined` when uncharged/idle).
-   */
-  currentPower(nowMs?: number): number | undefined {
+  /** Current effective deterministic throw power while the pin is held. */
+  currentPower(): number | undefined {
     if (!this.pinPulledState) return undefined;
-    if (this.pullPowerState !== undefined) return this.pullPowerState;
-    if (!this.pullLobState && this.pullStartedAt !== null && nowMs !== undefined) {
-      return chargedOverhandPower(nowMs - this.pullStartedAt);
-    }
-    return undefined;
+    return this.pullPowerState ?? (this.pullLobState ? UNDERHAND_POWER : OVERHAND_POWER);
   }
 
-  /**
-   * Release the held grenade, queueing the throw for the current frame.
-   */
-  releasePin(nowMs?: number): void {
+  /** Release the held grenade, queueing the throw for the current frame. */
+  releasePin(): void {
     if (!this.pinPulledState) return;
     this.wantThrow = true;
     this.wantLob = this.pullLobState;
-    this.throwPower = this.currentPower(nowMs);
+    this.wantJumpThrow = false;
+    this.throwPower = this.currentPower();
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
-    this.pullStartedAt = null;
+  }
+
+  /** Execute an atomic jump-throw (uses current held tier, or overhand if equipped). */
+  jumpThrow(power?: number): boolean {
+    if (this.equippedSlot < 0 || this.countOf(this.slot) <= 0) return false;
+    const chosenPower =
+      power ??
+      (this.pinPulledState
+        ? (this.pullPowerState ?? (this.pullLobState ? UNDERHAND_POWER : OVERHAND_POWER))
+        : OVERHAND_POWER);
+    this.wantThrow = true;
+    this.wantLob = this.pinPulledState ? this.pullLobState : false;
+    this.wantJumpThrow = true;
+    this.throwPower = chosenPower;
+    this.pinPulledState = false;
+    this.pullLobState = false;
+    this.pullPowerState = undefined;
+    return true;
   }
 
   /**
@@ -264,9 +278,9 @@ export class GrenadeController {
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
-    this.pullStartedAt = null;
     this.wantThrow = true;
     this.wantLob = lob;
+    this.wantJumpThrow = false;
     this.throwPower = power;
   }
 
@@ -283,9 +297,11 @@ export class GrenadeController {
 
     const wanted = this.wantThrow;
     const lob = this.wantLob;
+    const jumpThrow = this.wantJumpThrow;
     const power = this.throwPower;
     this.wantThrow = false;
     this.wantLob = false;
+    this.wantJumpThrow = false;
     this.throwPower = undefined;
     this.threw = false;
 
@@ -296,7 +312,6 @@ export class GrenadeController {
       this.pinPulledState = false;
       this.pullLobState = false;
       this.pullPowerState = undefined;
-      this.pullStartedAt = null;
     }
 
     if (!wanted) return NO_THROW;
@@ -304,22 +319,26 @@ export class GrenadeController {
     // key press is real input and swallowing it silently at the edge would make
     // a throw queued a frame before dying come out on respawn.
     if (you && !you.alive) return NO_THROW;
-    if (nowMs - this.lastThrowAt < THROW_COOLDOWN_MS) return NO_THROW;
+    const cooldown = this.infiniteNades ? PRACTICE_THROW_COOLDOWN_MS : THROW_COOLDOWN_MS;
+    if (nowMs - this.lastThrowAt < cooldown) return NO_THROW;
 
     const spec = this.specs[this.slot];
     if (!spec) return NO_THROW;
     if ((this.counts[spec.id] ?? 0) <= 0) return NO_THROW;
 
     this.lastThrowAt = nowMs;
-    this.counts = { ...this.counts, [spec.id]: (this.counts[spec.id] ?? 0) - 1 };
+    if (!this.infiniteNades) {
+      this.counts = { ...this.counts, [spec.id]: (this.counts[spec.id] ?? 0) - 1 };
+    }
     // Readying the next one you actually have. Standing there holding an empty
     // hand after your last smoke is a state with nothing to do in it.
-    const emptied = this.counts[spec.id] <= 0;
+    const emptied = (this.counts[spec.id] ?? 0) <= 0;
     const intent: ThrowIntent = {
       throw: true,
       nade: this.slot,
       lob,
       ...(power !== undefined ? { power } : {}),
+      ...(jumpThrow ? { jumpThrow: true } : {}),
     };
     this.threw = true;
     if (emptied) {
@@ -328,9 +347,8 @@ export class GrenadeController {
       // weapon stowed and both mouse buttons doing nothing.
       if (this.specs.every((s) => (this.counts[s.id] ?? 0) <= 0)) this.equippedSlot = -1;
     }
-    // The grenade has left the hand. The panel brings the weapon back up on the
-    // same frame — a throw is one action, not a mode you have to leave.
-    if (this.equippedSlot >= 0) this.equippedSlot = -1;
+    // In practice with infinite utility, keep the grenade in hand so lineups can be repeated immediately.
+    if (!this.infiniteNades && this.equippedSlot >= 0) this.equippedSlot = -1;
     return intent;
   }
 
@@ -341,12 +359,12 @@ export class GrenadeController {
     this.lastThrowAt = -Infinity;
     this.wantThrow = false;
     this.wantLob = false;
+    this.wantJumpThrow = false;
     this.throwPower = undefined;
     this.equippedSlot = -1;
     this.threw = false;
     this.pinPulledState = false;
     this.pullLobState = false;
     this.pullPowerState = undefined;
-    this.pullStartedAt = null;
   }
 }

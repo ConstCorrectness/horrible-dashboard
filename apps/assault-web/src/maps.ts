@@ -82,7 +82,7 @@ export const MAPS: MapEntry[] = [
 ];
 
 /** The modes Create match offers, in order. Duel is not one: it is a queue. */
-export const MODE_OPTIONS = ['dm', 'tdm', 'defuse', 'retake', 'aim', 'awp'] as const;
+export const MODE_OPTIONS = ['dm', 'tdm', 'defuse', 'retake', 'aim', 'awp', 'practice'] as const;
 
 /**
  * The offline aim range. Not a server mode — nothing is opened on the game
@@ -112,7 +112,7 @@ export function modesFor(id: string, served?: Record<string, readonly string[]> 
   if (listed) return MODE_OPTIONS.filter((m) => listed.includes(m));
   const entry = mapEntry(id);
   if (entry.modes) return [...entry.modes];
-  return entry.sites ? ['dm', 'tdm', 'defuse', 'retake'] : ['dm', 'tdm'];
+  return entry.sites ? ['dm', 'tdm', 'defuse', 'retake', 'practice'] : ['dm', 'tdm'];
 }
 
 const BY_ID = new Map(MAPS.map((m) => [m.id, m]));
@@ -152,6 +152,8 @@ export function modeLabel(mode: string): string {
       return 'Capture';
     case 'retake':
       return 'Retake';
+    case 'practice':
+      return 'Practice Utilities';
     case TRAIN_MODE:
       return 'Aim Training';
     case 'aim':

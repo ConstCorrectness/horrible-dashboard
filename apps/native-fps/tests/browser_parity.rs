@@ -982,17 +982,36 @@ fn baked_ambient_occlusion_is_content_on_the_world_and_never_a_setting() {
     const SHADER_WGSL: &str = include_str!("../src/shader.wgsl");
     const SKIN_WGSL: &str = include_str!("../src/skin.wgsl");
     const WORLD3D_TS: &str = include_str!("../../../packages/core/src/modules/hassault/world3d.ts");
-    const GRAPHICS_TS: &str = include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
+    const GRAPHICS_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
     const SETTINGS_RS: &str = include_str!("../src/settings.rs");
     // The attribute also carries a glowing material's strength over 1
     // (`world3d.rs`); the occlusion is what is clamped to 1.
-    assert!(SHADER_WGSL.contains("let ao = min(in.ao, 1.0);"), "the AO is no longer split from the glow");
-    assert!(SHADER_WGSL.contains("albedo = albedo * ao;"), "textured world surfaces lost their AO");
-    assert!(SHADER_WGSL.contains("* DETAIL_GAIN * ao"), "untextured world surfaces lost their AO");
-    assert!(!SKIN_WGSL.contains(".ao") && !LIGHTING_WGSL.contains(".ao"), "AO reached the characters");
-    assert!(WORLD3D_TS.contains("merged.setAttribute('color'"), "the browser drops COLOR_0 when it batches");
+    assert!(
+        SHADER_WGSL.contains("let ao = min(in.ao, 1.0);"),
+        "the AO is no longer split from the glow"
+    );
+    assert!(
+        SHADER_WGSL.contains("albedo = albedo * ao;"),
+        "textured world surfaces lost their AO"
+    );
+    assert!(
+        SHADER_WGSL.contains("* DETAIL_GAIN * ao"),
+        "untextured world surfaces lost their AO"
+    );
+    assert!(
+        !SKIN_WGSL.contains(".ao") && !LIGHTING_WGSL.contains(".ao"),
+        "AO reached the characters"
+    );
+    assert!(
+        WORLD3D_TS.contains("merged.setAttribute('color'"),
+        "the browser drops COLOR_0 when it batches"
+    );
     for (name, src) in [("graphics.ts", GRAPHICS_TS), ("settings.rs", SETTINGS_RS)] {
-        assert!(!src.to_lowercase().contains("occlusion"), "{name} has an AO setting");
+        assert!(
+            !src.to_lowercase().contains("occlusion"),
+            "{name} has an AO setting"
+        );
     }
 }
 
@@ -1009,44 +1028,69 @@ fn baked_bounce_light_is_content_on_the_world_in_both_clients_alike() {
     const WORLD3D_RS: &str = include_str!("../src/world3d.rs");
     const SKIN_WGSL: &str = include_str!("../src/skin.wgsl");
     const PROP_WGSL: &str = include_str!("../src/prop.wgsl");
-    const BOUNCE_TS: &str = include_str!("../../../packages/core/src/modules/hassault/bounce-light.ts");
+    const BOUNCE_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/bounce-light.ts");
     const WORLD3D_TS: &str = include_str!("../../../packages/core/src/modules/hassault/world3d.ts");
     const OPERATOR_TS: &str =
         include_str!("../../../packages/core/src/modules/hassault/models/operator.ts");
-    const GRAPHICS_TS: &str = include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
+    const GRAPHICS_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
     const SETTINGS_RS: &str = include_str!("../src/settings.rs");
 
     // The encoding, read from the GLB, the same way.
-    assert!(WORLD3D_RS.contains(r#"if attribute != "COLOR_1" || curve != "square" || !(scale > 0.0) {"#));
+    assert!(WORLD3D_RS
+        .contains(r#"if attribute != "COLOR_1" || curve != "square" || !(scale > 0.0) {"#));
     assert!(BOUNCE_TS.contains("if (attribute !== 'COLOR_1' || curve !== 'square' || typeof scale !== 'number' || !(scale > 0)) {"));
-    assert!(WORLD3D_RS.contains("c.map(|c| self.scale * c * c)"), "native decodes bounce differently");
-    assert!(BOUNCE_TS.contains("return encoding.scale * c * c;"), "the browser decodes bounce differently");
+    assert!(
+        WORLD3D_RS.contains("c.map(|c| self.scale * c * c)"),
+        "native decodes bounce differently"
+    );
+    assert!(
+        BOUNCE_TS.contains("return encoding.scale * c * c;"),
+        "the browser decodes bounce differently"
+    );
 
     // Added to the irradiance before `albedo / PI`: the Lambert path and the
     // physical one natively, three's light-map slot in the browser.
     assert!(LIGHTING_WGSL.contains("irradiance = irradiance + bounce_irradiance;"));
-    assert!(SHADER_WGSL.contains("color = color + (hemi + bounce_irradiance) * s.contribution * RECIPROCAL_PI;"));
-    assert!(BREAKUP_TS.contains("#include <lights_fragment_maps>
+    assert!(SHADER_WGSL
+        .contains("color = color + (hemi + bounce_irradiance) * s.contribution * RECIPROCAL_PI;"));
+    assert!(BREAKUP_TS.contains(
+        "#include <lights_fragment_maps>
 #if defined( RE_IndirectDiffuse )
-  irradiance += vHdBounce;"));
+  irradiance += vHdBounce;"
+    ));
 
     // Only the world sets it; nothing a character is drawn with does.
-    assert_eq!(SHADER_WGSL.matches("bounce_irradiance = in.bounce;").count(), 1);
+    assert_eq!(
+        SHADER_WGSL
+            .matches("bounce_irradiance = in.bounce;")
+            .count(),
+        1
+    );
     for (name, src) in [("skin.wgsl", SKIN_WGSL), ("prop.wgsl", PROP_WGSL)] {
         assert!(!src.contains("bounce"), "{name} gathers the map's bounce");
     }
-    assert!(!OPERATOR_TS.contains("Bounce"), "the operators gather the map's bounce");
+    assert!(
+        !OPERATOR_TS.contains("Bounce"),
+        "the operators gather the map's bounce"
+    );
 
     // Every tier: the Lambert twin is patched even where it has no grime, and
     // the browser keeps the attribute through its static-batch merge.
     assert!(BREAKUP_TS.contains("setPatch(three, twin, false, false, spec.breakup);"));
     assert!(
-        WORLD3D_TS.contains("merged.setAttribute(
-      BOUNCE_ATTRIBUTE,"),
+        WORLD3D_TS.contains(
+            "merged.setAttribute(
+      BOUNCE_ATTRIBUTE,"
+        ),
         "the browser drops bounce when it batches"
     );
     for (name, src) in [("graphics.ts", GRAPHICS_TS), ("settings.rs", SETTINGS_RS)] {
-        assert!(!src.to_lowercase().contains("bounce"), "{name} has a bounce setting");
+        assert!(
+            !src.to_lowercase().contains("bounce"),
+            "{name} has a bounce setting"
+        );
     }
 }
 
@@ -1065,11 +1109,17 @@ fn both_clients_bloom_and_sharpen_with_the_same_numbers() {
     // in both, so the load-bearing pieces are pinned.
     for (native, browser) in [
         ("const LEVELS: usize = 5;", "export const LEVELS = 5;"),
-        ("const THRESHOLD: f32 = 1.4;", "export const THRESHOLD = 1.4;"),
+        (
+            "const THRESHOLD: f32 = 1.4;",
+            "export const THRESHOLD = 1.4;",
+        ),
         ("const KNEE: f32 = 0.5;", "export const KNEE = 0.5;"),
     ] {
         assert!(POST_RS.contains(native), "post.rs lost `{native}`");
-        assert!(POST_CHAIN_TS.contains(browser), "post-chain.ts lost `{browser}`");
+        assert!(
+            POST_CHAIN_TS.contains(browser),
+            "post-chain.ts lost `{browser}`"
+        );
     }
     for needle in [
         // The 13-tap downsample's weights.
@@ -1090,7 +1140,10 @@ fn both_clients_bloom_and_sharpen_with_the_same_numbers() {
         "47.0, 17.0",
     ] {
         assert!(POST_WGSL.contains(needle), "post.wgsl lost `{needle}`");
-        assert!(POST_CHAIN_TS.contains(needle), "post-chain.ts lost `{needle}`");
+        assert!(
+            POST_CHAIN_TS.contains(needle),
+            "post-chain.ts lost `{needle}`"
+        );
     }
 }
 
@@ -1115,26 +1168,51 @@ fn both_clients_tone_map_once_with_three_s_aces() {
         "0.238081",
         "/ 0.6",
         // ACESInputMat, column by column.
-        "0.59719", "0.07600", "0.02840",
-        "0.35458", "0.90834", "0.13383",
-        "0.04823", "0.01566", "0.83777",
+        "0.59719",
+        "0.07600",
+        "0.02840",
+        "0.35458",
+        "0.90834",
+        "0.13383",
+        "0.04823",
+        "0.01566",
+        "0.83777",
         // ACESOutputMat.
-        "1.60475", "-0.10208", "-0.00327",
-        "-0.53108", "1.10813", "-0.07276",
-        "-0.07367", "-0.00605", "1.07602",
+        "1.60475",
+        "-0.10208",
+        "-0.00327",
+        "-0.53108",
+        "1.10813",
+        "-0.07276",
+        "-0.07367",
+        "-0.00605",
+        "1.07602",
     ] {
         assert!(POST_WGSL.contains(needle), "post.wgsl lost `{needle}`");
-        assert!(POST_CHAIN_TS.contains(needle), "post-chain.ts lost `{needle}`");
-        assert!(ATMOSPHERE_RS.contains(needle), "atmosphere.rs lost `{needle}`");
+        assert!(
+            POST_CHAIN_TS.contains(needle),
+            "post-chain.ts lost `{needle}`"
+        );
+        assert!(
+            ATMOSPHERE_RS.contains(needle),
+            "atmosphere.rs lost `{needle}`"
+        );
     }
     // Once, at the end: no scene shader tone maps on its own again, and the
     // scene target is half float in both.
-    assert!(!LIGHTING_WGSL.contains("fn tonemap"), "a scene shader tone maps again");
     assert!(
-        RENDERER_RS.contains("SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float"),
+        !LIGHTING_WGSL.contains("fn tonemap"),
+        "a scene shader tone maps again"
+    );
+    assert!(
+        RENDERER_RS
+            .contains("SCENE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float"),
         "the native scene is no longer half float"
     );
-    assert!(POST_CHAIN_TS.contains("t.HalfFloatType"), "the browser's chain target is no longer half float");
+    assert!(
+        POST_CHAIN_TS.contains("t.HalfFloatType"),
+        "the browser's chain target is no longer half float"
+    );
 }
 
 #[test]
@@ -1198,8 +1276,15 @@ fn both_clients_read_three_s_dfg_table() {
         .filter(|v| v.starts_with("0x"))
         .map(|v| u16::from_str_radix(&v[2..], 16).expect("hex"))
         .collect();
-    assert_eq!(three.len(), (hassault_native::dfg_lut::SIZE * hassault_native::dfg_lut::SIZE * 2) as usize);
-    assert_eq!(three.as_slice(), hassault_native::dfg_lut::DATA.as_slice(), "three's DFG table changed");
+    assert_eq!(
+        three.len(),
+        (hassault_native::dfg_lut::SIZE * hassault_native::dfg_lut::SIZE * 2) as usize
+    );
+    assert_eq!(
+        three.as_slice(),
+        hassault_native::dfg_lut::DATA.as_slice(),
+        "three's DFG table changed"
+    );
 }
 
 #[test]
@@ -1209,14 +1294,30 @@ fn both_clients_shade_with_three_s_ggx() {
     // and geometric widening. Each constant is checked against three's own
     // chunk when three is installed, and against the port always.
     for (constant, chunk) in [
-        ("-5.55473 * dot_vh - 6.98316", "renderers/shaders/ShaderChunk/common.glsl.js"),
-        ("0.047619", "renderers/shaders/ShaderChunk/lights_physical_pars_fragment.glsl.js"),
-        ("0.0525", "renderers/shaders/ShaderChunk/lights_physical_fragment.glsl.js"),
+        (
+            "-5.55473 * dot_vh - 6.98316",
+            "renderers/shaders/ShaderChunk/common.glsl.js",
+        ),
+        (
+            "0.047619",
+            "renderers/shaders/ShaderChunk/lights_physical_pars_fragment.glsl.js",
+        ),
+        (
+            "0.0525",
+            "renderers/shaders/ShaderChunk/lights_physical_fragment.glsl.js",
+        ),
     ] {
-        assert!(SHADER_WGSL.contains(constant), "shader.wgsl no longer has three's {constant}");
+        assert!(
+            SHADER_WGSL.contains(constant),
+            "shader.wgsl no longer has three's {constant}"
+        );
         if let Some(three) = three_source(chunk) {
-            let spelled = constant.replace("-5.55473 * dot_vh - 6.98316", "- 5.55473 * dotVH - 6.98316");
-            assert!(three.contains(&spelled), "three's {chunk} no longer has {spelled}");
+            let spelled =
+                constant.replace("-5.55473 * dot_vh - 6.98316", "- 5.55473 * dotVH - 6.98316");
+            assert!(
+                three.contains(&spelled),
+                "three's {chunk} no longer has {spelled}"
+            );
         }
     }
     assert!(
@@ -1241,15 +1342,31 @@ fn both_clients_light_the_world_with_the_map_s_own_sky_and_ground() {
     };
     let linear = |hex: u32| hex_channels(&format!("0x{hex:06x}")).map(srgb_to_linear);
     let palette = Palette::of(&a);
-    assert_close("straight up", palette.radiance(1.0), linear(a.sky_zenith), 1e-5);
+    assert_close(
+        "straight up",
+        palette.radiance(1.0),
+        linear(a.sky_zenith),
+        1e-5,
+    );
     assert_close("level", palette.radiance(0.0), linear(a.sky_horizon), 1e-5);
-    assert_close("straight down", palette.radiance(-1.0), linear(a.hemi_ground), 1e-5);
+    assert_close(
+        "straight down",
+        palette.radiance(-1.0),
+        linear(a.hemi_ground),
+        1e-5,
+    );
     let (h, z) = (linear(a.sky_horizon), linear(a.sky_zenith));
     let quarter_up = [0, 1, 2].map(|i| h[i] + (z[i] - h[i]) * 0.5);
-    assert_close("a quarter up eases by sqrt", palette.radiance(0.25), quarter_up, 1e-5);
+    assert_close(
+        "a quarter up eases by sqrt",
+        palette.radiance(0.25),
+        quarter_up,
+        1e-5,
+    );
 
     assert!(
-        ENVIRONMENT_TS.contains("const far = srgbHexToLinear(y >= 0 ? a.skyZenith : a.hemiGround);"),
+        ENVIRONMENT_TS
+            .contains("const far = srgbHexToLinear(y >= 0 ? a.skyZenith : a.hemiGround);"),
         "the browser's environment no longer reaches for the zenith above and the ground below"
     );
     assert!(
@@ -1272,7 +1389,8 @@ fn both_clients_bloom_linear_light_before_the_curve() {
     // in `DISPLAY`. The old order (threshold and screen-blend after the curve)
     // could not tell a lamp at 8 from one at 1.
     assert!(
-        POST_WGSL.contains("light = light + textureSample(bloom, source_sampler, uv).rgb * intensity;")
+        POST_WGSL
+            .contains("light = light + textureSample(bloom, source_sampler, uv).rgb * intensity;")
             && POST_WGSL.contains("return display(light);"),
         "native no longer adds the bloom before the curve"
     );
@@ -1281,7 +1399,8 @@ fn both_clients_bloom_linear_light_before_the_curve() {
         "native's prefilter no longer reads linear light"
     );
     assert!(
-        POST_CHAIN_TS.contains("if (intensity > 0.001) light += texture2D(bloom, vUv).rgb * intensity;")
+        POST_CHAIN_TS
+            .contains("if (intensity > 0.001) light += texture2D(bloom, vUv).rgb * intensity;")
             && POST_CHAIN_TS.contains("gl_FragColor = vec4(srgb(aces(light)), 1.0);"),
         "the browser no longer adds the bloom before the curve"
     );
@@ -1297,12 +1416,15 @@ fn moderate_bloom_is_medium_and_high_in_both_clients_and_off_at_low() {
     // server's schema and the dashboard's setting. Low draws none in either
     // client: native's Low preset writes 0, the browser's Low tier row is off.
     const SETTINGS_RS: &str = include_str!("../src/settings.rs");
-    const GRAPHICS_TS: &str = include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
+    const GRAPHICS_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
     const INDEX_TS: &str = include_str!("../../../packages/core/src/modules/hassault/index.ts");
     const SCHEMA_PY: &str = include_str!("../../../backend/modules/hassault/settings_schema.py");
     assert!(SETTINGS_RS.contains("pub const MODERATE_BLOOM: f32 = 0.25;"));
     assert!(POST_CHAIN_TS.contains("export const MODERATE_BLOOM = 0.25;"));
-    assert!(SCHEMA_PY.contains(r#"_num("hassault.video.bloom", 0.25, "machine", 0, 1, native=True)"#));
+    assert!(
+        SCHEMA_PY.contains(r#"_num("hassault.video.bloom", 0.25, "machine", 0, 1, native=True)"#)
+    );
     assert!(between(INDEX_TS, "key: 'hassault.video.bloom'", "}").contains("default: 0.25,"));
     let video = |q| {
         let mut v = hassault_native::settings::Video::default();
@@ -1314,9 +1436,15 @@ fn moderate_bloom_is_medium_and_high_in_both_clients_and_off_at_low() {
     assert_eq!(video(Quality::Medium).bloom, 0.25);
     assert_eq!(video(Quality::High).bloom, 0.25);
     let low = between(GRAPHICS_TS, "low: {", "},");
-    assert!(low.contains("bloom: false,"), "the browser's Low draws bloom");
+    assert!(
+        low.contains("bloom: false,"),
+        "the browser's Low draws bloom"
+    );
     for tier in ["medium: {", "high: {"] {
-        assert!(between(GRAPHICS_TS, tier, "},").contains("bloom: true,"), "the browser's {tier} has no bloom");
+        assert!(
+            between(GRAPHICS_TS, tier, "},").contains("bloom: true,"),
+            "the browser's {tier} has no bloom"
+        );
     }
 }
 
@@ -1336,7 +1464,10 @@ fn native_medium_anti_aliases_with_fxaa_and_the_rest_multisample() {
         v.apply_preset(q);
         assert_eq!((v.msaa, v.fxaa), (msaa, fxaa), "{q:?}");
     }
-    assert!(Video::default().fxaa, "the default level is Medium, which has FXAA");
+    assert!(
+        Video::default().fxaa,
+        "the default level is Medium, which has FXAA"
+    );
 }
 
 #[test]
@@ -1364,20 +1495,35 @@ fn both_clients_fit_the_sun_shadow_round_what_is_drawn_at_4096_on_high() {
     // Junk Flea. Both shadow maps render once per map, so there is no texel
     // snapping to keep in step: nothing moves under the camera.
     const SHADOW_RS: &str = include_str!("../src/shadow.rs");
-    const SHADOW_FIT_TS: &str = include_str!("../../../packages/core/src/modules/hassault/shadow-fit.ts");
-    const PANEL_TSX: &str = include_str!("../../../packages/core/src/modules/hassault/HorribleAssaultPanel.tsx");
-    const GRAPHICS_TS: &str = include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
+    const SHADOW_FIT_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/shadow-fit.ts");
+    const PANEL_TSX: &str =
+        include_str!("../../../packages/core/src/modules/hassault/HorribleAssaultPanel.tsx");
+    const GRAPHICS_TS: &str =
+        include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
     assert!(SHADOW_RS.contains("let radius = ((max - min) * 0.5).length().max(1.0);"));
     assert!(SHADOW_RS.contains("Mat4::orthographic_rh(-radius, radius, -radius, radius,"));
-    assert!(SHADOW_FIT_TS.contains("radius: Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2),"));
-    assert!(PANEL_TSX.contains("? shadowSphere(drawn.min, drawn.max)"), "the browser's modelled maps no longer fit the drawn bounds");
+    assert!(
+        SHADOW_FIT_TS.contains("radius: Math.max(1, Math.sqrt(dx * dx + dy * dy + dz * dz) / 2),")
+    );
+    assert!(
+        PANEL_TSX.contains("? shadowSphere(drawn.min, drawn.max)"),
+        "the browser's modelled maps no longer fit the drawn bounds"
+    );
     assert!(PANEL_TSX.contains("cam.left = -radius;") && PANEL_TSX.contains("cam.top = radius;"));
 
     use hassault_native::settings::{Quality, Video};
     let mut v = Video::default();
     v.apply_preset(Quality::High);
-    assert_eq!(v.shadow_level.quality().size, 4096, "native High's shadow map");
-    assert!(between(GRAPHICS_TS, "high: {", "},").contains("shadowSize: 4096,"), "the browser High's shadow map");
+    assert_eq!(
+        v.shadow_level.quality().size,
+        4096,
+        "native High's shadow map"
+    );
+    assert!(
+        between(GRAPHICS_TS, "high: {", "},").contains("shadowSize: 4096,"),
+        "the browser High's shadow map"
+    );
 }
 
 #[test]
@@ -1389,12 +1535,16 @@ fn both_clients_shade_the_maps_with_their_exported_normals() {
     const WORLD3D_TS: &str = include_str!("../../../packages/core/src/modules/hassault/world3d.ts");
     const WORLD3D_RS: &str = include_str!("../src/world3d.rs");
     assert!(WORLD3D_TS.contains("if (!geom.attributes.normal) geom.computeVertexNormals();"));
-    assert!(!WORLD3D_TS.contains("\n    geom.computeVertexNormals();"), "the browser recomputes the map's normals again");
+    assert!(
+        !WORLD3D_TS.contains("\n    geom.computeVertexNormals();"),
+        "the browser recomputes the map's normals again"
+    );
     assert!(WORLD3D_RS.contains(".read_normals()"));
 }
 
 /// The browser's surface breakup, the native `surface_breakup` and anti-tiling.
-const BREAKUP_TS: &str = include_str!("../../../packages/core/src/modules/hassault/surface-breakup.ts");
+const BREAKUP_TS: &str =
+    include_str!("../../../packages/core/src/modules/hassault/surface-breakup.ts");
 
 /// A TS `export const NAME = n;` as a float.
 fn ts_const(source: &str, name: &str) -> f32 {
@@ -1424,12 +1574,19 @@ fn both_clients_break_up_a_surface_with_the_same_numbers() {
     ] {
         assert_eq!(ts_const(BREAKUP_TS, name), wgsl_const(name), "{name}");
     }
-    let tint: Vec<f32> = between(BREAKUP_TS, "GRIME_TINT: readonly [number, number, number] = [", "]")
+    let tint: Vec<f32> = between(
+        BREAKUP_TS,
+        "GRIME_TINT: readonly [number, number, number] = [",
+        "]",
+    )
+    .split(',')
+    .map(|p| p.trim().parse().expect("a float"))
+    .collect();
+    let native = between(SHADER_WGSL, "const GRIME_TINT: vec3<f32> = vec3<f32>(", ")");
+    let native: Vec<f32> = native
         .split(',')
         .map(|p| p.trim().parse().expect("a float"))
         .collect();
-    let native = between(SHADER_WGSL, "const GRIME_TINT: vec3<f32> = vec3<f32>(", ")");
-    let native: Vec<f32> = native.split(',').map(|p| p.trim().parse().expect("a float")).collect();
     assert_eq!(tint, native, "GRIME_TINT");
 
     // The hash and noise are the same function: the same constants, the same
@@ -1443,13 +1600,22 @@ fn both_clients_break_up_a_surface_with_the_same_numbers() {
 
     // The anti-tiling bands, their offsets and the blend.
     assert!(BREAKUP_TS.contains("* 8.0;") && SHADER_WGSL.contains("* ANTI_TILE_FREQ) * 8.0;"));
-    assert!(BREAKUP_TS.contains("sin(vec2(3.0, 7.0) * i)") && BREAKUP_TS.contains("sin(vec2(3.0, 7.0) * (i + 1.0))"));
-    assert!(SHADER_WGSL.contains("sin(vec2<f32>(3.0, 7.0) * i)") && SHADER_WGSL.contains("sin(vec2<f32>(3.0, 7.0) * (i + 1.0))"));
+    assert!(
+        BREAKUP_TS.contains("sin(vec2(3.0, 7.0) * i)")
+            && BREAKUP_TS.contains("sin(vec2(3.0, 7.0) * (i + 1.0))")
+    );
+    assert!(
+        SHADER_WGSL.contains("sin(vec2<f32>(3.0, 7.0) * i)")
+            && SHADER_WGSL.contains("sin(vec2<f32>(3.0, 7.0) * (i + 1.0))")
+    );
     // The weight is the band's fraction alone, saturating where an offset jumps,
     // which is what makes implicit-derivative reads safe in both.
     assert!(BREAKUP_TS.contains("hdTileW = smoothstep(0.2, 0.8, k - i);"));
     assert!(SHADER_WGSL.contains("smoothstep(0.2, 0.8, k - i),"));
-    assert!(!BREAKUP_TS.contains("textureGrad") && !SHADER_WGSL.contains("textureSampleGrad(pbr_textures"));
+    assert!(
+        !BREAKUP_TS.contains("textureGrad")
+            && !SHADER_WGSL.contains("textureSampleGrad(pbr_textures")
+    );
     // Grime's noise only where the AO can grime.
     assert!(BREAKUP_TS.contains("if (ao >= ${f(GRIME_AO_NONE)}) return tinted;"));
     assert!(SHADER_WGSL.contains("if (ao >= GRIME_AO_NONE) {"));
@@ -1462,42 +1628,75 @@ fn both_clients_break_up_a_surface_with_the_same_numbers() {
     const SETTINGS_RS: &str = include_str!("../src/settings.rs");
     assert!(SETTINGS_RS.contains("Quality::High | Quality::Ultra => 2.0,"));
     assert!(SHADER_WGSL.contains("let anti = detail > 1.5;"));
-    assert!(SHADER_WGSL.contains("albedo = surface_breakup(albedo, in.world_position, ao, detail > 1.5);"));
+    assert!(SHADER_WGSL
+        .contains("albedo = surface_breakup(albedo, in.world_position, ao, detail > 1.5);"));
     const SURFACE_QUALITY_TS: &str =
         include_str!("../../../packages/core/src/modules/hassault/surface-quality.ts");
     const TIERS_TS: &str = include_str!("../../../packages/core/src/modules/hassault/graphics.ts");
-    assert_eq!(TIERS_TS.matches("breakup: true").count(), 1, "the full breakup is High's alone");
+    assert_eq!(
+        TIERS_TS.matches("breakup: true").count(),
+        1,
+        "the full breakup is High's alone"
+    );
     assert!(between(TIERS_TS, "high: {", "}").contains("breakup: true"));
     assert!(SURFACE_QUALITY_TS.contains("setBreakupDetail(three, m, breakup);"));
-    assert_eq!(PANEL_TSX.matches("setSurfaceQuality(THREE, world3dGroup, tier.lambert, tier.breakup);").count(), 2);
+    assert_eq!(
+        PANEL_TSX
+            .matches("setSurfaceQuality(THREE, world3dGroup, tier.lambert, tier.breakup);")
+            .count(),
+        2
+    );
     assert!(SURFACE_QUALITY_TS.contains("installLowTierBreakup(three, twin, m);"));
     // The twin's grime is its source's (`spec.breakup`); glass has none.
     assert!(BREAKUP_TS.contains("setPatch(three, twin, false, false, spec.breakup);"));
-    assert!(BREAKUP_TS.contains("else if (spec.breakup) setPatch(three, material, false, false, true);"));
-    assert_eq!(TIERS_TS.matches("lambert: true").count(), 1, "the Lambert twin is Low's alone");
+    assert!(BREAKUP_TS
+        .contains("else if (spec.breakup) setPatch(three, material, false, false, true);"));
+    assert_eq!(
+        TIERS_TS.matches("lambert: true").count(),
+        1,
+        "the Lambert twin is Low's alone"
+    );
     assert!(between(TIERS_TS, "low: {", "}").contains("lambert: true"));
 
     // The tint and grime, expression for expression.
     for (ts, wgsl) in [
-        ("(world.xz + world.yy * vec2(0.37, 0.61))", "(world.xz + world.yy * vec2<f32>(0.37, 0.61))"),
-        ("hdNoise(q) * 0.65 + hdNoise(q * 2.7) * 0.35", "breakup_noise(q) * 0.65 + breakup_noise(q * 2.7) * 0.35"),
-        ("0.4 + 0.6 * smoothstep(0.2, 0.8, hdNoise(q * 3.1 + vec2(17.0, 5.0)))", "0.4 + 0.6 * smoothstep(0.2, 0.8, breakup_noise(q * 3.1 + vec2<f32>(17.0, 5.0)))"),
+        (
+            "(world.xz + world.yy * vec2(0.37, 0.61))",
+            "(world.xz + world.yy * vec2<f32>(0.37, 0.61))",
+        ),
+        (
+            "hdNoise(q) * 0.65 + hdNoise(q * 2.7) * 0.35",
+            "breakup_noise(q) * 0.65 + breakup_noise(q * 2.7) * 0.35",
+        ),
+        (
+            "0.4 + 0.6 * smoothstep(0.2, 0.8, hdNoise(q * 3.1 + vec2(17.0, 5.0)))",
+            "0.4 + 0.6 * smoothstep(0.2, 0.8, breakup_noise(q * 3.1 + vec2<f32>(17.0, 5.0)))",
+        ),
     ] {
         assert!(BREAKUP_TS.contains(ts), "browser lost {ts:?}");
         assert!(SHADER_WGSL.contains(wgsl), "native lost {wgsl:?}");
     }
 
     // Glass is left alone and a site letter is never offset, in both.
-    assert!(BREAKUP_TS.contains("if (kind === 'glass') return { antiTile: false, breakup: false };"));
-    assert!(BREAKUP_TS.contains("if (kind === 'site_a' || kind === 'site_b') return { antiTile: false, breakup: true };"));
-    assert!(SHADER_WGSL.contains("if (layer_idx != 8u) {"), "native breaks up glass");
+    assert!(
+        BREAKUP_TS.contains("if (kind === 'glass') return { antiTile: false, breakup: false };")
+    );
+    assert!(BREAKUP_TS.contains(
+        "if (kind === 'site_a' || kind === 'site_b') return { antiTile: false, breakup: true };"
+    ));
+    assert!(
+        SHADER_WGSL.contains("if (layer_idx != 8u) {"),
+        "native breaks up glass"
+    );
 }
 
 #[test]
 fn both_clients_draw_the_same_water_surface() {
     assert_eq!(ts_const(WATER_TS, "WATER_F0"), wgsl_const("WATER_F0"));
     const RENDERER_RS: &str = include_str!("../src/renderer.rs");
-    let wrap: f32 = between(RENDERER_RS, "pub const WATER_CLOCK_WRAP: f32 = ", ";").parse().unwrap();
+    let wrap: f32 = between(RENDERER_RS, "pub const WATER_CLOCK_WRAP: f32 = ", ";")
+        .parse()
+        .unwrap();
     assert_eq!(ts_const(WATER_TS, "WATER_CLOCK_WRAP"), wrap);
 
     // The three waves, term for term (the vec2 spelling aside).
@@ -1511,9 +1710,19 @@ fn both_clients_draw_the_same_water_surface() {
         assert!(WATER_TS.contains(wave), "browser lost {wave:?}");
         assert!(SHADER_WGSL.contains(&native), "native lost {native:?}");
     }
-    for (name, dir) in [("d1", "0.80, 0.60"), ("d2", "-0.60, 0.80"), ("d3", "0.28, -0.96")] {
-        assert!(WATER_TS.contains(&format!("vec2 {name} = vec2({dir});")), "browser {name}");
-        assert!(SHADER_WGSL.contains(&format!("let {name} = vec2<f32>({dir});")), "native {name}");
+    for (name, dir) in [
+        ("d1", "0.80, 0.60"),
+        ("d2", "-0.60, 0.80"),
+        ("d3", "0.28, -0.96"),
+    ] {
+        assert!(
+            WATER_TS.contains(&format!("vec2 {name} = vec2({dir});")),
+            "browser {name}"
+        );
+        assert!(
+            SHADER_WGSL.contains(&format!("let {name} = vec2<f32>({dir});")),
+            "native {name}"
+        );
     }
 
     // The environment: horizon to zenith above, horizon to ground below.

@@ -84,9 +84,9 @@ def test_every_lineup_lands_where_it_says(name):
 
 
 def test_lineups_are_read_from_the_map_source_in_radians():
-    raw = json.loads(
-        mapsource.source_path("hd_dust2").read_text(encoding="utf-8")
-    )["lineups"]
+    raw = json.loads(mapsource.source_path("hd_dust2").read_text(encoding="utf-8"))[
+        "lineups"
+    ]
     rows = bots.lineups("hd_dust2")
     assert len(rows) == len(raw)
     for row, lu in zip(raw, rows):

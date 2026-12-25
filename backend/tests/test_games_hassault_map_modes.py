@@ -29,7 +29,7 @@ class FakeSocket:
 def test_each_map_offers_what_it_is_built_for():
     modes = HassaultReferee.map_modes
     assert modes("hd_aim") == ["dm", "aim", "awp"]
-    assert modes("hd_dust2") == ["dm", "tdm", "defuse", "retake"]
+    assert modes("hd_dust2") == ["dm", "tdm", "defuse", "retake", "practice"]
     # No modes listed and no sites: deathmatch, either kind.
     assert modes("hd_facility") == ["dm", "tdm"]
     assert "duel" not in MENU_MODES, "a duel is matched by the queue, not opened"
@@ -54,10 +54,18 @@ def test_a_room_in_a_mode_the_map_does_not_offer_is_refused():
             await referee.join(
                 SeatConn(FakeSocket(), "bob", "bob"), "hd_dust2", mode="aim"
             )
-        # And one it does offer opens.
+        # And ones it does offer open.
         welcome = await referee.join(
             SeatConn(FakeSocket(), "cy", "cy"), "hd_aim", mode="aim"
         )
         assert welcome["mode"]["id"] == "aim"
+        with pytest.raises(ValueError, match="does not offer"):
+            await referee.join(
+                SeatConn(FakeSocket(), "dan", "dan"), "hd_aim", mode="practice"
+            )
+        prac = await referee.join(
+            SeatConn(FakeSocket(), "eve", "eve"), "hd_dust2", mode="practice"
+        )
+        assert prac["mode"]["id"] == "practice"
 
     asyncio.run(go())

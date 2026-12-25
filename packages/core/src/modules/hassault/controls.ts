@@ -48,6 +48,9 @@ export type GameAction =
   | 'nadeMolotov'
   | 'throw'
   | 'lob'
+  | 'jumpThrow'
+  | 'rethrowNade'
+  | 'clearNades'
   | 'use'
   | 'buy'
   | 'drop'
@@ -171,7 +174,25 @@ export const ACTIONS: readonly ActionDoc[] = [
     action: 'lob',
     label: 'Underhand throw',
     group: 'Utility',
-    note: 'Short, and only with a grenade in hand. This is how a smoke goes down at your own feet rather than across the room.',
+    note: 'Short, and only with a grenade in hand. Holding LMB+RMB tosses medium (0.72).',
+  },
+  {
+    action: 'jumpThrow',
+    label: 'Jump-throw',
+    group: 'Utility',
+    note: 'Atomic jump + throw on takeoff for repeatable long-range smoke lineups.',
+  },
+  {
+    action: 'rethrowNade',
+    label: 'Rethrow last grenade',
+    group: 'Utility',
+    note: 'Practice only: replays your previous grenade from its exact origin and velocity.',
+  },
+  {
+    action: 'clearNades',
+    label: 'Clear smokes & utility',
+    group: 'Utility',
+    note: 'Practice only: immediately removes active smoke clouds and fire zones.',
   },
   {
     action: 'voice',
@@ -233,6 +254,9 @@ export const DEFAULT_CONTROLS: Bindings = {
   nadeMolotov: ['Digit9'],
   throw: ['KeyG'],
   lob: ['KeyH'],
+  jumpThrow: ['KeyJ'],
+  rethrowNade: ['KeyK'],
+  clearNades: ['KeyL'],
   // E, where every shooter puts the objective key and where the native client
   // puts it too: one game, one set of keys.
   use: ['KeyE'],

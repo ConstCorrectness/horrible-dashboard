@@ -97,15 +97,60 @@ struct Mover {
 
 const MOVERS: [Mover; 5] = [
     // A full run, in profile.
-    Mover { team: 0, weapon: 2, y: -6.0, yaw: PI / 2.0, pitch: 0.0, crouch: 0.0, forward: 18.0, strafe: 0.0 },
+    Mover {
+        team: 0,
+        weapon: 2,
+        y: -6.0,
+        yaw: PI / 2.0,
+        pitch: 0.0,
+        crouch: 0.0,
+        forward: 18.0,
+        strafe: 0.0,
+    },
     // Strafing while facing the camera, aiming a little up.
-    Mover { team: 1, weapon: 2, y: -3.0, yaw: PI, pitch: 0.3, crouch: 0.0, forward: 0.0, strafe: 9.0 },
+    Mover {
+        team: 1,
+        weapon: 2,
+        y: -3.0,
+        yaw: PI,
+        pitch: 0.3,
+        crouch: 0.0,
+        forward: 0.0,
+        strafe: 9.0,
+    },
     // Backing away, aiming down.
-    Mover { team: 0, weapon: 4, y: 0.0, yaw: PI / 2.0, pitch: -0.5, crouch: 0.0, forward: -9.0, strafe: 0.0 },
+    Mover {
+        team: 0,
+        weapon: 4,
+        y: 0.0,
+        yaw: PI / 2.0,
+        pitch: -0.5,
+        crouch: 0.0,
+        forward: -9.0,
+        strafe: 0.0,
+    },
     // Crouch-walking, in profile.
-    Mover { team: 1, weapon: 1, y: 3.0, yaw: PI / 2.0, pitch: 0.0, crouch: 1.0, forward: 6.0, strafe: 0.0 },
+    Mover {
+        team: 1,
+        weapon: 1,
+        y: 3.0,
+        yaw: PI / 2.0,
+        pitch: 0.0,
+        crouch: 1.0,
+        forward: 6.0,
+        strafe: 0.0,
+    },
     // Standing still, looking well up.
-    Mover { team: 0, weapon: 2, y: 6.0, yaw: PI + 0.5, pitch: 0.8, crouch: 0.0, forward: 0.0, strafe: 0.0 },
+    Mover {
+        team: 0,
+        weapon: 2,
+        y: 6.0,
+        yaw: PI + 0.5,
+        pitch: 0.8,
+        crouch: 0.0,
+        forward: 0.0,
+        strafe: 0.0,
+    },
 ];
 
 /// Walk the movers into place through the client's own animator.
@@ -153,7 +198,9 @@ fn moving_poses() -> Vec<ActorPose> {
 }
 
 fn main() {
-    let path = std::env::args().nth(1).unwrap_or("dual_operators.png".into());
+    let path = std::env::args()
+        .nth(1)
+        .unwrap_or("dual_operators.png".into());
     let moving = std::env::args().nth(2).as_deref() == Some("moving");
     pollster::block_on(run(&path, moving));
 }
@@ -254,7 +301,10 @@ async fn run(path: &str, moving: bool) {
         &queue,
         &world_buffer,
         floor_verts.len() as u32,
-        (glam::Vec3::new(-10.0, -10.0, -1.0), glam::Vec3::new(10.0, 10.0, 8.0)),
+        (
+            glam::Vec3::new(-10.0, -10.0, -1.0),
+            glam::Vec3::new(10.0, 10.0, 8.0),
+        ),
         hassault_native::atmosphere::Atmosphere::CUBE.sun_direction(),
         hassault_native::shadow::ShadowQuality::default(),
     );

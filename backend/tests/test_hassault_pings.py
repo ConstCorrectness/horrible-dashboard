@@ -3,12 +3,10 @@
 from __future__ import annotations
 
 import time
-import pytest
 
 from backend.modules.hassault.match import (
     Command,
     MatchRoom,
-    Ping,
     parse_command,
 )
 from backend.modules.hassault.modes.deathmatch import Deathmatch
@@ -17,7 +15,9 @@ from backend.modules.hassault.physics import flat_world
 
 
 class Spawn:
-    def __init__(self, x: float, y: float, z: float = 0.0, yaw: float = 0.0, team: int = 0) -> None:
+    def __init__(
+        self, x: float, y: float, z: float = 0.0, yaw: float = 0.0, team: int = 0
+    ) -> None:
         self.x = x
         self.y = y
         self.z = z
@@ -33,62 +33,68 @@ def make_room(mode=None, room_id="test_room") -> MatchRoom:
 
 def test_parse_command_ping():
     # Valid ping
-    cmd = parse_command({
-        "seq": 1,
-        "forward": 1.0,
-        "strafe": 0.0,
-        "jump": False,
-        "crouch": False,
-        "yaw": 0.0,
-        "pitch": 0.0,
-        "dt": 0.016,
-        "ping": {
-            "kind": "spotted",
-            "x": 12.5,
-            "y": -8.0,
-            "z": 1.2,
-        },
-    })
+    cmd = parse_command(
+        {
+            "seq": 1,
+            "forward": 1.0,
+            "strafe": 0.0,
+            "jump": False,
+            "crouch": False,
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "dt": 0.016,
+            "ping": {
+                "kind": "spotted",
+                "x": 12.5,
+                "y": -8.0,
+                "z": 1.2,
+            },
+        }
+    )
     assert cmd is not None
     assert cmd.ping == (12.5, -8.0, 1.2, "spotted")
 
     # Invalid ping kind ignored
-    cmd2 = parse_command({
-        "seq": 2,
-        "forward": 0.0,
-        "strafe": 0.0,
-        "jump": False,
-        "crouch": False,
-        "yaw": 0.0,
-        "pitch": 0.0,
-        "dt": 0.016,
-        "ping": {
-            "kind": "illegal_cheat_kind",
-            "x": 0.0,
-            "y": 0.0,
-            "z": 0.0,
-        },
-    })
+    cmd2 = parse_command(
+        {
+            "seq": 2,
+            "forward": 0.0,
+            "strafe": 0.0,
+            "jump": False,
+            "crouch": False,
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "dt": 0.016,
+            "ping": {
+                "kind": "illegal_cheat_kind",
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0,
+            },
+        }
+    )
     assert cmd2 is not None
     assert cmd2.ping is None
 
     # Out of bounds coordinates ignored
-    cmd3 = parse_command({
-        "seq": 3,
-        "forward": 0.0,
-        "strafe": 0.0,
-        "jump": False,
-        "crouch": False,
-        "yaw": 0.0,
-        "pitch": 0.0,
-        "dt": 0.016,
-        "ping": {
-            "kind": "danger",
-            "x": 9999.0,
-            "y": 0.0,
-            "z": 0.0,
-        },
-    })
+    cmd3 = parse_command(
+        {
+            "seq": 3,
+            "forward": 0.0,
+            "strafe": 0.0,
+            "jump": False,
+            "crouch": False,
+            "yaw": 0.0,
+            "pitch": 0.0,
+            "dt": 0.016,
+            "ping": {
+                "kind": "danger",
+                "x": 9999.0,
+                "y": 0.0,
+                "z": 0.0,
+            },
+        }
+    )
     assert cmd3 is not None
     assert cmd3.ping is None
 
@@ -98,7 +104,16 @@ def test_ping_rate_limit_and_cap():
     p1 = room.add("Alpha", None, team=0)
 
     # 1st ping succeeds
-    cmd1 = Command(seq=1, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(10.0, 20.0, 0.0, "spotted"))
+    cmd1 = Command(
+        seq=1,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(10.0, 20.0, 0.0, "spotted"),
+    )
     room.enqueue(p1, cmd1)
     room.simulate(0.05)
     assert len(room.pings) == 1
@@ -107,28 +122,64 @@ def test_ping_rate_limit_and_cap():
     assert room.pings[0].owner_name == "Alpha"
 
     # Immediate second ping within 0.8s is rate-limited
-    cmd2 = Command(seq=2, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(12.0, 22.0, 0.0, "danger"))
+    cmd2 = Command(
+        seq=2,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(12.0, 22.0, 0.0, "danger"),
+    )
     room.enqueue(p1, cmd2)
     room.simulate(0.05)
     assert len(room.pings) == 1  # unchanged
 
     # Advance time by 0.85s, ping 2 succeeds
     p1.last_ping_at -= 0.85
-    cmd3 = Command(seq=3, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(14.0, 24.0, 0.0, "watch"))
+    cmd3 = Command(
+        seq=3,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(14.0, 24.0, 0.0, "watch"),
+    )
     room.enqueue(p1, cmd3)
     room.simulate(0.05)
     assert len(room.pings) == 2
 
     # Advance time, ping 3 succeeds (reaching cap of 3)
     p1.last_ping_at -= 0.85
-    cmd4 = Command(seq=4, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(16.0, 26.0, 0.0, "utility"))
+    cmd4 = Command(
+        seq=4,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(16.0, 26.0, 0.0, "utility"),
+    )
     room.enqueue(p1, cmd4)
     room.simulate(0.05)
     assert len(room.pings) == 3
 
     # Advance time, ping 4 succeeds and removes oldest ping (cap remains 3)
     p1.last_ping_at -= 0.85
-    cmd5 = Command(seq=5, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(18.0, 28.0, 0.0, "spotted"))
+    cmd5 = Command(
+        seq=5,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(18.0, 28.0, 0.0, "spotted"),
+    )
     room.enqueue(p1, cmd5)
     room.simulate(0.05)
     assert len(room.pings) == 3
@@ -140,7 +191,16 @@ def test_ping_ttl_pruning():
     room = make_room(mode=Deathmatch(teams=True))
     p1 = room.add("Alpha", None, team=0)
 
-    cmd = Command(seq=1, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(10.0, 20.0, 0.0, "spotted"))
+    cmd = Command(
+        seq=1,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(10.0, 20.0, 0.0, "spotted"),
+    )
     room.enqueue(p1, cmd)
     room.simulate(0.05)
     assert len(room.pings) == 1
@@ -162,7 +222,16 @@ def test_ping_team_privacy():
     p_team1 = room.add("T_Player", None, team=1)
 
     # CT_Player places a ping
-    cmd = Command(seq=1, forward=0, strafe=0, jump=False, yaw=0, pitch=0, dt=0.05, ping=(5.0, 5.0, 0.0, "danger"))
+    cmd = Command(
+        seq=1,
+        forward=0,
+        strafe=0,
+        jump=False,
+        yaw=0,
+        pitch=0,
+        dt=0.05,
+        ping=(5.0, 5.0, 0.0, "danger"),
+    )
     room.enqueue(p_team0, cmd)
     room.simulate(0.05)
     assert len(room.pings) == 1

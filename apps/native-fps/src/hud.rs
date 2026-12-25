@@ -113,7 +113,6 @@ pub struct HeardNoise {
     pub age: f32,
 }
 
-
 /// How long the centre kill notice stays up.
 ///
 /// Longer than a hitmarker, shorter than a damage arrow. It is a *reward*, not
@@ -330,6 +329,8 @@ pub struct ConsoleView<'a> {
     pub input: &'a str,
     /// Byte offset of the caret within `input`.
     pub cursor: usize,
+    /// Optional byte selection range `(start, end)` within `input`.
+    pub selection: Option<(usize, usize)>,
     /// Lines scrolled back from the bottom.
     pub scroll: usize,
     pub suggestions: &'a [String],
@@ -541,6 +542,26 @@ pub struct HudView<'a> {
     pub chat: Option<&'a crate::chat::ChatState>,
     pub voice_transmitting: bool,
     pub voice_speakers: &'a [String],
+    /// Standalone corner FPS readout (`draw.fps` CVar).
+    pub show_fps: bool,
+    /// Player ID for `(you)` tagging in chat.
+    pub self_id: &'a str,
+    /// Player cube-space position for distance labels on tactical pings.
+    pub player_pos: [f32; 3],
+    /// Camera view-projection matrix for projecting 3D tactical pings.
+    pub view_proj: Option<glam::Mat4>,
+    /// Active team tactical pings / callouts from the snapshot.
+    pub pings: &'a [crate::protocol::PingRow],
+    /// Selected quadrant while the Z callout wheel is held open (`"spotted"`, `"watch"`, `"danger"`, `"utility"`).
+    pub callout_wheel: Option<&'static str>,
+    /// Elapsed animation clock in seconds (for radio wave pulses, ping beacons).
+    pub elapsed: f32,
+    /// Authoritative Practice mode / infinite utility strip & lineup guides.
+    pub in_practice: bool,
+    pub noclip: bool,
+    pub active_lineup: Option<(&'a crate::api::LineupSpec, bool)>,
+    /// Screen pixel rect `[x, y, w, h]` of the Grenade Landing Cam PiP inset, when visible.
+    pub pip_rect: Option<[f32; 4]>,
     /// Real fonts for the HUD's text, or `None` for the 5×7 bitmap font.
     pub text: Option<&'a TextKit>,
 }
@@ -704,14 +725,10 @@ impl Hud {
         let text = if killer.is_empty() {
             format!("{} FELL", v_name)
         } else {
-            format!(
-                "{} {} {}",
-                k_name,
-                if *head { "X" } else { ">" },
-                v_name
-            )
+            format!("{} {} {}", k_name, if *head { "X" } else { ">" }, v_name)
         };
-        let mine = killer == self_id || victim == self_id || (!assister.is_empty() && assister == self_id);
+        let mine =
+            killer == self_id || victim == self_id || (!assister.is_empty() && assister == self_id);
         // A kill **we** made, with the name the feed already has. Not a death of
         // ours, and not a fall — `killer` is empty for those, and "ELIMINATED"
         // over the crosshair as you die would be an unusually cruel bug.
@@ -768,7 +785,11 @@ impl Hud {
         }
         self.feed.push_front(KillNote {
             text,
-            killer_name: if killer.is_empty() { String::new() } else { k_name },
+            killer_name: if killer.is_empty() {
+                String::new()
+            } else {
+                k_name
+            },
             victim_name: v_name,
             killer_team: *killer_team,
             victim_team: *victim_team,
@@ -1122,6 +1143,15 @@ impl Hud {
             paint_movement(&mut p, view, u);
             paint_combat_breakdown(&mut p, view, u);
             paint_net_graph(&mut p, view, u);
+            if view.in_practice {
+                paint_practice_strip(&mut p, view, u);
+            }
+            if let Some((lu, aligned)) = view.active_lineup {
+                paint_lineup_banner(&mut p, lu, aligned, u);
+            }
+            if let Some(rect) = view.pip_rect {
+                paint_pip_frame(&mut p, rect, u);
+            }
             if let Some(r) = &view.radar {
                 paint_radar(&mut p, r, u);
             }
@@ -1172,14 +1202,31 @@ impl Hud {
         // are appended after this whole HUD — under those too. One vertex
         // stream, so this order is the only rule there is.
         if let Some(chat) = view.chat {
-            paint_chat(&mut p, chat, u);
+            paint_chat(&mut p, chat, view.self_id, u);
+        }
+
+        // Tactical 3D pings (on-screen beacons + edge-clamped off-screen chevrons)
+        if !view.pings.is_empty() {
+            if let Some(vp) = view.view_proj {
+                paint_tactical_pings(&mut p, view.pings, vp, view.player_pos, view.elapsed, u);
+            }
+        }
+
+        // Z Callout Radial Wheel
+        if let Some(selected) = view.callout_wheel {
+            paint_callout_wheel(&mut p, selected, u);
+        }
+
+        // Standalone corner FPS readout (`draw.fps`) when NetGraph is off
+        if view.show_fps && view.net_graph == 0 {
+            paint_fps_corner(&mut p, view.fps, u);
         }
 
         // Over absolutely everything, in or out of a world.
         if let Some(console) = &view.console {
             paint_console(&mut p, console);
         }
-        paint_voice_indicator(&mut p, view.voice_transmitting, view.voice_speakers, u);
+        paint_voice_indicator(&mut p, view.voice_transmitting, view.voice_speakers, view.elapsed, u);
     }
 
     fn paint_feed(&self, p: &mut Painter, u: f32) {
@@ -1241,13 +1288,27 @@ impl Hud {
                 };
 
                 let mut total_w = k_w + a_w + gap + wep_w + gap + v_w;
-                if note.airborne { total_w += icon_size + gap; }
-                if note.blind { total_w += icon_size + gap; }
-                if note.smoke { total_w += icon_size + gap; }
-                if note.noscope { total_w += icon_size + gap; }
-                if note.wallbang { total_w += icon_size + gap; }
-                if note.nutshot { total_w += icon_size + gap; }
-                if note.head { total_w += icon_size + gap; }
+                if note.airborne {
+                    total_w += icon_size + gap;
+                }
+                if note.blind {
+                    total_w += icon_size + gap;
+                }
+                if note.smoke {
+                    total_w += icon_size + gap;
+                }
+                if note.noscope {
+                    total_w += icon_size + gap;
+                }
+                if note.wallbang {
+                    total_w += icon_size + gap;
+                }
+                if note.nutshot {
+                    total_w += icon_size + gap;
+                }
+                if note.head {
+                    total_w += icon_size + gap;
+                }
 
                 let x = p.width - total_w - u * 6.0 + shift;
                 // A little deeper than the cap box: names are set in a face
@@ -1266,34 +1327,76 @@ impl Hud {
                 cur_x += gap;
 
                 if note.airborne {
-                    draw_airborne_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_airborne_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
                 if note.blind {
-                    draw_blind_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_blind_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
                 if note.smoke {
-                    draw_smoke_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_smoke_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
                 if note.noscope {
-                    draw_noscope_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_noscope_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
                 if note.wallbang {
-                    draw_wallbang_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_wallbang_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
 
                 cur_x += draw_weapon_badge(p, cur_x, y, wep_label, scale, fade) + gap;
 
                 if note.nutshot {
-                    draw_nutshot_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_nutshot_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
                 if note.head {
-                    draw_headshot_icon(p, cur_x, y + (7.0 * scale - icon_size) * 0.5, icon_size, fade);
+                    draw_headshot_icon(
+                        p,
+                        cur_x,
+                        y + (7.0 * scale - icon_size) * 0.5,
+                        icon_size,
+                        fade,
+                    );
                     cur_x += icon_size + gap;
                 }
 
@@ -1413,7 +1516,13 @@ impl Hud {
         }
         p.rect(left, bar_y, health_w * frac, bar_h, color);
         // A lit top half, so the bar reads as a solid thing and not a stripe.
-        p.rect(left, bar_y, health_w * frac, bar_h * 0.4, [1.0, 1.0, 1.0, 0.16]);
+        p.rect(
+            left,
+            bar_y,
+            health_w * frac,
+            bar_h * 0.4,
+            [1.0, 1.0, 1.0, 0.16],
+        );
         // Segment rules over the top, every 25. Ticks rather than separate
         // bars, so the bar stays one continuous length and the marks only give
         // the eye something to measure it against.
@@ -1482,7 +1591,13 @@ impl Hud {
         if worn {
             let af = (you.armour / 100.0).clamp(0.0, 1.0);
             p.rect(ar_left, bar_y, armour_w * af, bar_h, ARMOUR);
-            p.rect(ar_left, bar_y, armour_w * af, bar_h * 0.4, [1.0, 1.0, 1.0, 0.16]);
+            p.rect(
+                ar_left,
+                bar_y,
+                armour_w * af,
+                bar_h * 0.4,
+                [1.0, 1.0, 1.0, 0.16],
+            );
             for i in 1..4 {
                 let x = ar_left + armour_w * (i as f32 / 4.0);
                 p.rect(x, bar_y, (u * 0.25).max(1.0), bar_h, theme::panel(0.9));
@@ -1568,7 +1683,11 @@ impl Hud {
                 [0.81, 0.85, 1.0, 0.85 * alpha]
             };
 
-            let size = if is_shot { (u * 2.2).max(4.0) } else { (u * 1.6).max(3.0) };
+            let size = if is_shot {
+                (u * 2.2).max(4.0)
+            } else {
+                (u * 1.6).max(3.0)
+            };
 
             // Dark backing / drop-shadow for contrast against bright surfaces
             let shadow_col = [0.05, 0.07, 0.10, 0.85 * alpha];
@@ -1642,7 +1761,12 @@ impl Hud {
             theme::faded(theme::panel(0.78), fade * enter),
             Some(theme::faded(colour, enter)),
         );
-        p.center_text(y, scale, theme::faded(colour, enter), &self.objective_notice);
+        p.center_text(
+            y,
+            scale,
+            theme::faded(colour, enter),
+            &self.objective_notice,
+        );
     }
 
     fn paint_center(&self, p: &mut Painter, view: &HudView, u: f32) {
@@ -1659,7 +1783,10 @@ impl Hud {
                     spec.total.max(1)
                 );
                 let sub = if spec.weapon.is_empty() {
-                    format!("{} HP  ·  {}K / {}D  ·  LMB / RMB CYCLE", spec.hp, spec.kills, spec.deaths)
+                    format!(
+                        "{} HP  ·  {}K / {}D  ·  LMB / RMB CYCLE",
+                        spec.hp, spec.kills, spec.deaths
+                    )
                 } else {
                     format!(
                         "{} HP  ·  {}  ·  {}K / {}D  ·  LMB / RMB CYCLE",
@@ -1742,7 +1869,12 @@ impl Hud {
             let pop_scale = 1.0 + 0.28 * (1.0 - pop_t) * (1.0 - pop_t);
 
             let (badge_kind, is_gold, title, victim) = if let Some(badge) = &self.kill_badge {
-                (badge.kind, badge.is_gold, badge.title, badge.victim_name.as_str())
+                (
+                    badge.kind,
+                    badge.is_gold,
+                    badge.title,
+                    badge.victim_name.as_str(),
+                )
             } else if self.kill_notice.starts_with("HEADSHOT") {
                 (KillBadgeKind::Headshot, true, "HEADSHOT!", "")
             } else if self.kill_notice.starts_with("NUTSHOT") {
@@ -1781,7 +1913,10 @@ impl Hud {
             let v_display = if !victim.is_empty() {
                 victim
             } else if self.kill_notice.contains(' ') {
-                self.kill_notice.split_once(' ').map(|(_, v)| v).unwrap_or("")
+                self.kill_notice
+                    .split_once(' ')
+                    .map(|(_, v)| v)
+                    .unwrap_or("")
             } else {
                 ""
             };
@@ -1823,7 +1958,12 @@ fn feed_plate(p: &mut Painter, x: f32, y: f32, w: f32, scale: f32, u: f32, fade:
     let fill = theme::faded(PANEL, fade);
     p.rect(left + cut, top, pw - cut, ph, fill);
     p.rect(left, top + cut, cut, ph - cut * 2.0, fill);
-    p.tri((left, top + cut), (left + cut, top), (left + cut, top + cut), fill);
+    p.tri(
+        (left, top + cut),
+        (left + cut, top),
+        (left + cut, top + cut),
+        fill,
+    );
     p.tri(
         (left, top + ph - cut),
         (left + cut, top + ph - cut),
@@ -1852,9 +1992,19 @@ fn draw_airborne_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     let color = [0.45, 0.85, 1.0, 0.95 * fade];
     let s = size / 14.0;
     // Angled flight wings
-    p.tri((x + 1.0 * s, y + 3.0 * s), (x + 6.0 * s, y + 9.0 * s), (x + 6.0 * s, y + 6.0 * s), color);
+    p.tri(
+        (x + 1.0 * s, y + 3.0 * s),
+        (x + 6.0 * s, y + 9.0 * s),
+        (x + 6.0 * s, y + 6.0 * s),
+        color,
+    );
     p.rect(x + 1.0 * s, y + 2.0 * s, 3.0 * s, 2.0 * s, color);
-    p.tri((x + 13.0 * s, y + 3.0 * s), (x + 8.0 * s, y + 9.0 * s), (x + 8.0 * s, y + 6.0 * s), color);
+    p.tri(
+        (x + 13.0 * s, y + 3.0 * s),
+        (x + 8.0 * s, y + 9.0 * s),
+        (x + 8.0 * s, y + 6.0 * s),
+        color,
+    );
     p.rect(x + 10.0 * s, y + 2.0 * s, 3.0 * s, 2.0 * s, color);
     // Jumper body
     p.rect(x + 5.5 * s, y + 1.0 * s, 3.0 * s, 2.5 * s, color); // head
@@ -1870,7 +2020,12 @@ fn draw_smoke_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     p.rect(x + 4.0 * s, y + 3.5 * s, 6.0 * s, 6.5 * s, smoke_color);
     p.rect(x + 1.0 * s, y + 5.5 * s, 4.0 * s, 4.5 * s, smoke_color);
     p.rect(x + 9.0 * s, y + 5.5 * s, 4.0 * s, 4.5 * s, smoke_color);
-    p.tri((x + 7.0 * s, y + 1.5 * s), (x + 3.5 * s, y + 4.5 * s), (x + 10.5 * s, y + 4.5 * s), smoke_color);
+    p.tri(
+        (x + 7.0 * s, y + 1.5 * s),
+        (x + 3.5 * s, y + 4.5 * s),
+        (x + 10.5 * s, y + 4.5 * s),
+        smoke_color,
+    );
     // Bullet tracer piercing through smoke cloud
     p.rect(x - 1.0 * s, y + 6.5 * s, 16.0 * s, 1.6 * s, tracer_color);
 }
@@ -1886,7 +2041,12 @@ fn draw_wallbang_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     p.rect(x + 1.0 * s, y + 6.0 * s, 4.0 * s, 2.0 * s, bullet_in);
     p.rect(x + 9.0 * s, y + 6.0 * s, 4.0 * s, 2.0 * s, bullet_out);
     // Arrowhead exit
-    p.tri((x + 14.0 * s, y + 7.0 * s), (x + 12.0 * s, y + 5.0 * s), (x + 12.0 * s, y + 9.0 * s), bullet_out);
+    p.tri(
+        (x + 14.0 * s, y + 7.0 * s),
+        (x + 12.0 * s, y + 5.0 * s),
+        (x + 12.0 * s, y + 9.0 * s),
+        bullet_out,
+    );
 }
 
 fn draw_noscope_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
@@ -1904,8 +2064,18 @@ fn draw_noscope_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     p.rect(x + 0.0 * s, y + 6.25 * s, 3.5 * s, 1.5 * s, scope_amber);
     p.rect(x + 10.5 * s, y + 6.25 * s, 3.5 * s, 1.5 * s, scope_amber);
     // Red diagonal cancellation slash
-    p.tri((x + 2.0 * s, y + 11.5 * s), (x + 3.5 * s, y + 12.5 * s), (x + 12.5 * s, y + 2.5 * s), slash_red);
-    p.tri((x + 2.0 * s, y + 11.5 * s), (x + 11.0 * s, y + 1.5 * s), (x + 12.5 * s, y + 2.5 * s), slash_red);
+    p.tri(
+        (x + 2.0 * s, y + 11.5 * s),
+        (x + 3.5 * s, y + 12.5 * s),
+        (x + 12.5 * s, y + 2.5 * s),
+        slash_red,
+    );
+    p.tri(
+        (x + 2.0 * s, y + 11.5 * s),
+        (x + 11.0 * s, y + 1.5 * s),
+        (x + 12.5 * s, y + 2.5 * s),
+        slash_red,
+    );
 }
 
 fn draw_blind_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
@@ -1913,13 +2083,39 @@ fn draw_blind_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     let slash_red = [0.95, 0.25, 0.25, 0.95 * fade];
     let s = size / 14.0;
     // Eye shape
-    p.tri((x + 1.0 * s, y + 7.0 * s), (x + 7.0 * s, y + 2.0 * s), (x + 13.0 * s, y + 7.0 * s), eye_yellow);
-    p.tri((x + 1.0 * s, y + 7.0 * s), (x + 7.0 * s, y + 12.0 * s), (x + 13.0 * s, y + 7.0 * s), eye_yellow);
+    p.tri(
+        (x + 1.0 * s, y + 7.0 * s),
+        (x + 7.0 * s, y + 2.0 * s),
+        (x + 13.0 * s, y + 7.0 * s),
+        eye_yellow,
+    );
+    p.tri(
+        (x + 1.0 * s, y + 7.0 * s),
+        (x + 7.0 * s, y + 12.0 * s),
+        (x + 13.0 * s, y + 7.0 * s),
+        eye_yellow,
+    );
     // Pupil center
-    p.rect(x + 5.5 * s, y + 5.5 * s, 3.0 * s, 3.0 * s, [0.08, 0.08, 0.08, 0.95 * fade]);
+    p.rect(
+        x + 5.5 * s,
+        y + 5.5 * s,
+        3.0 * s,
+        3.0 * s,
+        [0.08, 0.08, 0.08, 0.95 * fade],
+    );
     // Slashed diagonal
-    p.tri((x + 2.0 * s, y + 2.0 * s), (x + 3.5 * s, y + 1.5 * s), (x + 12.5 * s, y + 12.0 * s), slash_red);
-    p.tri((x + 2.0 * s, y + 2.0 * s), (x + 11.0 * s, y + 12.5 * s), (x + 12.5 * s, y + 12.0 * s), slash_red);
+    p.tri(
+        (x + 2.0 * s, y + 2.0 * s),
+        (x + 3.5 * s, y + 1.5 * s),
+        (x + 12.5 * s, y + 12.0 * s),
+        slash_red,
+    );
+    p.tri(
+        (x + 2.0 * s, y + 2.0 * s),
+        (x + 11.0 * s, y + 12.5 * s),
+        (x + 12.5 * s, y + 12.0 * s),
+        slash_red,
+    );
 }
 
 fn draw_headshot_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
@@ -1947,11 +2143,31 @@ fn draw_nutshot_icon(p: &mut Painter, x: f32, y: f32, size: f32, fade: f32) {
     // Pelvic waistline bar
     p.rect(x + 1.0 * s, y + 1.5 * s, 12.0 * s, 2.5 * s, amber);
     // Angled hip lines
-    p.tri((x + 1.0 * s, y + 4.0 * s), (x + 4.0 * s, y + 4.0 * s), (x + 3.0 * s, y + 10.0 * s), amber);
-    p.tri((x + 13.0 * s, y + 4.0 * s), (x + 10.0 * s, y + 4.0 * s), (x + 11.0 * s, y + 10.0 * s), amber);
+    p.tri(
+        (x + 1.0 * s, y + 4.0 * s),
+        (x + 4.0 * s, y + 4.0 * s),
+        (x + 3.0 * s, y + 10.0 * s),
+        amber,
+    );
+    p.tri(
+        (x + 13.0 * s, y + 4.0 * s),
+        (x + 10.0 * s, y + 4.0 * s),
+        (x + 11.0 * s, y + 10.0 * s),
+        amber,
+    );
     // Groin target bullseye diamond
-    p.tri((x + 7.0 * s, y + 4.0 * s), (x + 10.5 * s, y + 8.0 * s), (x + 3.5 * s, y + 8.0 * s), amber);
-    p.tri((x + 7.0 * s, y + 12.0 * s), (x + 10.5 * s, y + 8.0 * s), (x + 3.5 * s, y + 8.0 * s), amber);
+    p.tri(
+        (x + 7.0 * s, y + 4.0 * s),
+        (x + 10.5 * s, y + 8.0 * s),
+        (x + 3.5 * s, y + 8.0 * s),
+        amber,
+    );
+    p.tri(
+        (x + 7.0 * s, y + 12.0 * s),
+        (x + 10.5 * s, y + 8.0 * s),
+        (x + 3.5 * s, y + 8.0 * s),
+        amber,
+    );
     // Bullseye center dot
     p.rect(x + 6.0 * s, y + 7.0 * s, 2.0 * s, 2.0 * s, dark);
 }
@@ -1977,7 +2193,13 @@ fn draw_weapon_badge(p: &mut Painter, x: f32, y: f32, name: &str, scale: f32, fa
         1.5,
         [0.55, 0.65, 0.75, 0.6 * fade],
     );
-    p.text(x + pad, y, scale * 0.85, [0.94, 0.96, 0.98, 0.95 * fade], name);
+    p.text(
+        x + pad,
+        y,
+        scale * 0.85,
+        [0.94, 0.96, 0.98, 0.95 * fade],
+        name,
+    );
     badge_w
 }
 
@@ -1997,33 +2219,143 @@ fn draw_badge_wings(p: &mut Painter, cx: f32, cy: f32, s: f32, is_gold: bool, fa
     };
 
     // Left wing: 3 layered feathered sweeps
-    p.tri((cx - 8.0 * s, cy - 2.0 * s), (cx - 44.0 * s, cy - 18.0 * s), (cx - 20.0 * s, cy + 4.0 * s), primary);
-    p.tri((cx - 10.0 * s, cy - 2.0 * s), (cx - 44.0 * s, cy - 18.0 * s), (cx - 30.0 * s, cy - 10.0 * s), highlight);
-    p.line(cx - 8.0 * s, cy - 2.0 * s, cx - 44.0 * s, cy - 18.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx - 8.0 * s, cy - 2.0 * s),
+        (cx - 44.0 * s, cy - 18.0 * s),
+        (cx - 20.0 * s, cy + 4.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx - 10.0 * s, cy - 2.0 * s),
+        (cx - 44.0 * s, cy - 18.0 * s),
+        (cx - 30.0 * s, cy - 10.0 * s),
+        highlight,
+    );
+    p.line(
+        cx - 8.0 * s,
+        cy - 2.0 * s,
+        cx - 44.0 * s,
+        cy - 18.0 * s,
+        1.2 * s,
+        shadow,
+    );
 
-    p.tri((cx - 10.0 * s, cy + 2.0 * s), (cx - 48.0 * s, cy - 4.0 * s), (cx - 18.0 * s, cy + 12.0 * s), primary);
-    p.tri((cx - 12.0 * s, cy + 2.0 * s), (cx - 48.0 * s, cy - 4.0 * s), (cx - 32.0 * s, cy + 3.0 * s), highlight);
-    p.line(cx - 10.0 * s, cy + 2.0 * s, cx - 48.0 * s, cy - 4.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx - 10.0 * s, cy + 2.0 * s),
+        (cx - 48.0 * s, cy - 4.0 * s),
+        (cx - 18.0 * s, cy + 12.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx - 12.0 * s, cy + 2.0 * s),
+        (cx - 48.0 * s, cy - 4.0 * s),
+        (cx - 32.0 * s, cy + 3.0 * s),
+        highlight,
+    );
+    p.line(
+        cx - 10.0 * s,
+        cy + 2.0 * s,
+        cx - 48.0 * s,
+        cy - 4.0 * s,
+        1.2 * s,
+        shadow,
+    );
 
-    p.tri((cx - 10.0 * s, cy + 8.0 * s), (cx - 38.0 * s, cy + 8.0 * s), (cx - 14.0 * s, cy + 16.0 * s), primary);
-    p.tri((cx - 12.0 * s, cy + 8.0 * s), (cx - 38.0 * s, cy + 8.0 * s), (cx - 26.0 * s, cy + 12.0 * s), highlight);
-    p.line(cx - 10.0 * s, cy + 8.0 * s, cx - 38.0 * s, cy + 8.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx - 10.0 * s, cy + 8.0 * s),
+        (cx - 38.0 * s, cy + 8.0 * s),
+        (cx - 14.0 * s, cy + 16.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx - 12.0 * s, cy + 8.0 * s),
+        (cx - 38.0 * s, cy + 8.0 * s),
+        (cx - 26.0 * s, cy + 12.0 * s),
+        highlight,
+    );
+    p.line(
+        cx - 10.0 * s,
+        cy + 8.0 * s,
+        cx - 38.0 * s,
+        cy + 8.0 * s,
+        1.2 * s,
+        shadow,
+    );
 
     // Right wing: mirrored sweeps
-    p.tri((cx + 8.0 * s, cy - 2.0 * s), (cx + 44.0 * s, cy - 18.0 * s), (cx + 20.0 * s, cy + 4.0 * s), primary);
-    p.tri((cx + 10.0 * s, cy - 2.0 * s), (cx + 44.0 * s, cy - 18.0 * s), (cx + 30.0 * s, cy - 10.0 * s), highlight);
-    p.line(cx + 8.0 * s, cy - 2.0 * s, cx + 44.0 * s, cy - 18.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx + 8.0 * s, cy - 2.0 * s),
+        (cx + 44.0 * s, cy - 18.0 * s),
+        (cx + 20.0 * s, cy + 4.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx + 10.0 * s, cy - 2.0 * s),
+        (cx + 44.0 * s, cy - 18.0 * s),
+        (cx + 30.0 * s, cy - 10.0 * s),
+        highlight,
+    );
+    p.line(
+        cx + 8.0 * s,
+        cy - 2.0 * s,
+        cx + 44.0 * s,
+        cy - 18.0 * s,
+        1.2 * s,
+        shadow,
+    );
 
-    p.tri((cx + 10.0 * s, cy + 2.0 * s), (cx + 48.0 * s, cy - 4.0 * s), (cx + 18.0 * s, cy + 12.0 * s), primary);
-    p.tri((cx + 12.0 * s, cy + 2.0 * s), (cx + 48.0 * s, cy - 4.0 * s), (cx + 32.0 * s, cy + 3.0 * s), highlight);
-    p.line(cx + 10.0 * s, cy + 2.0 * s, cx + 48.0 * s, cy - 4.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx + 10.0 * s, cy + 2.0 * s),
+        (cx + 48.0 * s, cy - 4.0 * s),
+        (cx + 18.0 * s, cy + 12.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx + 12.0 * s, cy + 2.0 * s),
+        (cx + 48.0 * s, cy - 4.0 * s),
+        (cx + 32.0 * s, cy + 3.0 * s),
+        highlight,
+    );
+    p.line(
+        cx + 10.0 * s,
+        cy + 2.0 * s,
+        cx + 48.0 * s,
+        cy - 4.0 * s,
+        1.2 * s,
+        shadow,
+    );
 
-    p.tri((cx + 10.0 * s, cy + 8.0 * s), (cx + 38.0 * s, cy + 8.0 * s), (cx + 14.0 * s, cy + 16.0 * s), primary);
-    p.tri((cx + 12.0 * s, cy + 8.0 * s), (cx + 38.0 * s, cy + 8.0 * s), (cx + 26.0 * s, cy + 12.0 * s), highlight);
-    p.line(cx + 10.0 * s, cy + 8.0 * s, cx + 38.0 * s, cy + 8.0 * s, 1.2 * s, shadow);
+    p.tri(
+        (cx + 10.0 * s, cy + 8.0 * s),
+        (cx + 38.0 * s, cy + 8.0 * s),
+        (cx + 14.0 * s, cy + 16.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx + 12.0 * s, cy + 8.0 * s),
+        (cx + 38.0 * s, cy + 8.0 * s),
+        (cx + 26.0 * s, cy + 12.0 * s),
+        highlight,
+    );
+    p.line(
+        cx + 10.0 * s,
+        cy + 8.0 * s,
+        cx + 38.0 * s,
+        cy + 8.0 * s,
+        1.2 * s,
+        shadow,
+    );
 }
 
-fn draw_badge_skull(p: &mut Painter, cx: f32, cy: f32, s: f32, kind: KillBadgeKind, is_gold: bool, fade: f32) {
+fn draw_badge_skull(
+    p: &mut Painter,
+    cx: f32,
+    cy: f32,
+    s: f32,
+    kind: KillBadgeKind,
+    is_gold: bool,
+    fade: f32,
+) {
     let (primary, highlight, shadow) = if is_gold {
         (
             [0.96, 0.74, 0.20, 0.95 * fade],
@@ -2042,8 +2374,22 @@ fn draw_badge_skull(p: &mut Painter, cx: f32, cy: f32, s: f32, kind: KillBadgeKi
     // Crossed blades for Knife Kill
     if kind == KillBadgeKind::Knife {
         let blade_col = [0.95, 0.97, 1.0, 0.95 * fade];
-        p.line(cx - 24.0 * s, cy - 16.0 * s, cx + 24.0 * s, cy + 16.0 * s, 2.5 * s, blade_col);
-        p.line(cx + 24.0 * s, cy - 16.0 * s, cx - 24.0 * s, cy + 16.0 * s, 2.5 * s, blade_col);
+        p.line(
+            cx - 24.0 * s,
+            cy - 16.0 * s,
+            cx + 24.0 * s,
+            cy + 16.0 * s,
+            2.5 * s,
+            blade_col,
+        );
+        p.line(
+            cx + 24.0 * s,
+            cy - 16.0 * s,
+            cx - 24.0 * s,
+            cy + 16.0 * s,
+            2.5 * s,
+            blade_col,
+        );
     }
 
     // Flame Crown for Headshot
@@ -2053,27 +2399,77 @@ fn draw_badge_skull(p: &mut Painter, cx: f32, cy: f32, s: f32, kind: KillBadgeKi
         let flame_yellow = [1.0, 0.95, 0.35, 0.98 * fade];
 
         // Center flame tongue
-        p.tri((cx, cy - 26.0 * s), (cx - 5.0 * s, cy - 12.0 * s), (cx + 5.0 * s, cy - 12.0 * s), flame_red);
-        p.tri((cx, cy - 24.0 * s), (cx - 3.0 * s, cy - 12.0 * s), (cx + 3.0 * s, cy - 12.0 * s), flame_amber);
-        p.tri((cx, cy - 20.0 * s), (cx - 1.5 * s, cy - 12.0 * s), (cx + 1.5 * s, cy - 12.0 * s), flame_yellow);
+        p.tri(
+            (cx, cy - 26.0 * s),
+            (cx - 5.0 * s, cy - 12.0 * s),
+            (cx + 5.0 * s, cy - 12.0 * s),
+            flame_red,
+        );
+        p.tri(
+            (cx, cy - 24.0 * s),
+            (cx - 3.0 * s, cy - 12.0 * s),
+            (cx + 3.0 * s, cy - 12.0 * s),
+            flame_amber,
+        );
+        p.tri(
+            (cx, cy - 20.0 * s),
+            (cx - 1.5 * s, cy - 12.0 * s),
+            (cx + 1.5 * s, cy - 12.0 * s),
+            flame_yellow,
+        );
 
         // Left flame tongue
-        p.tri((cx - 7.0 * s, cy - 21.0 * s), (cx - 11.0 * s, cy - 11.0 * s), (cx - 3.0 * s, cy - 11.0 * s), flame_red);
-        p.tri((cx - 7.0 * s, cy - 19.0 * s), (cx - 9.0 * s, cy - 11.0 * s), (cx - 4.5 * s, cy - 11.0 * s), flame_amber);
+        p.tri(
+            (cx - 7.0 * s, cy - 21.0 * s),
+            (cx - 11.0 * s, cy - 11.0 * s),
+            (cx - 3.0 * s, cy - 11.0 * s),
+            flame_red,
+        );
+        p.tri(
+            (cx - 7.0 * s, cy - 19.0 * s),
+            (cx - 9.0 * s, cy - 11.0 * s),
+            (cx - 4.5 * s, cy - 11.0 * s),
+            flame_amber,
+        );
 
         // Right flame tongue
-        p.tri((cx + 7.0 * s, cy - 21.0 * s), (cx + 3.0 * s, cy - 11.0 * s), (cx + 11.0 * s, cy - 11.0 * s), flame_red);
-        p.tri((cx + 7.0 * s, cy - 19.0 * s), (cx + 4.5 * s, cy - 11.0 * s), (cx + 9.0 * s, cy - 11.0 * s), flame_amber);
+        p.tri(
+            (cx + 7.0 * s, cy - 21.0 * s),
+            (cx + 3.0 * s, cy - 11.0 * s),
+            (cx + 11.0 * s, cy - 11.0 * s),
+            flame_red,
+        );
+        p.tri(
+            (cx + 7.0 * s, cy - 19.0 * s),
+            (cx + 4.5 * s, cy - 11.0 * s),
+            (cx + 9.0 * s, cy - 11.0 * s),
+            flame_amber,
+        );
     }
 
     // Skull Dome / Cranium
-    p.tri((cx, cy - 15.0 * s), (cx - 12.0 * s, cy - 7.0 * s), (cx + 12.0 * s, cy - 7.0 * s), primary);
+    p.tri(
+        (cx, cy - 15.0 * s),
+        (cx - 12.0 * s, cy - 7.0 * s),
+        (cx + 12.0 * s, cy - 7.0 * s),
+        primary,
+    );
     p.rect(cx - 12.0 * s, cy - 7.0 * s, 24.0 * s, 10.0 * s, primary);
     p.rect(cx - 10.0 * s, cy - 6.0 * s, 20.0 * s, 2.0 * s, highlight);
 
     // Cheekbones
-    p.tri((cx - 12.0 * s, cy + 3.0 * s), (cx - 7.0 * s, cy + 3.0 * s), (cx - 6.0 * s, cy + 8.0 * s), primary);
-    p.tri((cx + 12.0 * s, cy + 3.0 * s), (cx + 7.0 * s, cy + 3.0 * s), (cx + 6.0 * s, cy + 8.0 * s), primary);
+    p.tri(
+        (cx - 12.0 * s, cy + 3.0 * s),
+        (cx - 7.0 * s, cy + 3.0 * s),
+        (cx - 6.0 * s, cy + 8.0 * s),
+        primary,
+    );
+    p.tri(
+        (cx + 12.0 * s, cy + 3.0 * s),
+        (cx + 7.0 * s, cy + 3.0 * s),
+        (cx + 6.0 * s, cy + 8.0 * s),
+        primary,
+    );
 
     // Jaw box
     p.rect(cx - 6.0 * s, cy + 3.0 * s, 12.0 * s, 7.0 * s, primary);
@@ -2082,7 +2478,10 @@ fn draw_badge_skull(p: &mut Painter, cx: f32, cy: f32, s: f32, kind: KillBadgeKi
 
     // Eye sockets
     let (eye_bg, eye_core) = if kind == KillBadgeKind::Headshot {
-        ([1.0, 0.15, 0.15, 0.98 * fade], Some([1.0, 0.95, 0.35, 1.0 * fade]))
+        (
+            [1.0, 0.15, 0.15, 0.98 * fade],
+            Some([1.0, 0.95, 0.35, 1.0 * fade]),
+        )
     } else {
         (dark, None)
     };
@@ -2094,7 +2493,12 @@ fn draw_badge_skull(p: &mut Painter, cx: f32, cy: f32, s: f32, kind: KillBadgeKi
     }
 
     // Inverted triangular nasal cavity
-    p.tri((cx, cy + 0.5 * s), (cx - 2.0 * s, cy + 4.0 * s), (cx + 2.0 * s, cy + 4.0 * s), dark);
+    p.tri(
+        (cx, cy + 0.5 * s),
+        (cx - 2.0 * s, cy + 4.0 * s),
+        (cx + 2.0 * s, cy + 4.0 * s),
+        dark,
+    );
 
     // Teeth slots
     p.rect(cx - 3.5 * s, cy + 6.5 * s, 1.5 * s, 3.5 * s, dark);
@@ -2138,15 +2542,39 @@ fn draw_badge_banner(
     };
 
     // Outer drop shadow
-    p.rect(bx - 1.5 * s, by - 1.0 * s, banner_w + 3.0 * s, banner_h + 2.0 * s, [0.0, 0.0, 0.0, 0.65 * fade]);
+    p.rect(
+        bx - 1.5 * s,
+        by - 1.0 * s,
+        banner_w + 3.0 * s,
+        banner_h + 2.0 * s,
+        [0.0, 0.0, 0.0, 0.65 * fade],
+    );
 
     // Chamfered / beveled panel body
     p.panel(bx, by, banner_w, banner_h, s * 2.0, Some(border_col));
-    p.rect(bx + s * 1.5, by + s * 1.5, banner_w - s * 3.0, banner_h - s * 3.0, bg_col);
+    p.rect(
+        bx + s * 1.5,
+        by + s * 1.5,
+        banner_w - s * 3.0,
+        banner_h - s * 3.0,
+        bg_col,
+    );
 
     // Accent edge lines
-    p.rect(bx + s * 2.0, by + s * 1.5, banner_w - s * 4.0, 1.5 * s, border_col);
-    p.rect(bx + s * 2.0, by + banner_h - s * 2.5, banner_w - s * 4.0, 1.2 * s, border_col);
+    p.rect(
+        bx + s * 2.0,
+        by + s * 1.5,
+        banner_w - s * 4.0,
+        1.5 * s,
+        border_col,
+    );
+    p.rect(
+        bx + s * 2.0,
+        by + banner_h - s * 2.5,
+        banner_w - s * 4.0,
+        1.2 * s,
+        border_col,
+    );
 
     // Title text centered
     p.center_text(by + pad_y, font_scale, text_col, title);
@@ -2157,7 +2585,13 @@ fn draw_badge_banner(
         let sub_scale = s * 0.75;
         let v_line = format!("[ {victim} ]");
         let vw = p.text_width(&v_line, sub_scale);
-        p.rect(cx - vw * 0.5 - s * 3.0, next_y - s * 1.0, vw + s * 6.0, 7.0 * sub_scale + s * 2.0, [0.05, 0.07, 0.10, 0.80 * fade]);
+        p.rect(
+            cx - vw * 0.5 - s * 3.0,
+            next_y - s * 1.0,
+            vw + s * 6.0,
+            7.0 * sub_scale + s * 2.0,
+            [0.05, 0.07, 0.10, 0.80 * fade],
+        );
         p.center_text(next_y, sub_scale, [0.85, 0.88, 0.92, 0.90 * fade], &v_line);
         next_y += 7.0 * sub_scale + s * 3.5;
     }
@@ -2166,43 +2600,121 @@ fn draw_badge_banner(
     if !streak.is_empty() {
         let st_scale = s * 0.75;
         let st_w = p.text_width(streak, st_scale);
-        p.rect(cx - st_w * 0.5 - s * 4.0, next_y - s * 1.0, st_w + s * 8.0, 7.0 * st_scale + s * 2.0, [0.22, 0.15, 0.04, 0.88 * fade]);
-        p.rect(cx - st_w * 0.5 - s * 4.0, next_y - s * 1.0, st_w + s * 8.0, 1.2 * s, [1.0, 0.80, 0.25, 0.95 * fade]);
+        p.rect(
+            cx - st_w * 0.5 - s * 4.0,
+            next_y - s * 1.0,
+            st_w + s * 8.0,
+            7.0 * st_scale + s * 2.0,
+            [0.22, 0.15, 0.04, 0.88 * fade],
+        );
+        p.rect(
+            cx - st_w * 0.5 - s * 4.0,
+            next_y - s * 1.0,
+            st_w + s * 8.0,
+            1.2 * s,
+            [1.0, 0.80, 0.25, 0.95 * fade],
+        );
         p.center_text(next_y, st_scale, [1.0, 0.88, 0.45, 0.95 * fade], streak);
     }
 }
 
-pub fn draw_weapon_silhouette(p: &mut Painter, x: f32, y: f32, w: f32, h: f32, name: &str, color: [f32; 4]) {
+pub fn draw_weapon_silhouette(
+    p: &mut Painter,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    name: &str,
+    color: [f32; 4],
+) {
     let upper = name.to_uppercase();
     let s = (w / 36.0).min(h / 14.0);
-    if upper.contains("SNIPER") {
+    if upper.contains("SNIPER") || upper.contains("SCOUT") {
         p.rect(x, y + 5.0 * s, 36.0 * s, 2.0 * s, color);
         p.rect(x + 12.0 * s, y + 2.0 * s, 10.0 * s, 2.0 * s, color);
         p.rect(x + 14.0 * s, y + 4.0 * s, 2.0 * s, 1.5 * s, color);
         p.rect(x + 20.0 * s, y + 4.0 * s, 2.0 * s, 1.5 * s, color);
-        p.tri((x + 24.0 * s, y + 7.0 * s), (x + 29.0 * s, y + 13.0 * s), (x + 26.0 * s, y + 13.0 * s), color);
+        p.tri(
+            (x + 24.0 * s, y + 7.0 * s),
+            (x + 29.0 * s, y + 13.0 * s),
+            (x + 26.0 * s, y + 13.0 * s),
+            color,
+        );
         p.rect(x + 27.0 * s, y + 7.0 * s, 8.0 * s, 4.0 * s, color);
-    } else if upper.contains("SHOTGUN") {
+    } else if upper.contains("M249") || upper.contains("SAW") {
+        p.rect(x + 1.0 * s, y + 4.0 * s, 34.0 * s, 3.5 * s, color);
+        p.rect(x + 11.0 * s, y + 7.5 * s, 9.0 * s, 5.5 * s, color);
+        p.rect(x + 24.0 * s, y + 7.5 * s, 3.5 * s, 5.0 * s, color);
+        p.rect(x + 27.5 * s, y + 5.0 * s, 7.5 * s, 4.5 * s, color);
+    } else if upper.contains("P90") {
+        p.rect(x + 6.0 * s, y + 3.0 * s, 20.0 * s, 2.0 * s, color);
+        p.rect(x + 4.0 * s, y + 5.0 * s, 24.0 * s, 5.5 * s, color);
+        p.rect(x + 28.0 * s, y + 6.0 * s, 4.0 * s, 2.5 * s, color);
+    } else if upper.contains("FAMAS") {
+        p.rect(x + 8.0 * s, y + 1.5 * s, 16.0 * s, 2.0 * s, color);
+        p.rect(x + 3.0 * s, y + 4.5 * s, 30.0 * s, 3.5 * s, color);
+        p.rect(x + 25.0 * s, y + 8.0 * s, 4.0 * s, 5.0 * s, color);
+        p.rect(x + 15.0 * s, y + 8.0 * s, 3.0 * s, 4.5 * s, color);
+    } else if upper.contains("USP") {
+        p.rect(x + 4.0 * s, y + 4.0 * s, 18.0 * s, 3.0 * s, color);
+        p.rect(x + 22.0 * s, y + 4.5 * s, 12.0 * s, 2.2 * s, color);
+        p.rect(x + 5.0 * s, y + 7.0 * s, 4.5 * s, 6.0 * s, color);
+    } else if upper.contains("AK-47") || upper.contains("AK47") || upper.contains("GALIL") {
+        p.rect(x + 1.0 * s, y + 4.5 * s, 33.0 * s, 3.0 * s, color);
+        p.rect(x + 14.0 * s, y + 7.5 * s, 3.5 * s, 5.5 * s, color);
+        p.rect(x + 16.0 * s, y + 10.5 * s, 3.0 * s, 3.0 * s, color);
+        p.rect(x + 24.0 * s, y + 7.5 * s, 3.0 * s, 4.5 * s, color);
+        p.rect(x + 27.0 * s, y + 5.5 * s, 8.0 * s, 4.0 * s, color);
+    } else if upper.contains("SHOTGUN") || upper.contains("BREACHER") {
         p.rect(x + 2.0 * s, y + 4.0 * s, 32.0 * s, 3.0 * s, color);
         p.rect(x + 10.0 * s, y + 7.0 * s, 8.0 * s, 2.5 * s, color);
         p.rect(x + 22.0 * s, y + 5.0 * s, 6.0 * s, 4.0 * s, color);
-        p.tri((x + 24.0 * s, y + 9.0 * s), (x + 27.0 * s, y + 13.0 * s), (x + 25.0 * s, y + 13.0 * s), color);
+        p.tri(
+            (x + 24.0 * s, y + 9.0 * s),
+            (x + 27.0 * s, y + 13.0 * s),
+            (x + 25.0 * s, y + 13.0 * s),
+            color,
+        );
         p.rect(x + 27.0 * s, y + 6.0 * s, 8.0 * s, 4.5 * s, color);
     } else if upper.contains("KNIFE") {
-        p.tri((x + 6.0 * s, y + 6.0 * s), (x + 20.0 * s, y + 4.0 * s), (x + 20.0 * s, y + 8.0 * s), color);
+        p.tri(
+            (x + 6.0 * s, y + 6.0 * s),
+            (x + 20.0 * s, y + 4.0 * s),
+            (x + 20.0 * s, y + 8.0 * s),
+            color,
+        );
         p.rect(x + 20.0 * s, y + 3.0 * s, 2.0 * s, 8.0 * s, color);
         p.rect(x + 22.0 * s, y + 5.0 * s, 10.0 * s, 4.0 * s, color);
-    } else if upper.contains("PISTOL") || upper.contains("DEAGLE") || upper.contains("GLOCK") || upper.contains("SIDEARM") {
+    } else if upper.contains("PISTOL")
+        || upper.contains("DEAGLE")
+        || upper.contains("GLOCK")
+        || upper.contains("SIDEARM")
+    {
         p.rect(x + 10.0 * s, y + 4.0 * s, 16.0 * s, 4.0 * s, color);
-        p.tri((x + 18.0 * s, y + 8.0 * s), (x + 22.0 * s, y + 13.0 * s), (x + 19.0 * s, y + 13.0 * s), color);
+        p.tri(
+            (x + 18.0 * s, y + 8.0 * s),
+            (x + 22.0 * s, y + 13.0 * s),
+            (x + 19.0 * s, y + 13.0 * s),
+            color,
+        );
         p.rect(x + 14.0 * s, y + 8.0 * s, 4.0 * s, 1.5 * s, color);
     } else {
         // Assault rifle
         p.rect(x + 2.0 * s, y + 4.5 * s, 32.0 * s, 2.0 * s, color);
         p.rect(x + 8.0 * s, y + 3.5 * s, 10.0 * s, 3.5 * s, color);
         p.rect(x + 18.0 * s, y + 3.0 * s, 8.0 * s, 4.5 * s, color);
-        p.tri((x + 19.0 * s, y + 7.5 * s), (x + 16.0 * s, y + 13.5 * s), (x + 19.0 * s, y + 13.5 * s), color);
-        p.tri((x + 24.0 * s, y + 7.5 * s), (x + 27.0 * s, y + 13.0 * s), (x + 25.0 * s, y + 13.0 * s), color);
+        p.tri(
+            (x + 19.0 * s, y + 7.5 * s),
+            (x + 16.0 * s, y + 13.5 * s),
+            (x + 19.0 * s, y + 13.5 * s),
+            color,
+        );
+        p.tri(
+            (x + 24.0 * s, y + 7.5 * s),
+            (x + 27.0 * s, y + 13.0 * s),
+            (x + 25.0 * s, y + 13.0 * s),
+            color,
+        );
         p.rect(x + 26.0 * s, y + 4.5 * s, 8.0 * s, 4.5 * s, color);
     }
 }
@@ -2214,8 +2726,20 @@ fn draw_medical_cross(p: &mut Painter, x: f32, y: f32, size: f32, color: [f32; 4
     let inner_len = size - inner_pad * 2.0;
     let inner_thick = (inner_len * 0.35).max(1.0);
     let inner_off = (inner_len - inner_thick) * 0.5;
-    p.rect(x + inner_pad, y + inner_pad + inner_off, inner_len, inner_thick, cross_col);
-    p.rect(x + inner_pad + inner_off, y + inner_pad, inner_thick, inner_len, cross_col);
+    p.rect(
+        x + inner_pad,
+        y + inner_pad + inner_off,
+        inner_len,
+        inner_thick,
+        cross_col,
+    );
+    p.rect(
+        x + inner_pad + inner_off,
+        y + inner_pad,
+        inner_thick,
+        inner_len,
+        cross_col,
+    );
 }
 
 fn draw_shield_icon(p: &mut Painter, x: f32, y: f32, size: f32, color: [f32; 4]) {
@@ -2223,9 +2747,21 @@ fn draw_shield_icon(p: &mut Painter, x: f32, y: f32, size: f32, color: [f32; 4])
     let h = size * 1.1;
     let half_w = w * 0.5;
     p.rect(x, y, w, h * 0.5, color);
-    p.tri((x, y + h * 0.5), (x + w, y + h * 0.5), (x + half_w, y + h), color);
+    p.tri(
+        (x, y + h * 0.5),
+        (x + w, y + h * 0.5),
+        (x + half_w, y + h),
+        color,
+    );
     let inner_col = [1.0, 1.0, 1.0, color[3] * 0.6];
-    p.line(x + half_w, y + h * 0.2, x + half_w, y + h * 0.8, 1.2, inner_col);
+    p.line(
+        x + half_w,
+        y + h * 0.2,
+        x + half_w,
+        y + h * 0.8,
+        1.2,
+        inner_col,
+    );
 }
 
 /// The bottom-left block's proportions, in HUD units. Named because three
@@ -2289,17 +2825,23 @@ const fn rgb8(r: u8, g: u8, b: u8) -> [f32; 4] {
 ///
 /// `None` when the fonts are not drawing, having drawn nothing — every line is
 /// laid out before the first is painted, so a fallback never draws twice.
-fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Option<()> {
-    use crate::chat::{ChatChannel, CHAT_TTL};
+fn paint_chat_rich(
+    p: &mut Painter,
+    chat: &crate::chat::ChatState,
+    self_id: &str,
+    u: f32,
+) -> Option<()> {
+    use crate::chat::{ChatChannel, CHAT_TTL, MAX_GRAPHEMES};
     // Lines shown with the prompt closed, and with it open; how long a line
     // takes to fade once its time is up.
-    const CLOSED_LINES: usize = 8;
+    const CLOSED_LINES: usize = 6;
     const OPEN_LINES: usize = 14;
     const FADE_SECS: f32 = 1.5;
     const TAG_TEAM: [f32; 4] = rgb8(74, 222, 128);
     const TAG_ALL: [f32; 4] = rgb8(148, 163, 184);
     const PUNCT: [f32; 4] = rgb8(200, 205, 215);
     const BODY: [f32; 4] = rgb8(240, 243, 248);
+    const DIM_HINT: [f32; 4] = rgb8(130, 142, 160);
     const NOTICE: [f32; 4] = rgb8(248, 113, 113);
     const PREEDIT: [f32; 4] = rgb8(180, 200, 255);
 
@@ -2308,9 +2850,10 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
         colors: Vec<[f32; 4]>,
         alpha: f32,
         backdrop: [f32; 4],
-        /// A bar on the leading edge: the prompt's channel, a notice's red.
         accent: Option<[f32; 4]>,
         caret: Option<usize>,
+        selection: Option<(usize, usize)>,
+        counter: Option<String>,
     }
 
     // About 15px type at 1080p — cap height `7 * scale` in the body face.
@@ -2319,9 +2862,10 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
     let width = (p.width * 0.42).clamp(360.0, 980.0).round();
     let text_w = width - pad * 2.0;
 
-    // Oldest at the top, newest just above the prompt.
+    // Oldest at the top, newest just above the prompt; respect scrollback when open.
     let limit = if chat.open { OPEN_LINES } else { CLOSED_LINES };
-    let recent: Vec<_> = chat.messages.iter().take(limit).collect();
+    let skip = if chat.open { chat.scroll } else { 0 };
+    let recent: Vec<_> = chat.messages.iter().skip(skip).take(limit).collect();
     let mut lines: Vec<Line> = Vec::new();
     for m in recent.into_iter().rev() {
         let alpha = if chat.open {
@@ -2333,7 +2877,6 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
             continue;
         }
         if m.sender_name.is_empty() {
-            // A local notice ("Not sent: slow down").
             lines.push(Line {
                 para: p.paragraph(Face::Body, &[&m.text], scale, text_w)?,
                 colors: vec![NOTICE],
@@ -2341,6 +2884,8 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
                 backdrop: theme::panel(0.6),
                 accent: Some(theme::RED),
                 caret: None,
+                selection: None,
+                counter: None,
             });
             continue;
         }
@@ -2349,18 +2894,27 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
         } else {
             ("ALL  ", TAG_ALL)
         };
-        // U+2068/U+2069 isolate the name and the message, so a right-to-left
-        // name cannot reorder the tag or the text around it — `<bdi>` in the
-        // browser's chat.
-        let name = format!("\u{2068}{}\u{2069}", m.sender_name);
+        let you_suffix = if !self_id.is_empty() && m.sender_id == self_id {
+            " (you)"
+        } else {
+            ""
+        };
+        let name = format!("\u{2068}{}{}\u{2069}", m.sender_name, you_suffix);
         let text = format!("\u{2068}{}\u{2069}", m.text);
         lines.push(Line {
             para: p.paragraph(Face::Body, &[tag, &name, ": ", &text], scale, text_w)?,
-            colors: vec![tag_col, theme::with_alpha(team_color(m.team), 1.0), PUNCT, BODY],
+            colors: vec![
+                tag_col,
+                theme::with_alpha(team_color(m.team), 1.0),
+                PUNCT,
+                BODY,
+            ],
             alpha,
-            backdrop: theme::panel(0.5),
+            backdrop: theme::panel(if chat.open { 0.0 } else { 0.5 }),
             accent: None,
             caret: None,
+            selection: None,
+            counter: None,
         });
     }
     if chat.open {
@@ -2368,23 +2922,49 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
             ChatChannel::All => ("ALL  ", TAG_ALL),
             ChatChannel::Team => ("TEAM  ", TAG_TEAM),
         };
-        let cursor = chat.cursor.min(chat.input.len());
-        let (before, after) = chat.input.split_at(cursor);
-        // Text still being composed by an input method sits at the caret, dimmer.
-        let para = p.paragraph(
-            Face::Body,
-            &[tag, before, &chat.preedit, after],
-            scale,
-            text_w,
-        )?;
-        lines.push(Line {
-            para,
-            colors: vec![col, [1.0; 4], PREEDIT, [1.0; 4]],
-            alpha: 1.0,
-            backdrop: theme::panel(0.85),
-            accent: Some(col),
-            caret: Some(tag.len() + before.len() + chat.preedit.len()),
-        });
+        let count = chat.grapheme_count();
+        let counter = (count > MAX_GRAPHEMES - 40).then(|| format!("{count}/{MAX_GRAPHEMES}"));
+        if chat.input.is_empty() && chat.preedit.is_empty() {
+            let hint = match chat.channel {
+                ChatChannel::Team => "Message your team... (!song <name> for DJ)",
+                ChatChannel::All => "Message everyone... (!song <name> for DJ)",
+            };
+            let para = p.paragraph(Face::Body, &[tag, hint], scale, text_w)?;
+            lines.push(Line {
+                para,
+                colors: vec![col, DIM_HINT],
+                alpha: 1.0,
+                backdrop: theme::panel(0.88),
+                accent: Some(col),
+                caret: Some(tag.len()),
+                selection: None,
+                counter,
+            });
+        } else {
+            let cursor = chat.cursor.min(chat.input.len());
+            let (before, after) = chat.input.split_at(cursor);
+            let para = p.paragraph(
+                Face::Body,
+                &[tag, before, &chat.preedit, after],
+                scale,
+                text_w,
+            )?;
+            let selection = chat.selection_range().map(|(a, b)| {
+                let off = tag.len();
+                let adj = |idx: usize| if idx > cursor { idx + chat.preedit.len() } else { idx };
+                (off + adj(a), off + adj(b))
+            });
+            lines.push(Line {
+                para,
+                colors: vec![col, [1.0; 4], PREEDIT, [1.0; 4]],
+                alpha: 1.0,
+                backdrop: theme::panel(0.88),
+                accent: Some(col),
+                caret: Some(tag.len() + before.len() + chat.preedit.len()),
+                selection,
+                counter,
+            });
+        }
     }
 
     // Anchored bottom-left, on top of the health panel.
@@ -2392,14 +2972,44 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
     let bottom = chat_floor(p.height, u);
     let total: f32 = lines.iter().map(|l| l.para.height + pad * 0.5).sum();
     let mut top = (bottom - total).max(0.0);
+    // Open-chat panel with top accent border (browser `ChatBox.tsx` parity).
+    if chat.open && lines.len() > 1 {
+        let log_h = total - (lines.last().map(|l| l.para.height + pad * 0.5).unwrap_or(0.0));
+        p.rect(x, top, width, log_h, theme::panel(0.62));
+        p.rect(x, top, width, (u * 0.55).max(2.0), theme::ACCENT);
+    }
     for line in &lines {
         let h = line.para.height + pad * 0.5;
-        let w = (line.para.width + pad * 2.0).min(width);
-        p.rect(x, top, w, h, theme::faded(line.backdrop, line.alpha));
+        let w = if line.caret.is_some() {
+            width
+        } else {
+            (line.para.width + pad * 2.0).min(width)
+        };
+        if line.backdrop[3] > 0.0 {
+            p.rect(x, top, w, h, theme::faded(line.backdrop, line.alpha));
+        }
         if let Some(accent) = line.accent {
-            p.rect(x, top, (u * 0.4).max(2.0), h, theme::faded(accent, line.alpha));
+            p.rect(
+                x,
+                top,
+                (u * 0.4).max(2.0),
+                h,
+                theme::faded(accent, line.alpha),
+            );
         }
         let y0 = top + pad * 0.25;
+        if let Some((sa, sb)) = line.selection {
+            let (sx, sy) = line.para.caret(sa);
+            let (ex, _) = line.para.caret(sb);
+            let sel_w = (ex - sx).max(2.0);
+            p.rect(
+                x + pad + sx,
+                y0 + sy + line.para.line_h * 0.08,
+                sel_w,
+                line.para.line_h * 0.84,
+                theme::with_alpha(theme::ACCENT, 0.35),
+            );
+        }
         p.draw_paragraph(&line.para, x + pad, y0, &line.colors, line.alpha);
         if let Some(byte) = line.caret {
             let (cx, cy) = line.para.caret(byte);
@@ -2411,6 +3021,16 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
                 [1.0, 1.0, 1.0, 0.9],
             );
         }
+        if let Some(cnt) = &line.counter {
+            let cw = p.num_width(cnt, scale * 0.78);
+            p.num(
+                x + width - pad - cw,
+                y0 + (line.para.line_h - 7.0 * scale * 0.78) * 0.5,
+                scale * 0.78,
+                DIM_HINT,
+                cnt,
+            );
+        }
         top += h;
     }
     Some(())
@@ -2418,8 +3038,8 @@ fn paint_chat_rich(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) -> Op
 
 /// Chat: in real fonts when they are drawing, otherwise the bitmap fallback
 /// below — the first frames, and `HUDFONT=bitmap`.
-fn paint_chat(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) {
-    if p.kit.is_some() && paint_chat_rich(p, chat, u).is_some() {
+fn paint_chat(p: &mut Painter, chat: &crate::chat::ChatState, self_id: &str, u: f32) {
+    if p.kit.is_some() && paint_chat_rich(p, chat, self_id, u).is_some() {
         return;
     }
     let scale = u * 0.72;
@@ -2444,7 +3064,14 @@ fn paint_chat(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) {
         let box_h = line_h + scale * 1.5;
 
         // Background box for active prompt
-        p.panel(left - scale, y - scale * 0.5, prompt_w, box_h, scale * 1.2, Some(prefix_color));
+        p.panel(
+            left - scale,
+            y - scale * 0.5,
+            prompt_w,
+            box_h,
+            scale * 1.2,
+            Some(prefix_color),
+        );
         let pre_w = p.text_width(prefix, scale);
         p.text(left, y, scale, prefix_color, prefix);
         p.text(left + pre_w, y, scale, WHITE, &chat.input);
@@ -2510,59 +3137,245 @@ fn paint_chat(p: &mut Painter, chat: &crate::chat::ChatState, u: f32) {
     }
 }
 
-fn paint_voice_indicator(p: &mut Painter, transmitting: bool, speakers: &[String], u: f32) {
-    let scale = u * 0.75;
-    let mut y = u * 24.0;
-    let x = u * 6.0;
+fn paint_voice_indicator(
+    p: &mut Painter,
+    transmitting: bool,
+    speakers: &[String],
+    elapsed: f32,
+    u: f32,
+) {
+    if !transmitting && speakers.is_empty() {
+        return;
+    }
+    let scale = u * 0.72;
+    let mut y = p.height * 0.34;
+    let x = u * 4.5;
+    let row_h = 7.0 * scale + u * 3.0;
+    let accent_w = (u * 0.8).max(2.0);
+    let cut = u * 2.2;
 
-    if transmitting {
-        let label = "[VOICE COMMS - TRANSMITTING (TEAM)]";
-        let w = p.text_width(label, scale) + u * 12.0;
-        let h = 7.0 * scale + scale * 2.5;
-        let accent = [0.35, 0.95, 0.45, 0.95];
+    let draw_row = |p: &mut Painter, y: f32, label: &str, tag: Option<&str>, accent: [f32; 4]| {
+        let wave_w = u * 7.5;
+        let label_w = p.text_width(label, scale);
+        let tag_w = tag.map(|t| p.num_width(t, scale * 0.8) + u * 2.5).unwrap_or(0.0);
+        let w = wave_w + label_w + tag_w + u * 5.0;
+        let bg = theme::panel(0.66);
+        p.rect(x, y, w - cut, row_h, bg);
+        p.tri_aa((x + w - cut, y), (x + w, y), (x + w - cut, y + row_h), bg);
+        p.rect(x, y, accent_w, row_h, accent);
 
-        p.panel(x, y, w, h, scale * 1.5, Some(accent));
-        p.text(x + scale * 1.5, y + scale * 0.2, scale, accent, label);
-
-        // Animated bouncing equalizer wave bars
-        let bar_x = x + p.text_width(label, scale) + scale * 3.0;
-        let bar_w = scale * 0.8;
-        let base_h = 7.0 * scale;
-        for i in 0..4 {
-            let offset = (i as f32) * 1.3;
-            let wave = ((p.width * 0.01 + offset).sin().abs() * 0.7 + 0.3) * base_h;
+        // Animated radio wave bars
+        let bar_x = x + accent_w + u * 1.8;
+        let bar_w = (u * 0.7).max(1.5);
+        let max_h = 7.0 * scale;
+        for i in 0..3 {
+            let phase = elapsed * 8.0 + i as f32 * 1.4;
+            let h_frac = 0.3 + (phase.sin() * 0.5 + 0.5) * 0.7;
+            let bh = max_h * h_frac;
             p.rect(
-                bar_x + (i as f32) * (bar_w + 2.0),
-                y + scale * 0.2 + (base_h - wave),
+                bar_x + i as f32 * (bar_w + (u * 0.6).max(1.0)),
+                y + (row_h - bh) * 0.5,
                 bar_w,
-                wave,
+                bh,
                 accent,
             );
         }
-        y += h + u * 2.0;
+
+        let tx = x + wave_w;
+        p.text(tx, y + (row_h - 7.0 * scale) * 0.5, scale, WHITE, label);
+        if let Some(t) = tag {
+            p.num(
+                tx + label_w + u * 2.2,
+                y + (row_h - 7.0 * scale * 0.8) * 0.5,
+                scale * 0.8,
+                DIM,
+                t,
+            );
+        }
+    };
+
+    if transmitting {
+        draw_row(p, y, "MIC ACTIVE", Some("TX"), theme::ACCENT);
+        y += row_h + u * 1.2;
     }
 
     for speaker in speakers {
-        let label = format!("[RADIO] {speaker}");
-        let w = p.text_width(&label, scale) + u * 8.0;
-        let h = 7.0 * scale + scale * 2.5;
-        let accent = [0.45, 0.85, 1.0, 0.95];
+        draw_row(p, y, &speaker.to_ascii_uppercase(), None, GREEN);
+        y += row_h + u * 1.2;
+    }
+}
 
-        p.panel(x, y, w, h, scale * 1.5, Some(accent));
-        p.text(x + scale * 1.5, y + scale * 0.2, scale, accent, &label);
+/// Standalone corner FPS readout for `draw.fps = 1` when NetGraph is off.
+fn paint_fps_corner(p: &mut Painter, fps: Option<f32>, u: f32) {
+    let text = match fps {
+        Some(v) if v > 0.0 => format!("{v:.0} FPS"),
+        _ => "-- FPS".to_string(),
+    };
+    let scale = u * 0.78;
+    let pad = u * 2.0;
+    let w = p.num_width(&text, scale) + pad * 2.0;
+    let h = 7.0 * scale + pad * 1.4;
+    let x = p.width - w - u * 6.0;
+    let y = u * 5.0;
+    p.rect(x, y, w, h, theme::panel(0.72));
+    p.rect(x, y, w, (u * 0.4).max(1.5), theme::ACCENT);
+    p.num(x + pad, y + pad * 0.7, scale, AMBER, &text);
+}
 
-        let tick_x = x + p.text_width(&label, scale) + scale * 2.5;
-        for i in 0..3 {
-            let h_tick = (i + 1) as f32 * scale * 0.8;
-            p.rect(
-                tick_x + (i as f32) * (scale * 0.7 + 2.0),
-                y + scale * 0.2 + (7.0 * scale - h_tick),
-                scale * 0.7,
-                h_tick,
-                accent,
+fn ping_style(kind: &str) -> (&'static str, &'static str, [f32; 4]) {
+    match kind {
+        "watch" => ("WATCH", "HOLDING ANGLE", [0.024, 0.714, 0.831, 1.0]),
+        "danger" => ("DANGER", "FALL BACK", [0.961, 0.620, 0.043, 1.0]),
+        "utility" => ("UTILITY", "NEED SMOKE/FLASH", [0.231, 0.510, 0.965, 1.0]),
+        _ => ("SPOTTED", "HOSTILE CONTACT", [0.937, 0.267, 0.267, 1.0]),
+    }
+}
+
+/// Radial callout wheel shown while holding Z (`CalloutWheel.tsx` parity).
+fn paint_callout_wheel(p: &mut Painter, selected: &str, u: f32) {
+    let cx = p.width * 0.5;
+    let cy = p.height * 0.5;
+    let (sel_label, sel_sub, sel_col) = ping_style(selected);
+
+    // Subtle center backdrop disc
+    let r = u * 44.0;
+    p.disc(cx, cy, r, 32, [0.059, 0.090, 0.165, 0.72]);
+    p.ring(cx, cy, r - 1.5, r, theme::with_alpha(sel_col, 0.45));
+
+    // Center active readout
+    let ls = u * 0.95;
+    let ss = u * 0.65;
+    let lw = p.text_width(sel_label, ls);
+    let sw = p.text_width(sel_sub, ss);
+    p.text(cx - lw * 0.5, cy - u * 4.5, ls, sel_col, sel_label);
+    p.text(cx - sw * 0.5, cy + u * 2.5, ss, WHITE, sel_sub);
+
+    // 4 quadrant cards
+    let off = u * 36.0;
+    let quads = [
+        ("spotted", cx, cy - off),
+        ("watch", cx + off, cy),
+        ("danger", cx, cy + off),
+        ("utility", cx - off, cy),
+    ];
+    let cs = u * 0.72;
+    let cw = u * 28.0;
+    let ch = u * 11.0;
+    for (kind, qx, qy) in quads {
+        let (lbl, _, col) = ping_style(kind);
+        let active = kind == selected;
+        let fill = if active {
+            theme::with_alpha(col, 0.30)
+        } else {
+            [0.059, 0.090, 0.165, 0.78]
+        };
+        let border = if active {
+            theme::with_alpha(col, 0.92)
+        } else {
+            [1.0, 1.0, 1.0, 0.18]
+        };
+        p.rect(qx - cw * 0.5, qy - ch * 0.5, cw, ch, fill);
+        p.rect(qx - cw * 0.5, qy - ch * 0.5, cw, 1.5, border);
+        p.rect(qx - cw * 0.5, qy + ch * 0.5 - 1.5, cw, 1.5, border);
+        let tw = p.text_width(lbl, cs);
+        p.text(
+            qx - tw * 0.5,
+            qy - 3.5 * cs,
+            cs,
+            if active { col } else { WHITE },
+            lbl,
+        );
+    }
+
+    let hint = "RELEASE Z TO CALLOUT";
+    let hs = u * 0.65;
+    let hw = p.num_width(hint, hs);
+    p.num(cx - hw * 0.5, cy + u * 50.0, hs, DIM, hint);
+}
+
+/// Project 3D tactical pings onto screen space (`TacticalPingsOverlay.tsx` parity).
+fn paint_tactical_pings(
+    p: &mut Painter,
+    pings: &[crate::protocol::PingRow],
+    view_proj: glam::Mat4,
+    player_pos: [f32; 3],
+    elapsed: f32,
+    u: f32,
+) {
+    let margin = u * 14.0;
+    let cx = p.width * 0.5;
+    let cy = p.height * 0.5;
+    let pulse = 0.75 + 0.25 * (elapsed * 5.0).sin();
+
+    for ping in pings {
+        let (label, _, col) = ping_style(&ping.kind);
+        let dx = ping.x - player_pos[0];
+        let dy = ping.y - player_pos[1];
+        let dz = ping.z - player_pos[2];
+        let dist = (dx * dx + dy * dy + dz * dz).sqrt().round() as i32;
+        let dist_text = format!("{dist}M");
+
+        // Cube (x, y, z-up) -> render (x, z, y)
+        let clip = view_proj * glam::Vec4::new(ping.x, ping.z, ping.y, 1.0);
+        let in_front = clip.w > 0.01;
+        let inv_w = if clip.w.abs() > 1e-4 { 1.0 / clip.w } else { 1.0 };
+        let mut sx = (clip.x * inv_w * 0.5 + 0.5) * p.width;
+        let mut sy = (-clip.y * inv_w * 0.5 + 0.5) * p.height;
+        if !in_front {
+            sx = cx - (sx - cx);
+            sy = cy - (sy - cy);
+        }
+
+        let in_view = in_front
+            && sx >= margin
+            && sx <= p.width - margin
+            && sy >= margin
+            && sy <= p.height - margin;
+
+        if in_view {
+            let ls = u * 0.65;
+            let ns = u * 0.6;
+            let tag = format!("{label} {dist_text}");
+            let bw = p.text_width(&tag, ls) + u * 4.5;
+            let bh = 7.0 * ls + (if ping.owner_name.is_empty() { u * 2.5 } else { u * 6.5 });
+            let bx = sx - bw * 0.5;
+            let by = sy - bh - u * 8.0;
+            // Vertical beacon stem
+            p.rect(sx - 1.0, by + bh, 2.0, u * 8.0, theme::with_alpha(col, 0.75 * pulse));
+            p.disc(sx, sy, u * 1.4, 16, theme::with_alpha(col, 0.85 * pulse));
+            // Floating badge
+            p.rect(bx, by, bw, bh, [0.059, 0.090, 0.165, 0.88]);
+            p.rect(bx, by, bw, 1.8, col);
+            p.text(bx + u * 2.2, by + u * 1.2, ls, col, &tag);
+            if !ping.owner_name.is_empty() {
+                p.text(bx + u * 2.2, by + 7.0 * ls + u * 2.0, ns, DIM, &ping.owner_name);
+            }
+        } else {
+            let angle = (sy - cy).atan2(sx - cx);
+            let half_w = (p.width * 0.5 - margin).max(1.0);
+            let half_h = (p.height * 0.5 - margin).max(1.0);
+            let ac = angle.cos().abs();
+            let as_ = angle.sin().abs();
+            let k = if half_w * as_ <= half_h * ac {
+                half_w / ac.max(1e-4)
+            } else {
+                half_h / as_.max(1e-4)
+            };
+            let ex = cx + angle.cos() * k;
+            let ey = cy + angle.sin() * k;
+            let ns = u * 0.62;
+            let bw = p.num_width(&dist_text, ns) + u * 5.0;
+            let bh = 7.0 * ns + u * 2.6;
+            p.rect(ex - bw * 0.5, ey - bh * 0.5, bw, bh, [0.059, 0.090, 0.165, 0.90]);
+            p.rect(ex - bw * 0.5, ey - bh * 0.5, bw, 1.5, col);
+            p.num(
+                ex - bw * 0.5 + u * 2.2,
+                ey - 3.5 * ns,
+                ns,
+                WHITE,
+                &dist_text,
             );
         }
-        y += h + u * 1.5;
     }
 }
 
@@ -2755,11 +3568,23 @@ fn paint_weapon(p: &mut Painter, view: &HudView, u: f32) {
         // round number.
         let gap = (u * 0.3).max(1.0);
         let tick = (full - gap * (you.mag - 1) as f32) / you.mag as f32;
-        let lit = if dry { RED } else if ammo_color == AMBER { AMBER } else { [0.88, 0.72, 0.26, 0.95] };
+        let lit = if dry {
+            RED
+        } else if ammo_color == AMBER {
+            AMBER
+        } else {
+            [0.88, 0.72, 0.26, 0.95]
+        };
         if tick >= 1.2 {
             for i in 0..you.mag {
                 let x = inner_left + (tick + gap) * i as f32;
-                p.rect(x, strip_y, tick, strip_h, if i < you.ammo { lit } else { BAR_TROUGH });
+                p.rect(
+                    x,
+                    strip_y,
+                    tick,
+                    strip_h,
+                    if i < you.ammo { lit } else { BAR_TROUGH },
+                );
             }
         } else {
             p.rect(inner_left, strip_y, full, strip_h, BAR_TROUGH);
@@ -2910,7 +3735,14 @@ fn paint_utility(p: &mut Painter, hud: &HudView, view: &UtilityView, u: f32) {
         // The house panel, so the tray is cut from the same shape as the
         // blocks it sits over. The readied one carries the accent edge — it
         // has to read as selected, not as neon.
-        p.panel(x, y, cell_w, cell_h, u * 0.9, if active { Some(AMBER) } else { None });
+        p.panel(
+            x,
+            y,
+            cell_w,
+            cell_h,
+            u * 0.9,
+            if active { Some(AMBER) } else { None },
+        );
         if active {
             p.gradient_v(
                 x + u * 0.9,
@@ -2925,7 +3757,13 @@ fn paint_utility(p: &mut Painter, hud: &HudView, view: &UtilityView, u: f32) {
         // corner, in the colour that kind's effect is drawn in the world.
         if !empty {
             let pip = u * 1.3;
-            p.rect(x + cell_w - pad - pip, y + pad + (7.0 * label_scale - pip) * 0.5, pip, pip, kind_color(&slot.kind));
+            p.rect(
+                x + cell_w - pad - pip,
+                y + pad + (7.0 * label_scale - pip) * 0.5,
+                pip,
+                pip,
+                kind_color(&slot.kind),
+            );
         }
         // The key is drawn with the name because the order is not ours to
         // change: slot 0 is `6`, matching `DEFAULT_CONTROLS` in `controls.ts`
@@ -3070,10 +3908,97 @@ fn paint_movement(p: &mut Painter, view: &HudView, u: f32) {
             bar_y,
             inner * frac,
             bar_h,
-            if over { GREEN } else { theme::with_alpha(theme::ACCENT, 0.8) },
+            if over {
+                GREEN
+            } else {
+                theme::with_alpha(theme::ACCENT, 0.8)
+            },
         );
-        p.rect(left + inner * 0.8, bar_y - u * 0.3, (u * 0.3).max(1.0), bar_h + u * 0.6, DIM);
+        p.rect(
+            left + inner * 0.8,
+            bar_y - u * 0.3,
+            (u * 0.3).max(1.0),
+            bar_h + u * 0.6,
+            DIM,
+        );
     }
+}
+
+fn paint_practice_strip(p: &mut Painter, view: &HudView, u: f32) {
+    let scale = (u * 0.56).max(1.1);
+    let noclip_tag = if view.noclip { "ON" } else { "OFF" };
+    let line1 = "PRACTICE · INF UTILITY";
+    let line2 = "[J] JUMP-THROW · [K] RETHROW · [L] CLEAR";
+    let line3 = format!("[N] NOCLIP {noclip_tag} · LMB / LMB+RMB / RMB");
+    let w = p
+        .text_width(line1, scale)
+        .max(p.text_width(line2, scale))
+        .max(p.text_width(&line3, scale))
+        + u * 5.0;
+    let h = 3.0 * 7.0 * scale + u * 6.0;
+    let x = u * 4.0;
+    let y = p.height * 0.25;
+    p.panel(x, y, w, h, u * 1.1, Some([0.23, 0.51, 0.96, 0.72]));
+    p.text(
+        x + u * 2.4,
+        y + u * 1.8,
+        scale,
+        [0.38, 0.65, 0.98, 1.0],
+        line1,
+    );
+    p.text(x + u * 2.4, y + u * 3.2 + 7.0 * scale, scale, WHITE, line2);
+    p.text(x + u * 2.4, y + u * 4.6 + 14.0 * scale, scale, DIM, &line3);
+}
+
+fn paint_lineup_banner(p: &mut Painter, lu: &crate::api::LineupSpec, aligned: bool, u: f32) {
+    let scale = (u * 0.64).max(1.2);
+    let sub_scale = (u * 0.54).max(1.1);
+    let style = lu.throw_style.replace('_', "-").to_uppercase();
+    let tag = if aligned { "  ·  ALIGNED" } else { "" };
+    let head = format!(
+        "[{}] {} -> {}  ·  {}{}",
+        lu.kind.to_uppercase(),
+        lu.route.to_uppercase(),
+        lu.site.to_uppercase(),
+        style,
+        tag
+    );
+    let sub = &lu.purpose;
+    let w = p.text_width(&head, scale).max(p.text_width(sub, sub_scale)) + u * 8.0;
+    let h = 7.0 * scale + 7.0 * sub_scale + u * 4.5;
+    let x = (p.width - w) * 0.5;
+    let y = p.height - h - u * 32.0;
+    let border = if aligned {
+        [0.20, 0.83, 0.60, 0.95]
+    } else {
+        [0.22, 0.74, 0.97, 0.90]
+    };
+    p.panel(x, y, w, h, u * 1.2, Some(border));
+    p.center_text(y + u * 1.6, scale, border, &head);
+    p.center_text(y + u * 2.8 + 7.0 * scale, sub_scale, WHITE, sub);
+}
+
+fn paint_pip_frame(p: &mut Painter, rect: [f32; 4], u: f32) {
+    let [x, y, w, h] = rect;
+    let border = (u * 0.5).max(1.5);
+    let col = [0.20, 0.83, 0.60, 0.82];
+    p.rect(x - border, y - border, w + border * 2.0, border, col);
+    p.rect(x - border, y + h, w + border * 2.0, border, col);
+    p.rect(x - border, y, border, h, col);
+    p.rect(x + w, y, border, h, col);
+    let scale = (u * 0.52).max(1.0);
+    let label = "NADE LANDING CAM";
+    let lw = p.text_width(label, scale) + u * 3.0;
+    p.banner(
+        x + u * 1.2,
+        y + u * 1.2,
+        lw,
+        7.0 * scale + u * 1.8,
+        0.0,
+        [0.09, 0.10, 0.12, 0.88],
+        None,
+    );
+    p.text(x + u * 2.6, y + u * 2.0, scale, col, label);
 }
 
 /// The roster, held open.
@@ -3156,9 +4081,26 @@ fn paint_mode(p: &mut Painter, view: &HudView, u: f32) {
         let our_col = team_color(view.team);
         let our_tag = if view.team == 0 { "ARC" } else { "HALON" };
         let cx = hx + u * 3.5;
-        p.rect(cx, chip_y, chip_w, chip_h, [our_col[0] * 0.35, our_col[1] * 0.35, our_col[2] * 0.35, 0.90]);
+        p.rect(
+            cx,
+            chip_y,
+            chip_w,
+            chip_h,
+            [
+                our_col[0] * 0.35,
+                our_col[1] * 0.35,
+                our_col[2] * 0.35,
+                0.90,
+            ],
+        );
         p.rect(cx, chip_y, (u * 0.6).max(2.0), chip_h, our_col);
-        p.text(cx + (chip_w - p.text_width(our_tag, tag_scale)) * 0.5, tag_y, tag_scale, our_col, our_tag);
+        p.text(
+            cx + (chip_w - p.text_width(our_tag, tag_scale)) * 0.5,
+            tag_y,
+            tag_scale,
+            our_col,
+            our_tag,
+        );
         let mine_str = mine.to_string();
         p.num_right(px - u * 5.0, score_y, score_scale, our_col, &mine_str);
 
@@ -3167,9 +4109,32 @@ fn paint_mode(p: &mut Painter, view: &HudView, u: f32) {
         let their_col = team_color(enemy_team);
         let their_tag = if enemy_team == 0 { "ARC" } else { "HALON" };
         let cx = hx + hw - u * 3.5 - chip_w;
-        p.rect(cx, chip_y, chip_w, chip_h, [their_col[0] * 0.35, their_col[1] * 0.35, their_col[2] * 0.35, 0.90]);
-        p.rect(cx + chip_w - (u * 0.6).max(2.0), chip_y, (u * 0.6).max(2.0), chip_h, their_col);
-        p.text(cx + (chip_w - p.text_width(their_tag, tag_scale)) * 0.5, tag_y, tag_scale, their_col, their_tag);
+        p.rect(
+            cx,
+            chip_y,
+            chip_w,
+            chip_h,
+            [
+                their_col[0] * 0.35,
+                their_col[1] * 0.35,
+                their_col[2] * 0.35,
+                0.90,
+            ],
+        );
+        p.rect(
+            cx + chip_w - (u * 0.6).max(2.0),
+            chip_y,
+            (u * 0.6).max(2.0),
+            chip_h,
+            their_col,
+        );
+        p.text(
+            cx + (chip_w - p.text_width(their_tag, tag_scale)) * 0.5,
+            tag_y,
+            tag_scale,
+            their_col,
+            their_tag,
+        );
         let th_str = theirs.to_string();
         p.num(px + pw + u * 5.0, score_y, score_scale, their_col, &th_str);
 
@@ -3180,18 +4145,31 @@ fn paint_mode(p: &mut Painter, view: &HudView, u: f32) {
             p.rect(px, py, pw, ph, [0.03, 0.04, 0.07, 0.92]);
 
             if state.bomb.state == "planted" {
-                let pulse = if state.bomb.fuse_in < 5.0 { (state.bomb.fuse_in * 8.0).sin().abs() } else { 0.4 };
+                let pulse = if state.bomb.fuse_in < 5.0 {
+                    (state.bomb.fuse_in * 8.0).sin().abs()
+                } else {
+                    0.4
+                };
                 let bomb_col = [0.99, 0.30 + 0.35 * pulse, 0.22, 0.95];
                 p.rect(px, py, pw, 2.0, bomb_col);
                 let bomb_text = if !state.bomb.site.is_empty() {
-                    format!("BOMB {:.1} · {}", state.bomb.fuse_in.max(0.0), state.bomb.site)
+                    format!(
+                        "BOMB {:.1} · {}",
+                        state.bomb.fuse_in.max(0.0),
+                        state.bomb.site
+                    )
                 } else {
                     format!("BOMB {:.1}", state.bomb.fuse_in.max(0.0))
                 };
                 p.center_num(clock_y, clock_scale, bomb_col, &bomb_text);
             } else if state.bomb.state == "defused" {
                 p.rect(px, py, pw, 2.0, [0.22, 0.74, 0.98, 0.95]);
-                p.center_text(clock_y, clock_scale, [0.22, 0.74, 0.98, 0.95], "BOMB DEFUSED");
+                p.center_text(
+                    clock_y,
+                    clock_scale,
+                    [0.22, 0.74, 0.98, 0.95],
+                    "BOMB DEFUSED",
+                );
             } else {
                 let phase = state.phase.to_uppercase();
                 let secs = state.phase_in.max(0.0);
@@ -3284,7 +4262,13 @@ fn paint_action_progress(p: &mut Painter, view: &HudView, u: f32) {
     };
 
     // Dark circular trough
-    p.ring(cx, cy, r_inner - u * 0.3, r_outer + u * 0.3, [0.05, 0.07, 0.10, 0.85]);
+    p.ring(
+        cx,
+        cy,
+        r_inner - u * 0.3,
+        r_outer + u * 0.3,
+        [0.05, 0.07, 0.10, 0.85],
+    );
 
     // Clockwise radial progress arc
     let frac = mine.progress.clamp(0.0, 1.0);
@@ -3297,19 +4281,32 @@ fn paint_action_progress(p: &mut Painter, view: &HudView, u: f32) {
         let ny0 = cy + angle.sin() * (r_inner - u * 0.5);
         let nx1 = cx + angle.cos() * (r_outer + u * 0.5);
         let ny1 = cy + angle.sin() * (r_outer + u * 0.5);
-        p.line(nx0, ny0, nx1, ny1, (u * 0.3).max(1.2), [0.02, 0.03, 0.04, 0.95]);
+        p.line(
+            nx0,
+            ny0,
+            nx1,
+            ny1,
+            (u * 0.3).max(1.2),
+            [0.02, 0.03, 0.04, 0.95],
+        );
     }
 
     // Time remaining inside the ring (5s with Defusal Kit vs 10s barehand)
     let cfg = view.mode.map(|m| &m.config);
     let total_time = if mine.progress_kind == "defuse" {
         if mine.has_kit {
-            cfg.map(|c| c.defuse_time_kit).filter(|&t| t > 0.0).unwrap_or(5.0)
+            cfg.map(|c| c.defuse_time_kit)
+                .filter(|&t| t > 0.0)
+                .unwrap_or(5.0)
         } else {
-            cfg.map(|c| c.defuse_time_standard).filter(|&t| t > 0.0).unwrap_or(10.0)
+            cfg.map(|c| c.defuse_time_standard)
+                .filter(|&t| t > 0.0)
+                .unwrap_or(10.0)
         }
     } else {
-        cfg.map(|c| c.plant_time).filter(|&t| t > 0.0).unwrap_or(3.0)
+        cfg.map(|c| c.plant_time)
+            .filter(|&t| t > 0.0)
+            .unwrap_or(3.0)
     };
     let time_left = (total_time * (1.0 - frac)).max(0.0);
     let time_str = format!("{time_left:.1}S");
@@ -3340,7 +4337,11 @@ fn paint_combat_breakdown(p: &mut Painter, view: &HudView, u: f32) {
     if !combat.given.is_empty() {
         rows.push(("DAMAGE GIVEN".to_string(), String::new(), GREEN));
         for r in &combat.given {
-            let hs = if r.head > 0 { format!(" ({} HS)", r.head) } else { String::new() };
+            let hs = if r.head > 0 {
+                format!(" ({} HS)", r.head)
+            } else {
+                String::new()
+            };
             rows.push((
                 r.name.to_uppercase(),
                 format!("{} IN {}{hs}", r.damage, r.hits),
@@ -3351,7 +4352,11 @@ fn paint_combat_breakdown(p: &mut Painter, view: &HudView, u: f32) {
     if !combat.taken.is_empty() {
         rows.push(("DAMAGE TAKEN".to_string(), String::new(), RED));
         for r in &combat.taken {
-            let hs = if r.head > 0 { format!(" ({} HS)", r.head) } else { String::new() };
+            let hs = if r.head > 0 {
+                format!(" ({} HS)", r.head)
+            } else {
+                String::new()
+            };
             rows.push((
                 r.name.to_uppercase(),
                 format!("{} IN {}{hs}", r.damage, r.hits),
@@ -3428,7 +4433,13 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
     let title = open
         .map(|g| format!("{root_label} / {}", g.label))
         .unwrap_or_else(|| root_label.to_string());
-    p.text(x + pad, y + u * 2.0, scale, [0.92, 0.94, 0.98, 0.95], &title);
+    p.text(
+        x + pad,
+        y + u * 2.0,
+        scale,
+        [0.92, 0.94, 0.98, 0.95],
+        &title,
+    );
     // The purse, right-aligned in the header. Amber when a buy would not land,
     // because at that point the number is the only thing on the panel that is
     // still true.
@@ -3476,7 +4487,11 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         footer_y,
         scale * 0.8,
         [0.62, 0.66, 0.70, 0.7],
-        if open.is_some() { "0 BACK" } else { "NUMBER KEYS PICK A GROUP" },
+        if open.is_some() {
+            "0 BACK"
+        } else {
+            "NUMBER KEYS PICK A GROUP"
+        },
     );
 
     let Some(group) = open else {
@@ -3486,7 +4501,13 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
             p.num(x + pad, row, scale, AMBER, &format!("{}", i + 1));
             p.text(x + pad + u * 7.0, row, scale, colour, g.label);
             let count = format!("{}", g.rows.len());
-            p.num_right(x + width - pad, row, scale, [0.62, 0.66, 0.70, 0.75], &count);
+            p.num_right(
+                x + width - pad,
+                row,
+                scale,
+                [0.62, 0.66, 0.70, 0.75],
+                &count,
+            );
         }
         return;
     };
@@ -3506,15 +4527,27 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         let refundable = view
             .mode_self
             .is_some_and(|mine| mine.sellable.contains(&(index as i32)));
-        let is_upgrade = item.id == "armour"
-            && view.mode_self.is_some_and(|mine| mine.helmet_upgrade)
-            && !owned;
+        let is_upgrade =
+            item.id == "armour" && view.mode_self.is_some_and(|mine| mine.helmet_upgrade) && !owned;
         let upgrade_price = view
             .mode_self
             .and_then(|mine| mine.helmet_upgrade_price)
-            .unwrap_or_else(|| if info.config.helmet_upgrade_price > 0 { info.config.helmet_upgrade_price } else { 350 });
-        let effective_price = if is_upgrade { upgrade_price } else { item.price };
-        let afford = free_armory || view.mode_self.is_some_and(|mine| mine.money >= effective_price);
+            .unwrap_or_else(|| {
+                if info.config.helmet_upgrade_price > 0 {
+                    info.config.helmet_upgrade_price
+                } else {
+                    350
+                }
+            });
+        let effective_price = if is_upgrade {
+            upgrade_price
+        } else {
+            item.price
+        };
+        let afford = free_armory
+            || view
+                .mode_self
+                .is_some_and(|mine| mine.money >= effective_price);
         // Four states, and they are four because they mean four things: paid
         // for and refundable, yours already, buyable, out of reach.
         let colour = if refundable {
@@ -3528,7 +4561,13 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         };
         // 1-based within the group, matching the key you press. The key column
         // is a fixed gutter wide: at `u * 4` the number and the name touched.
-        p.num(x + pad, row, scale, theme::faded(AMBER, colour[3]), &format!("{}", position + 1));
+        p.num(
+            x + pad,
+            row,
+            scale,
+            theme::faded(AMBER, colour[3]),
+            &format!("{}", position + 1),
+        );
         let display_name = if is_upgrade {
             format!("{} (UPGRADE)", item.name)
         } else {
@@ -3536,7 +4575,11 @@ fn paint_buy_menu(p: &mut Painter, view: &HudView, u: f32) {
         };
         p.text(x + pad + u * 7.0, row, scale, colour, &display_name);
         let price = if free_armory {
-            if owned { "EQUIPPED".to_string() } else { "FREE".to_string() }
+            if owned {
+                "EQUIPPED".to_string()
+            } else {
+                "FREE".to_string()
+            }
         } else if refundable {
             format!("SELL +${}", item.price)
         } else if owned {
@@ -3562,7 +4605,9 @@ fn paint_purse(p: &mut Painter, view: &HudView, u: f32, roll: &Cell<Option<Rolli
     let scale = u * 1.1;
     // Rolled to each new balance — a kill reward counts up, a purchase counts
     // down — and shown as it is the first time it is seen.
-    let mut rolled = roll.get().unwrap_or_else(|| Rolling::new(mine.money as f32));
+    let mut rolled = roll
+        .get()
+        .unwrap_or_else(|| Rolling::new(mine.money as f32));
     rolled.set(mine.money as f32);
     roll.set(Some(rolled));
     let text = format!("${}", rolled.shown());
@@ -3574,9 +4619,7 @@ fn paint_purse(p: &mut Painter, view: &HudView, u: f32, roll: &Cell<Option<Rolli
     let pad = u * 1.6;
     let h = 7.0 * scale + pad * 2.0;
     let w = p.num_width(&text, scale) + pad * 2.0;
-    let x = u * HUD_SIDE - u * HUD_PANEL_PAD
-        + u * (BOTTOM_BLOCK_W + HUD_PANEL_PAD * 2.0)
-        + u * 1.6;
+    let x = u * HUD_SIDE - u * HUD_PANEL_PAD + u * (BOTTOM_BLOCK_W + HUD_PANEL_PAD * 2.0) + u * 1.6;
     let top = rows.panel_bottom - h;
     p.panel(
         x,
@@ -4049,7 +5092,11 @@ pub fn console_hits_with(
     // Inset from the sides once there is room to be: a console the full width
     // of a 4K monitor is a line of text a metre long. On a narrow window the
     // inset would cost more columns than it is worth.
-    let margin = if width >= 1100.0 { (width * 0.06).min(u * 40.0) } else { 0.0 };
+    let margin = if width >= 1100.0 {
+        (width * 0.06).min(u * 40.0)
+    } else {
+        0.0
+    };
     let panel_x = margin;
     let panel_w = width - margin * 2.0;
     let panel_h = (height * 0.62).max(line_h * 14.0).min(height);
@@ -4423,7 +5470,13 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
         let x = well.x + well.w - w - u * 2.5;
         let note_y = well.y + well.h - line_h * 1.1;
         p.rect(x, note_y, w, line_h, theme::panel(0.95));
-        p.text(x + scale * 2.0, note_y + scale * 1.4, scale * 0.8, AMBER, &note);
+        p.text(
+            x + scale * 2.0,
+            note_y + scale * 1.4,
+            scale * 0.8,
+            AMBER,
+            &note,
+        );
     }
 
     // ---- the input field ------------------------------------------------------
@@ -4442,8 +5495,27 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
     if c.input.is_empty() {
         // What to type, while nothing has been: the two things that make every
         // other command findable.
-        p.num(typed_x, text_y, scale, theme::FAINT, "help   /   find <text>");
+        p.num(
+            typed_x,
+            text_y,
+            scale,
+            theme::FAINT,
+            "help   /   find <text>",
+        );
     } else {
+        if let Some((sa, sb)) = c.selection {
+            let sa = sa.min(c.input.len());
+            let sb = sb.min(c.input.len());
+            let sx = typed_x + p.num_width(&c.input[..sa], scale);
+            let ex = typed_x + p.num_width(&c.input[..sb], scale);
+            p.rect(
+                sx,
+                text_y - scale * 0.6,
+                (ex - sx).max(scale),
+                scale * 8.2,
+                theme::with_alpha(theme::ACCENT, 0.38),
+            );
+        }
         p.num(typed_x, text_y, scale, WHITE, c.input);
     }
     // A block caret one cell wide, positioned by measuring the text to its left
@@ -4451,7 +5523,11 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
     // spacing column after the last glyph, so it gets that column back; a real
     // font's run already includes the trailing space's advance.
     let before = &c.input[..c.cursor.min(c.input.len())];
-    let gap = if p.kit.is_some() || before.is_empty() { 0.0 } else { scale };
+    let gap = if p.kit.is_some() || before.is_empty() {
+        0.0
+    } else {
+        scale
+    };
     let caret_x = typed_x + p.num_width(before, scale) + gap;
     p.rect(
         caret_x,
@@ -4467,13 +5543,25 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
     // is on the right. Drawn after the scrollback because it floats over it.
     if let Some(list) = hits.list {
         p.rect(list.x, list.y, list.w, list.h, [0.07, 0.09, 0.13, 1.0]);
-        p.rect(list.x, list.y, list.w, 1.0, theme::with_alpha(theme::ACCENT, 0.6));
+        p.rect(
+            list.x,
+            list.y,
+            list.w,
+            1.0,
+            theme::with_alpha(theme::ACCENT, 0.6),
+        );
         p.rect(list.x, list.y, 1.0, list.h, theme::FAINT);
         p.rect(list.x + list.w - 1.0, list.y, 1.0, list.h, theme::FAINT);
         for (i, rect) in &hits.suggestions {
             let selected = *i == c.suggestion;
             if selected {
-                p.rect(rect.x, rect.y, rect.w, rect.h, theme::with_alpha(theme::ACCENT, 0.28));
+                p.rect(
+                    rect.x,
+                    rect.y,
+                    rect.w,
+                    rect.h,
+                    theme::with_alpha(theme::ACCENT, 0.28),
+                );
                 p.rect(rect.x, rect.y, 2.0, rect.h, theme::ACCENT);
             }
             let row_y = rect.y + (rect.h - scale * 0.9 * 7.0) * 0.5;
@@ -4503,7 +5591,13 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
             let cell = p.num_width("MMMMMMMMMM", scale * 0.75) / 10.0;
             let fits = ((list.w - scale * 6.0) / cell.max(1.0)).floor() as usize;
             let shown = wrap_columns(detail, fits)[0];
-            p.num(list.x + scale * 3.0, y + scale * 0.6, scale * 0.75, [0.55, 0.62, 0.75, 1.0], shown);
+            p.num(
+                list.x + scale * 3.0,
+                y + scale * 0.6,
+                scale * 0.75,
+                [0.55, 0.62, 0.75, 1.0],
+                shown,
+            );
         }
     }
 
@@ -4513,7 +5607,13 @@ fn paint_console(p: &mut Painter, c: &ConsoleView) {
     } else {
         "TAB COMPLETE   /   UP DOWN CHOOSE   /   ENTER RUN   /   ESC CLOSE"
     };
-    p.text(left, panel.h - pad - line_h * 0.8 + scale, scale * 0.75, theme::FAINT, hint);
+    p.text(
+        left,
+        panel.h - pad - line_h * 0.8 + scale,
+        scale * 0.75,
+        theme::FAINT,
+        hint,
+    );
 }
 
 /// A room id, short enough to sit in a header.
@@ -4573,7 +5673,13 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         if (run.y - f.cy).abs() > reach {
             continue;
         }
-        seg(p, (run.x0, run.y), (run.x1, run.y), per_cube, radar::floor_color(run.band));
+        seg(
+            p,
+            (run.x0, run.y),
+            (run.x1, run.y),
+            per_cube,
+            radar::floor_color(run.band),
+        );
     }
 
     let mut g = 0.0;
@@ -4591,7 +5697,13 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         // spilling past the rim is worse than the label alone.
         if inside(c, sr) {
             p.disc(cx + c.0, cy + c.1, sr, 32, rc::SITE);
-            p.ring(cx + c.0, cy + c.1, sr - u * 0.35, sr, radar::faded(rc::SITE_EDGE, 0.7));
+            p.ring(
+                cx + c.0,
+                cy + c.1,
+                sr - u * 0.35,
+                sr,
+                radar::faded(rc::SITE_EDGE, 0.7),
+            );
         }
     }
 
@@ -4613,7 +5725,13 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         let c = at(r.x, r.y);
         let rr = cubes * per_cube * (1.0 - life * 0.25);
         if life > 0.0 && inside(c, rr) {
-            p.ring(cx + c.0, cy + c.1, rr - u * 0.4, rr, radar::faded(rc::OWN_NOISE, life));
+            p.ring(
+                cx + c.0,
+                cy + c.1,
+                rr - u * 0.4,
+                rr,
+                radar::faded(rc::OWN_NOISE, life),
+            );
         }
     }
 
@@ -4626,8 +5744,20 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         }
         // Two discs rather than a gradient this painter does not have: a wide
         // faint one and a tighter core, which reads as soft at radar size.
-        p.disc(cx + c.0, cy + c.1, br, 16, radar::faded(rc::SOUND_PING, m.life * 0.6));
-        p.disc(cx + c.0, cy + c.1, br * 0.5, 12, radar::faded(rc::SOUND_PING, m.life));
+        p.disc(
+            cx + c.0,
+            cy + c.1,
+            br,
+            16,
+            radar::faded(rc::SOUND_PING, m.life * 0.6),
+        );
+        p.disc(
+            cx + c.0,
+            cy + c.1,
+            br * 0.5,
+            12,
+            radar::faded(rc::SOUND_PING, m.life),
+        );
     }
 
     // Site letters, upright whatever the rotation.
@@ -4643,7 +5773,13 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         let label = site.id.to_lowercase();
         let scale = (u * 0.75).max(1.0);
         let w = p.text_width(&label, scale);
-        p.text(cx + c.0 - w / 2.0, cy + c.1 - scale * 3.5, scale, rc::SITE_EDGE, &label);
+        p.text(
+            cx + c.0 - w / 2.0,
+            cy + c.1 - scale * 3.5,
+            scale,
+            rc::SITE_EDGE,
+            &label,
+        );
     }
 
     for m in r.marks {
@@ -4654,10 +5790,22 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
                 if !inside(c, 0.0) {
                     continue;
                 }
-                p.ring(cx + c.0, cy + c.1, br - u * 0.45, br, radar::faded(rc::ENEMY, 0.85 * m.life));
+                p.ring(
+                    cx + c.0,
+                    cy + c.1,
+                    br - u * 0.45,
+                    br,
+                    radar::faded(rc::ENEMY, 0.85 * m.life),
+                );
                 let scale = (br / 4.0).max(0.6);
                 let w = p.text_width("?", scale);
-                p.text(cx + c.0 - w / 2.0, cy + c.1 - scale * 3.5, scale, radar::faded(rc::ENEMY, m.life), "?");
+                p.text(
+                    cx + c.0 - w / 2.0,
+                    cy + c.1 - scale * 3.5,
+                    scale,
+                    radar::faded(rc::ENEMY, m.life),
+                    "?",
+                );
             }
             MarkKind::Heard => {
                 if !inside(c, 0.0) {
@@ -4669,10 +5817,22 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
                 let arrive = (m.age / 0.5).min(1.0);
                 if arrive < 1.0 {
                     let rr = br * (1.0 + arrive * 2.5);
-                    p.ring(cx + c.0, cy + c.1, rr - u * 0.45, rr, radar::faded(rc::ENEMY, 1.0 - arrive));
+                    p.ring(
+                        cx + c.0,
+                        cy + c.1,
+                        rr - u * 0.45,
+                        rr,
+                        radar::faded(rc::ENEMY, 1.0 - arrive),
+                    );
                 }
                 let grow = (0.55 + m.age * 4.0).min(1.0);
-                p.disc(cx + c.0, cy + c.1, br * grow, 12, radar::faded(rc::ENEMY, m.life));
+                p.disc(
+                    cx + c.0,
+                    cy + c.1,
+                    br * grow,
+                    12,
+                    radar::faded(rc::ENEMY, m.life),
+                );
             }
             _ => {}
         }
@@ -4710,7 +5870,14 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
                 let (bx, by) = (cx + c.0 * k, cy + c.1 * k);
                 let col = radar::faded(rc::BOMB, pulse);
                 p.rect(bx - br, by - br * 0.6, br * 2.0, br * 1.3, col);
-                p.line(bx + br * 0.4, by - br * 0.6, bx + br * 0.9, by - br * 1.2, u * 0.5, col);
+                p.line(
+                    bx + br * 0.4,
+                    by - br * 0.6,
+                    bx + br * 0.9,
+                    by - br * 1.2,
+                    u * 0.5,
+                    col,
+                );
             }
             _ => {}
         }
@@ -4741,7 +5908,14 @@ fn paint_radar(p: &mut Painter, r: &RadarView, u: f32) {
         let a0 = start + sweep * i as f32 / steps as f32;
         let a1 = start + sweep * (i + 1) as f32 / steps as f32;
         let rr = radius - u * 0.5;
-        p.line(cx + a0.cos() * rr, cy + a0.sin() * rr, cx + a1.cos() * rr, cy + a1.sin() * rr, u * 0.8, accent);
+        p.line(
+            cx + a0.cos() * rr,
+            cy + a0.sin() * rr,
+            cx + a1.cos() * rr,
+            cy + a1.sin() * rr,
+            u * 0.8,
+            accent,
+        );
     }
 }
 
@@ -5227,7 +6401,16 @@ impl<'a> Painter<'a> {
     /// `fringe` along a circle's arc between two angles: outward (`dir` 1) or
     /// inward (`dir` -1). Radial normals, so neighbouring segments' ramps meet.
     #[allow(clippy::too_many_arguments)]
-    fn arc_fringe(&mut self, cx: f32, cy: f32, r: f32, a0: f32, a1: f32, dir: f32, color: [f32; 4]) {
+    fn arc_fringe(
+        &mut self,
+        cx: f32,
+        cy: f32,
+        r: f32,
+        a0: f32,
+        a1: f32,
+        dir: f32,
+        color: [f32; 4],
+    ) {
         if color[3] <= 0.0 {
             return;
         }
@@ -5932,6 +7115,17 @@ mod tests {
             chat: None,
             voice_transmitting: false,
             voice_speakers: &[],
+            show_fps: false,
+            self_id: "",
+            player_pos: [0.0; 3],
+            view_proj: None,
+            pings: &[],
+            callout_wheel: None,
+            elapsed: 0.0,
+            in_practice: false,
+            noclip: false,
+            active_lineup: None,
+            pip_rect: None,
             text: None,
         }
     }
@@ -7511,14 +8705,28 @@ mod tests {
 
     #[test]
     fn the_console_s_parts_do_not_overlap_at_any_size() {
-        for (w, h) in [(1280.0, 720.0), (1920.0, 1080.0), (3840.0, 2160.0), (900.0, 600.0)] {
+        for (w, h) in [
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (3840.0, 2160.0),
+            (900.0, 600.0),
+        ] {
             let hits = console_hits(&[], &[], false, w, h);
             let (panel, well, input) = (hits.panel, hits.well, hits.input);
             assert!(panel.x >= 0.0 && panel.x + panel.w <= w, "{w}x{h}");
             assert!(panel.h <= h, "{w}x{h}");
-            assert!(well.y + well.h <= input.y, "{w}x{h}: the log runs into the input");
-            assert!(input.y + input.h <= panel.h, "{w}x{h}: the input left the panel");
-            assert!(well.x >= panel.x && well.x + well.w <= panel.x + panel.w, "{w}x{h}");
+            assert!(
+                well.y + well.h <= input.y,
+                "{w}x{h}: the log runs into the input"
+            );
+            assert!(
+                input.y + input.h <= panel.h,
+                "{w}x{h}: the input left the panel"
+            );
+            assert!(
+                well.x >= panel.x && well.x + well.w <= panel.x + panel.w,
+                "{w}x{h}"
+            );
             assert!(well.h > 0.0, "{w}x{h}: no room for any output");
         }
     }
@@ -7559,6 +8767,7 @@ mod tests {
             lines,
             input,
             cursor: input.len(),
+            selection: None,
             scroll: 0,
             suggestions: &[],
             suggestion: 0,

@@ -44,6 +44,8 @@ pub const JUMP_SPEED: f32 = 19.0;
 /// series of small floor changes, and a collision test that rejects any rise at
 /// all leaves the player stuck on flat-looking ground.
 pub const STEP_HEIGHT: f32 = 1.6;
+/// Extra ledge clearance gained by tucking the knees while crouched in mid-air.
+pub const CROUCH_KNEE_TUCK: f32 = 1.0;
 
 /// Total body height standing — what headroom is reserved for and what a shot hits.
 pub const STANDING_HEIGHT: f32 = PLAYER_EYE_HEIGHT + PLAYER_ABOVE_EYE;
@@ -203,6 +205,8 @@ pub struct MoveInput {
     /// The room's tuned boost. Not derived `Default`: a zero here would stop a
     /// knife-holder dead.
     pub knife_boost: f32,
+    /// Authoritative/local noclip flight toggle (enabled in offline Train & Practice rooms).
+    pub noclip: bool,
 }
 
 impl Default for MoveInput {
@@ -216,6 +220,7 @@ impl Default for MoveInput {
             sprint: false,
             knife: false,
             knife_boost: KNIFE_SPEED_BOOST,
+            noclip: false,
         }
     }
 }
@@ -299,6 +304,15 @@ fn support(world: &World, x: f32, y: f32) -> Support {
     }
 }
 
+/// Step/ledge clearance for horizontal movement, including airborne crouch knee-tuck.
+pub fn ledge_clearance(player: &PlayerState) -> f32 {
+    if player.on_ground || player.crouch <= 0.0 {
+        STEP_HEIGHT
+    } else {
+        STEP_HEIGHT + CROUCH_KNEE_TUCK * player.crouch
+    }
+}
+
 /// Whether a body of `height` fits at `(x, y)` with its feet at `z`.
 ///
 /// Three ways to fail: overlapping a solid cell, a floor more than one step above
@@ -306,13 +320,25 @@ fn support(world: &World, x: f32, y: f32) -> Support {
 /// standing constant because that is exactly what crouching changes — and it is
 /// also how "you cannot stand up in here" is decided.
 pub fn can_stand(world: &World, x: f32, y: f32, z: f32, height: f32) -> bool {
+    can_stand_with_step(world, x, y, z, height, STEP_HEIGHT)
+}
+
+/// Variant of `can_stand` accepting an explicit `step_height` clearance.
+pub fn can_stand_with_step(
+    world: &World,
+    x: f32,
+    y: f32,
+    z: f32,
+    height: f32,
+    step_height: f32,
+) -> bool {
     let (x0, x1, y0, y1) = cells_in_radius(x, y, PLAYER_RADIUS);
     for cy in y0..=y1 {
         for cx in x0..=x1 {
             if world.is_solid(cx, cy) {
                 return false;
             }
-            if world.floor_at(cx, cy) > z + STEP_HEIGHT {
+            if world.floor_at(cx, cy) > z + step_height {
                 return false;
             }
             if world.ceil_at(cx, cy) < z + height {
@@ -466,6 +492,33 @@ pub fn step(world: &World, player: &mut PlayerState, input: &MoveInput, dt: f32)
         return;
     }
 
+    if input.noclip {
+        let cp = player.pitch.cos();
+        let fx = player.yaw.cos() * cp;
+        let fy = player.yaw.sin() * cp;
+        let fz = player.pitch.sin();
+        let sx = -player.yaw.sin();
+        let sy = player.yaw.cos();
+        let speed = MOVE_SPEED * 1.8;
+        player.x += (fx * input.forward + sx * input.strafe) * speed * dt;
+        player.y += (fy * input.forward + sy * input.strafe) * speed * dt;
+        let vert = if input.jump {
+            1.0
+        } else if input.crouch {
+            -1.0
+        } else {
+            0.0
+        };
+        player.z += (fz * input.forward + vert) * speed * dt;
+        player.vel_x = 0.0;
+        player.vel_y = 0.0;
+        player.vel_z = 0.0;
+        player.on_ground = false;
+        player.fall_speed = 0.0;
+        player.t += dt;
+        return;
+    }
+
     player.t += dt;
     // An output of this step only. Cleared first so a step with no landing in it
     // cannot report the previous one's impact a second time.
@@ -596,17 +649,18 @@ pub fn step(world: &World, player: &mut PlayerState, input: &MoveInput, dt: f32)
     // A refused axis loses its velocity: keeping it would store up a shove that
     // fires the instant the body clears the wall.
     let height = body_height(player);
+    let clearance = ledge_clearance(player);
     let dx = player.vel_x * dt;
     let dy = player.vel_y * dt;
     if dx != 0.0 {
-        if can_stand(world, player.x + dx, player.y, player.z, height) {
+        if can_stand_with_step(world, player.x + dx, player.y, player.z, height, clearance) {
             player.x += dx;
         } else {
             player.vel_x = 0.0;
         }
     }
     if dy != 0.0 {
-        if can_stand(world, player.x, player.y + dy, player.z, height) {
+        if can_stand_with_step(world, player.x, player.y + dy, player.z, height, clearance) {
             player.y += dy;
         } else {
             player.vel_y = 0.0;

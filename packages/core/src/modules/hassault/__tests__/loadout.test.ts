@@ -3,10 +3,12 @@
  * range shares with `weapons.loadout_for`, and which model a weapon is drawn as.
  */
 import { describe, expect, it } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { WeaponSpec } from '../api';
 import { ShotController } from '../combat';
 import { loadoutSlots, parseLoadout } from '../loadout';
+import { LoadoutPanel } from '../panels/LoadoutPanel';
 import { setWeaponTable, visualId, visualSlot } from '../weapon-visuals';
 
 const spec = (id: string, slot: WeaponSpec['slot'], model?: string): WeaponSpec =>
@@ -89,5 +91,25 @@ describe('weapon visuals', () => {
     expect(visualSlot(6)).toBe(2);
     // A newer server's weapon is drawn as a gun, not as nothing.
     expect(visualId('railgun')).toBe('assault');
+  });
+
+  it('renders clickable SVG gun icon slots instead of select dropdowns in LoadoutPanel', () => {
+    const html = renderToStaticMarkup(
+      LoadoutPanel({
+        weapons: [
+          ...TABLE,
+          spec('raider', 'primary', 'assault'),
+          spec('lancer_s', 'primary', 'assault'),
+        ],
+        loadouts: { t: { primary: 'raider', secondary: 'hand_cannon' }, ct: { primary: 'lancer_s', secondary: 'pistol' } },
+        onLoadouts: () => {},
+      }),
+    );
+    expect(html).not.toContain('<select');
+    expect(html).toContain('<svg');
+    expect(html).toContain('Loadout · T');
+    expect(html).toContain('Loadout · CT');
+    expect(html).toContain('aria-label="T primary weapon"');
+    expect(html).toContain('aria-label="CT secondary weapon"');
   });
 });

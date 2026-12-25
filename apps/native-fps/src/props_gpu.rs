@@ -297,7 +297,12 @@ impl Props {
                 material: p.material,
                 // A part past the uniforms there are is drawn with the body:
                 // unanimated, but present.
-                part: prop.primitive_parts.get(i).copied().unwrap_or(0).min(MAX_PROP_PARTS - 1),
+                part: prop
+                    .primitive_parts
+                    .get(i)
+                    .copied()
+                    .unwrap_or(0)
+                    .min(MAX_PROP_PARTS - 1),
             })
             .collect();
 
@@ -331,9 +336,15 @@ impl Props {
         vertices: &[SkinVertex],
         bone_count: usize,
     ) {
-        let views: Vec<wgpu::TextureView> =
-            textures.iter().map(|image| upload_texture(device, queue, image)).collect();
-        let fallback = upload_texture(device, queue, &TextureImage::single_pixel(255, 255, 255, 255));
+        let views: Vec<wgpu::TextureView> = textures
+            .iter()
+            .map(|image| upload_texture(device, queue, image))
+            .collect();
+        let fallback = upload_texture(
+            device,
+            queue,
+            &TextureImage::single_pixel(255, 255, 255, 255),
+        );
         let groups = materials
             .iter()
             .map(|material| self.material_group(device, material, &views, &fallback).0)
@@ -637,7 +648,15 @@ fn build_pipeline(
         bind_group_layouts: &[Some(camera_layout), Some(material_layout)],
         immediate_size: 0,
     });
-    textured_pipeline(device, shader, &layout, "vs_prop", PropVertex::layout(), format, samples)
+    textured_pipeline(
+        device,
+        shader,
+        &layout,
+        "vs_prop",
+        PropVertex::layout(),
+        format,
+        samples,
+    )
 }
 
 /// The hands: `vs_hand` over the skinned vertex layout, with the bone group.
@@ -652,10 +671,22 @@ fn build_hands_pipeline(
 ) -> wgpu::RenderPipeline {
     let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
         label: Some("hands-pipeline-layout"),
-        bind_group_layouts: &[Some(camera_layout), Some(material_layout), Some(bone_layout)],
+        bind_group_layouts: &[
+            Some(camera_layout),
+            Some(material_layout),
+            Some(bone_layout),
+        ],
         immediate_size: 0,
     });
-    textured_pipeline(device, shader, &layout, "vs_hand", SkinVertex::layout(), format, samples)
+    textured_pipeline(
+        device,
+        shader,
+        &layout,
+        "vs_hand",
+        SkinVertex::layout(),
+        format,
+        samples,
+    )
 }
 
 /// Everything but the vertex stage is the same for the props and the hands:

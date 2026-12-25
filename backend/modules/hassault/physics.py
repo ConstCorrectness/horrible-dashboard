@@ -117,6 +117,9 @@ MOVE_SPEED = 18.0
 GRAVITY = 55.0
 JUMP_SPEED = 19.0
 STEP_HEIGHT = 1.6
+#: Extra ledge clearance gained by tucking the knees while crouched in mid-air.
+#: Standing jumps clear 4 cubes (~1.33 m); crouch-jumps clear 5 cubes (~1.67 m).
+CROUCH_KNEE_TUCK = 1.0
 
 # How fast velocity converges on the wish direction, per second. AC's friction 6
 # on the floor and 30 in the air, as `50/friction` — see the module docstring.
@@ -468,8 +471,20 @@ def eye_height(player: PlayerState) -> float:
     return hitbox.current().eye_at(player.crouch)
 
 
+def ledge_clearance(player: PlayerState) -> float:
+    """Step/ledge clearance for horizontal movement, including airborne crouch knee-tuck."""
+    if player.on_ground or player.crouch <= 0.0:
+        return STEP_HEIGHT
+    return STEP_HEIGHT + CROUCH_KNEE_TUCK * player.crouch
+
+
 def can_stand(
-    world: World, x: float, y: float, z: float, height: float | None = None
+    world: World,
+    x: float,
+    y: float,
+    z: float,
+    height: float | None = None,
+    step_height: float = STEP_HEIGHT,
 ) -> bool:
     """Whether a body of `height` fits at `(x, y)` with its feet at `z`.
 
@@ -491,7 +506,7 @@ def can_stand(
         for cx in range(x0, x1 + 1):
             if world.is_solid(cx, cy):
                 return False
-            if world.floor_at(cx, cy) > z + STEP_HEIGHT:
+            if world.floor_at(cx, cy) > z + step_height:
                 return False
             if world.ceil_at(cx, cy) < z + height:
                 return False
@@ -788,15 +803,16 @@ def step(world: World, player: PlayerState, move: MoveInput, dt: float) -> None:
     # refused axis loses its velocity: keeping it would store up a shove that
     # fires the instant the body clears the wall.
     height = body_height(player)
+    clearance = ledge_clearance(player)
     dx = player.vel_x * dt
     dy = player.vel_y * dt
     if dx != 0:
-        if can_stand(world, player.x + dx, player.y, player.z, height):
+        if can_stand(world, player.x + dx, player.y, player.z, height, clearance):
             player.x += dx
         else:
             player.vel_x = 0.0
     if dy != 0:
-        if can_stand(world, player.x, player.y + dy, player.z, height):
+        if can_stand(world, player.x, player.y + dy, player.z, height, clearance):
             player.y += dy
         else:
             player.vel_y = 0.0

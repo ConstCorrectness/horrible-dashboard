@@ -119,7 +119,7 @@ pub const LAND_DURATION: f32 = 0.22;
 /// How long a draw takes. Matches the view model's own `DRAW_TIME`.
 pub const DRAW_DURATION: f32 = 0.25;
 /// The grenade throw's three phases, end to end.
-pub const THROW_DURATION: f32 = 0.55;
+pub const THROW_DURATION: f32 = 0.48;
 
 #[derive(Debug, Clone, Copy)]
 struct Keyframe {

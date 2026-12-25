@@ -48,19 +48,19 @@ describe('the buy menu, against the served catalogue', () => {
 
   it('buys with a group key then a row key, and goes back with 0', () => {
     const groups = buyGroups(vectors.catalog, 1);
-    const primary = groups.findIndex((g) => g.category === 'primary');
-    let state = pressBuyKey(groups, null, primary + 1);
-    expect(state).toEqual({ open: primary, buy: -1 });
+    const rifle = groups.findIndex((g) => g.category === 'rifle');
+    let state = pressBuyKey(groups, null, rifle + 1);
+    expect(state).toEqual({ open: rifle, buy: -1 });
     state = pressBuyKey(groups, state.open, 2);
-    expect(state).toEqual({ open: null, buy: groups[primary].rows[1].index });
-    expect(pressBuyKey(groups, primary, 0)).toEqual({ open: null, buy: -1 });
+    expect(state).toEqual({ open: null, buy: groups[rifle].rows[1].index });
+    expect(pressBuyKey(groups, rifle, 0)).toEqual({ open: null, buy: -1 });
     // A key past the end does nothing, rather than buying something else.
-    expect(pressBuyKey(groups, primary, 9).buy).toBe(-1);
+    expect(pressBuyKey(groups, rifle, 9).buy).toBe(-1);
     expect(pressBuyKey(groups, null, 9).open).toBeNull();
   });
 
   it('groups an older server’s rows by their kind', () => {
-    expect(categoryOf({ id: 'x', name: 'x', kind: 'weapon', slot: 2, price: 1 })).toBe('primary');
+    expect(categoryOf({ id: 'x', name: 'x', kind: 'weapon', slot: 2, price: 1 })).toBe('rifle');
     expect(categoryOf({ id: 'x', name: 'x', kind: 'nade', slot: 0, price: 1 })).toBe('grenade');
     expect(categoryOf({ id: 'x', name: 'x', kind: 'kit', slot: -1, price: 1 })).toBe('gear');
   });

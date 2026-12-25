@@ -14,10 +14,10 @@ import type { TacticalSpec } from '../api';
 import type { SelfState } from '../net';
 import {
   GrenadeController,
-  OVERHAND_MAX_POWER,
-  OVERHAND_MIN_POWER,
-  THROW_CHARGE_MS,
+  MEDIUM_POWER,
+  OVERHAND_POWER,
   THROW_COOLDOWN_MS,
+  UNDERHAND_POWER,
 } from '../utility';
 
 function spec(id: string, carried: number, type: TacticalSpec['type'] = 'he'): TacticalSpec {
@@ -128,24 +128,28 @@ describe('throwing is edge-triggered', () => {
     expect(underhand.power).toBe(0.42);
   });
 
-  it('winds up overhand throw power while LMB is held down', () => {
+  it('uses deterministic overhand/medium/underhand tiers and atomic jumpThrow', () => {
     const c = controller();
     c.equip(1); // flash (2 carried)
-    expect(c.pullPin(false, undefined, 1000)).toBe(true);
-    expect(c.currentPower(1000)).toBeCloseTo(OVERHAND_MIN_POWER, 3);
-    c.releasePin(1000);
-    const tap = c.frame(1000, null);
-    expect(tap.throw).toBe(true);
-    expect(tap.power).toBeCloseTo(OVERHAND_MIN_POWER, 3);
+    expect(c.pullPin(false)).toBe(true);
+    expect(c.currentPower()).toBe(OVERHAND_POWER);
+    // Pressing RMB while LMB is pulled promotes to medium toss (0.72).
+    expect(c.pullPin(true)).toBe(true);
+    expect(c.currentPower()).toBe(MEDIUM_POWER);
+    c.releasePin();
+    const med = c.frame(1000, null);
+    expect(med.throw).toBe(true);
+    expect(med.lob).toBe(false);
+    expect(med.power).toBe(MEDIUM_POWER);
 
     c.equip(1);
-    expect(c.pullPin(false, undefined, 2500)).toBe(true);
-    expect(c.currentPower(2500 + THROW_CHARGE_MS)).toBeCloseTo(OVERHAND_MAX_POWER, 3);
-    c.releasePin(2500 + THROW_CHARGE_MS + 100);
-    const held = c.frame(2500 + THROW_CHARGE_MS + 100, null);
-    expect(held.throw).toBe(true);
-    expect(held.power).toBeCloseTo(OVERHAND_MAX_POWER, 3);
-    expect(held.power!).toBeGreaterThan(tap.power! * 1.8);
+    expect(c.pullPin(true)).toBe(true);
+    expect(c.currentPower()).toBe(UNDERHAND_POWER);
+    expect(c.jumpThrow()).toBe(true);
+    const jt = c.frame(2500, null);
+    expect(jt.throw).toBe(true);
+    expect(jt.jumpThrow).toBe(true);
+    expect(jt.power).toBe(UNDERHAND_POWER);
   });
 });
 

@@ -46,7 +46,14 @@ from backend.modules.hassault.modes import objectives  # noqa: E402
 #: The live server's tick: a grenade's fuse runs out on a tick boundary.
 TICK = 1 / 60
 #: A lineup must land this close to its point, in cubes.
-TOLERANCE = 3.0
+TOLERANCE = 2.0
+#: Discrete throw modes searched in order from fastest/simplest to jump-throw.
+THROW_MODES: tuple[tuple[str, float, bool], ...] = (
+    ("overhand", grenades.THROW_POWER_OVERHAND, False),
+    ("medium", grenades.THROW_POWER_MEDIUM, False),
+    ("underhand", grenades.THROW_POWER_UNDERHAND, False),
+    ("jump_throw", grenades.THROW_POWER_OVERHAND, True),
+)
 #: Walking cubes short of a site's edge the attackers stage at, in the order
 #: tried.
 STAGE_TRIES = (26, 20, 32, 38, 15)
@@ -60,14 +67,15 @@ def eye_height() -> float:
     return physics.eye_height(physics.PlayerState())
 
 
-def land(world, x, y, yaw, pitch, kind, power=None):
-    """Where a grenade thrown standing still at `(x, y)` goes off: `(x, y, z)`."""
+def land(world, x, y, yaw, pitch, kind, power=None, jump_throw=False):
+    """Where a grenade thrown at `(x, y)` goes off: `(x, y, z)`."""
     floor = nav.floor_under(world, x, y)
     if floor is None:
         return None
     spec = grenades.BY_ID[kind]
     ox, oy, oz = grenades.throw_origin(x, y, floor + eye_height(), yaw, pitch)
-    vx, vy, vz = grenades.throw_velocity(yaw, pitch, False, (0.0, 0.0, 0.0), power)
+    inherit = (0.0, 0.0, physics.JUMP_SPEED) if jump_throw else (0.0, 0.0, 0.0)
+    vx, vy, vz = grenades.throw_velocity(yaw, pitch, False, inherit, power)
     nade = grenades.Grenade("probe", spec, "", 0, ox, oy, oz, vx, vy, vz, spec.fuse)
     while nade.fuse > 0:
         grenades.step_grenade(world, nade, TICK)
@@ -75,26 +83,34 @@ def land(world, x, y, yaw, pitch, kind, power=None):
 
 
 def solve(world, x, y, tx, ty, kind):
-    """Yaw and pitch (radians) whose grenade lands nearest `(tx, ty)`, and the miss."""
+    """Return `(miss, yaw, pitch, style, power, jump_throw)` for `(tx, ty)`, or None."""
     bearing = math.atan2(ty - y, tx - x)
-    best = (math.inf, 0.0, 0.0)
-    for dyaw in [k * 0.02 for k in range(-20, 21)]:
-        for pitch in [k * 0.03 for k in range(-6, 36)]:
-            at = land(world, x, y, bearing + dyaw, pitch, kind)
-            if at is None:
-                return None
-            miss = math.hypot(at[0] - tx, at[1] - ty)
-            if miss < best[0]:
-                best = (miss, bearing + dyaw, pitch)
-    # Refine round the best.
-    miss, yaw0, pitch0 = best
-    for dyaw in [k * 0.004 for k in range(-6, 7)]:
-        for dp in [k * 0.006 for k in range(-6, 7)]:
-            at = land(world, x, y, yaw0 + dyaw, pitch0 + dp, kind)
-            m = math.hypot(at[0] - tx, at[1] - ty)
-            if m < best[0]:
-                best = (m, yaw0 + dyaw, pitch0 + dp)
-    return best
+    overall_best = None
+    for style, power, jump_throw in THROW_MODES:
+        best = (math.inf, 0.0, 0.0)
+        for dyaw in [k * 0.025 for k in range(-18, 19)]:
+            for pitch in [k * 0.035 for k in range(-5, 32)]:
+                at = land(world, x, y, bearing + dyaw, pitch, kind, power, jump_throw)
+                if at is None:
+                    return None
+                miss = math.hypot(at[0] - tx, at[1] - ty)
+                if miss < best[0]:
+                    best = (miss, bearing + dyaw, pitch)
+        miss, yaw0, pitch0 = best
+        for dyaw in [k * 0.004 for k in range(-6, 7)]:
+            for dp in [k * 0.006 for k in range(-6, 7)]:
+                at = land(
+                    world, x, y, yaw0 + dyaw, pitch0 + dp, kind, power, jump_throw
+                )
+                m = math.hypot(at[0] - tx, at[1] - ty)
+                if m < best[0]:
+                    best = (m, yaw0 + dyaw, pitch0 + dp)
+        cand = (best[0], best[1], best[2], style, power, jump_throw)
+        if overall_best is None or cand[0] < overall_best[0]:
+            overall_best = cand
+        if best[0] <= 1.2:
+            return cand
+    return overall_best
 
 
 def _cells(world, cgz):
@@ -275,22 +291,32 @@ def propose(name):
                     f"{[w[0] for w in wants]} land within {TOLERANCE} from any spot tried"
                 )
             for kind, tx, ty, found in got:
-                miss, yaw, pitch = found
-                at = land(world, sx, sy, yaw, pitch, kind)
+                miss, yaw, pitch, style, power, jump_throw = found
+                at = land(world, sx, sy, yaw, pitch, kind, power, jump_throw)
+                floor = nav.floor_under(world, sx, sy) or 0.0
                 out.append(
                     {
                         "id": f"{site.id.lower()}_{route}_{kind}",
                         "site": site.id,
+                        "side": "T",
                         "kind": kind,
                         "route": route,
-                        "from": [round(sx, 1), round(sy, 1)],
+                        "purpose": (
+                            f"Block defender sightline into {site.id} from {route}"
+                            if kind == "smoke"
+                            else f"Flash {site.id} defenders for {route} execute"
+                        ),
+                        "throwStyle": style,
+                        "jumpThrow": jump_throw,
+                        "power": round(power, 2),
+                        "from": [round(sx, 1), round(sy, 1), round(floor, 1)],
                         "yaw": round(math.degrees(yaw), 2),
                         "pitch": round(math.degrees(pitch), 2),
-                        "land": [round(at[0], 1), round(at[1], 1)],
+                        "land": [round(at[0], 1), round(at[1], 1), round(at[2], 1)],
                     }
                 )
                 print(
-                    f"  {name} {site.id} {route:16s} {kind:5s} from ({sx:.0f},{sy:.0f}) "
+                    f"  {name} {site.id} {route:16s} {kind:5s} [{style}] from ({sx:.0f},{sy:.0f}) "
                     f"lands ({at[0]:.0f},{at[1]:.0f}) aimed at ({tx:.0f},{ty:.0f}), miss {miss:.1f}"
                 )
     return out
@@ -301,7 +327,16 @@ def check(name):
     world = physics.World.from_map(cgz)
     bad = []
     for lu in bots.lineups(name):
-        at = land(world, lu.x, lu.y, lu.yaw, lu.pitch, lu.kind, lu.power)
+        at = land(
+            world,
+            lu.x,
+            lu.y,
+            lu.yaw,
+            lu.pitch,
+            lu.kind,
+            lu.power,
+            lu.jump_throw,
+        )
         miss = (
             math.inf
             if at is None

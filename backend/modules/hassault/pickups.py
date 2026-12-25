@@ -100,7 +100,7 @@ ITEMS: dict[int, ItemSpec] = {
     CLIPS: ItemSpec(kind="clips", name="Clips", respawn=15.0, mags=1.0),
     AMMO: ItemSpec(kind="ammo", name="Ammo", respawn=20.0, mags=2.0),
     GRENADE: ItemSpec(kind="grenade", name="Grenade", respawn=25.0, nade_slot=0),
-    HEALTH: ItemSpec(kind="health", name="Health", respawn=25.0, health=25.0),
+    HEALTH: ItemSpec(kind="health", name="Health", respawn=20.0, health=50.0),
     HELMET: ItemSpec(
         kind="helmet", name="Helmet", respawn=25.0, armour=25.0, armour_cap=50.0
     ),

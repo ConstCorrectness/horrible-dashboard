@@ -333,6 +333,60 @@
       "primaryRadius": 0.065,
       "supportRadius": 0.08
     },
+    "ak47": {
+      "primary": [0.0, 0.25, -0.58],
+      "support": [0.0, 0.36, -1.56],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.1,
+      "primaryRadius": 0.062,
+      "supportRadius": 0.078
+    },
+    "p90": {
+      "primary": [0.0, 0.22, -0.78],
+      "support": [0.0, 0.24, -1.06],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.05,
+      "primaryRadius": 0.068,
+      "supportRadius": 0.076
+    },
+    "famas": {
+      "primary": [0.0, 0.24, -0.82],
+      "support": [0.0, 0.32, -1.32],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.1,
+      "primaryRadius": 0.06,
+      "supportRadius": 0.074
+    },
+    "galil": {
+      "primary": [0.0, 0.25, -0.58],
+      "support": [0.0, 0.36, -1.54],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.1,
+      "primaryRadius": 0.062,
+      "supportRadius": 0.078
+    },
+    "usp_s": {
+      "primary": [0.0, 0.18, -0.09],
+      "support": [-0.04, 0.1, -0.1],
+      "primaryRoll": 0.0,
+      "supportRoll": 0.35,
+      "primaryAim": [0.0, 0.25, -1.0],
+      "primaryUp": [0.0, 1.0, 0.1],
+      "primaryCurl": [1.2, 0.38, 1.0, 1.0, 1.0],
+      "supportAim": [0.8, 0.1, -0.6],
+      "supportUp": [0.0, 0.8, -0.6],
+      "supportCurl": [1.2, 0.95, 0.95, 0.95, 0.95],
+      "primaryRadius": 0.055,
+      "supportRadius": 0.058
+    },
+    "m249": {
+      "primary": [0.0, 0.24, -0.58],
+      "support": [0.0, 0.32, -1.62],
+      "primaryRoll": 0.0,
+      "supportRoll": -0.08,
+      "primaryRadius": 0.068,
+      "supportRadius": 0.092
+    },
     "knife": {
       "primary": [
         0.0,

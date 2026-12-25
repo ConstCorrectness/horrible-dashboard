@@ -13,9 +13,18 @@ const FORMAT: wgpu::TextureFormat = hassault_native::renderer::SCENE_FORMAT;
 const OUT_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
 const GRENADE_GLBS: [(&str, &[u8]); 3] = [
-    ("he", include_bytes!("../../web/public/hassault-grenade-he.glb")),
-    ("flash", include_bytes!("../../web/public/hassault-grenade-flash.glb")),
-    ("smoke", include_bytes!("../../web/public/hassault-grenade-smoke.glb")),
+    (
+        "he",
+        include_bytes!("../../web/public/hassault-grenade-he.glb"),
+    ),
+    (
+        "flash",
+        include_bytes!("../../web/public/hassault-grenade-flash.glb"),
+    ),
+    (
+        "smoke",
+        include_bytes!("../../web/public/hassault-grenade-smoke.glb"),
+    ),
 ];
 
 fn main() {

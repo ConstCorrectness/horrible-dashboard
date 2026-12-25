@@ -44,21 +44,38 @@ export const ARC_PREVIEW_SECONDS = 2.0;
 
 /** How many points the drawn line has. Enough to read as a curve at 2 seconds. */
 export const ARC_SAMPLES = 48;
+/** How many points a full multi-bounce trajectory preview samples. */
+export const ARC_BOUNCE_SAMPLES = 96;
+
+export interface ThrowBounce {
+  pos: Vec;
+  kind: 'wall' | 'floor' | 'ceil';
+}
+
+export interface ThrowBounceSpec {
+  fuseTime: number;
+  bounceDamping: number;
+  friction: number;
+  impact?: boolean;
+  effectRadius?: number;
+}
 
 export interface ThrowArc {
-  /** The flight path, in cube coordinates, ending at first contact. */
+  /** The flight path, in cube coordinates. */
   points: Vec[];
   /**
-   * Where it first touched something, or `null` if it was still in the air when
-   * the preview ran out.
-   *
-   * `null` is a real answer and not a failure: a grenade thrown across a canyon
-   * is genuinely still falling two seconds later, and drawing a marker at the
-   * end of the preview window would claim it landed there.
+   * Where it first touched something (or final resting/detonation point in
+   * multi-bounce mode), or `null` if it was still in the air when the preview ran out.
    */
   contact: Vec | null;
   /** Whether that contact was the ground rather than a wall or a ceiling. */
   landed: boolean;
+  /** Multi-bounce reflection points along the path, if simulated with bounces. */
+  bounces?: ThrowBounce[];
+  /** Final detonation/resting position in multi-bounce mode. */
+  endPos?: Vec | null;
+  /** Optional effect radius (e.g. smoke/fire radius) to ring at `endPos`. */
+  effectRadius?: number;
 }
 
 /**
@@ -113,18 +130,19 @@ export function throwVelocity(
   physics: ThrowPhysics,
   power?: number,
 ): Vec {
-  const scale = power !== undefined ? Math.max(0.2, Math.min(2.35, power)) : lob ? physics.lobScale : 1;
+  const scale = power !== undefined ? Math.max(0.2, Math.min(1.05, power)) : lob ? physics.lobScale : 1;
   const speed = physics.throwSpeed * scale;
   const cp = Math.cos(pitch);
   const dx = Math.cos(yaw) * cp;
   const dy = Math.sin(yaw) * cp;
   const dz = Math.sin(pitch);
   // Rising takes more of the jump than running does of the run: the jump-throw
-  // (`grenades.THROW_INHERIT_UP`).
+  // (`grenades.THROW_INHERIT_UP` + `grenades.THROW_JUMP_FORWARD`).
   const up = physics.throwInheritUp || physics.throwInherit;
+  const jumpFwd = inherit[2] > 0 ? inherit[2] * (physics.throwJumpForward ?? 0) : 0;
   return [
-    dx * speed + inherit[0] * physics.throwInherit,
-    dy * speed + inherit[1] * physics.throwInherit,
+    dx * (speed + jumpFwd) + inherit[0] * physics.throwInherit,
+    dy * (speed + jumpFwd) + inherit[1] * physics.throwInherit,
     dz * speed + inherit[2] * (inherit[2] > 0 ? up : physics.throwInherit),
   ];
 }
@@ -200,4 +218,112 @@ export function simulateThrow(
   points.push([x, y, z]);
   // Still in the air. Not a failure — see `ThrowArc.contact`.
   return { points, contact: null, landed: false };
+}
+
+/**
+ * Full multi-bounce trajectory prediction matching `grenades.step_grenade`
+ * up to detonation (`spec.fuseTime`) or rest/impact.
+ */
+export function simulateThrowBounces(
+  world: World,
+  origin: Vec,
+  velocity: Vec,
+  physics: ThrowPhysics,
+  spec: ThrowBounceSpec,
+): ThrowArc {
+  const points: Vec[] = [[origin[0], origin[1], origin[2]]];
+  const bounces: ThrowBounce[] = [];
+  let [x, y, z] = origin;
+  let [vx, vy, vz] = velocity;
+  const duration = Math.max(physics.substep, spec.fuseTime);
+  const substeps = Math.max(1, Math.ceil(duration / physics.substep));
+  const every = Math.max(1, Math.floor(substeps / ARC_BOUNCE_SAMPLES));
+  const h = physics.substep;
+  let landed = false;
+
+  for (let step = 0; step < substeps; step++) {
+    vz -= physics.gravity * h;
+    let hitAny = false;
+
+    const nx = x + vx * h;
+    if (blocked(world, nx, y, z)) {
+      hitAny = true;
+      if (bounces.length < 8 && Math.abs(vx) > physics.restSpeed) {
+        bounces.push({ pos: [x, y, z], kind: 'wall' });
+      }
+      vx = -vx * spec.bounceDamping;
+    } else {
+      x = nx;
+    }
+
+    const ny = y + vy * h;
+    if (blocked(world, x, ny, z)) {
+      hitAny = true;
+      if (bounces.length < 8 && Math.abs(vy) > physics.restSpeed) {
+        bounces.push({ pos: [x, y, z], kind: 'wall' });
+      }
+      vy = -vy * spec.bounceDamping;
+    } else {
+      y = ny;
+    }
+
+    const nz = z + vz * h;
+    if (blocked(world, x, y, nz)) {
+      hitAny = true;
+      const grounded = vz < 0;
+      if (grounded) landed = true;
+      if (bounces.length < 8 && Math.abs(vz) > physics.restSpeed) {
+        bounces.push({ pos: [x, y, z], kind: grounded ? 'floor' : 'ceil' });
+      }
+      vz = -vz * spec.bounceDamping;
+      if (grounded) {
+        const decay = Math.max(0, 1 - spec.friction * h);
+        vx *= decay;
+        vy *= decay;
+        if (Math.abs(vz) < physics.restSpeed) {
+          vz = 0;
+          if (Math.abs(vx) + Math.abs(vy) < physics.restSpeed) {
+            points.push([x, y, z]);
+            const endPos: Vec = [x, y, z];
+            return {
+              points,
+              contact: endPos,
+              landed: true,
+              bounces,
+              endPos,
+              effectRadius: spec.effectRadius,
+            };
+          }
+        }
+      }
+    } else {
+      z = nz;
+    }
+
+    if (spec.impact && hitAny) {
+      points.push([x, y, z]);
+      const endPos: Vec = [x, y, z];
+      return {
+        points,
+        contact: endPos,
+        landed: true,
+        bounces,
+        endPos,
+        effectRadius: spec.effectRadius,
+      };
+    }
+
+    if (step % every === 0) points.push([x, y, z]);
+  }
+
+  const endPos: Vec = [x, y, z];
+  points.push(endPos);
+  return {
+    points,
+    contact: endPos,
+    landed,
+    bounces,
+    endPos,
+    effectRadius: spec.effectRadius,
+  };
 }

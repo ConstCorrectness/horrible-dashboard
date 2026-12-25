@@ -15,13 +15,14 @@ from httpx import ASGITransport, AsyncClient
 
 from backend.app import app
 from backend.modules.hassault import director, match, ranked_mmr
-from backend.modules.hassault.modes import build, catalog
-from backend.modules.hassault.modes.breach import Breach, Hostage
+from backend.modules.hassault.modes import build
+from backend.modules.hassault.modes.breach import Breach
 
 
 # ============================================================================
 # Frontier 1: hd_mirage Map Tests
 # ============================================================================
+
 
 def test_hd_mirage_json_map_validity():
     """Verify hd_mirage.json map file exists and contains competitive sites."""
@@ -54,9 +55,10 @@ def test_hd_mirage_json_map_validity():
 # Frontier 2: Authoritative Ranked MMR & Seasons Tests
 # ============================================================================
 
+
 def test_ranked_profile_uncalibrated_and_placement():
     """Verify player starts unranked and requires placement matches."""
-    player_id = f"test_ranked_player_{int(time.time()*1000)}"
+    player_id = f"test_ranked_player_{int(time.time() * 1000)}"
     profile = ranked_mmr.get_player_ranked_profile(player_id)
 
     assert not profile["isCalibrated"]
@@ -67,7 +69,7 @@ def test_ranked_profile_uncalibrated_and_placement():
 
 def test_ranked_calibration_match_recording():
     """Verify recording matches updates history, calculates ELO, and records stats."""
-    player_id = f"test_ranked_record_{int(time.time()*1000)}"
+    player_id = f"test_ranked_record_{int(time.time() * 1000)}"
 
     # Record 10 placement matches to calibrate
     for i in range(10):
@@ -164,12 +166,17 @@ async def test_ranked_routes_api(monkeypatch):
 # Frontier 3: Caster Observer Director & PVS Anti-Cheat Tests
 # ============================================================================
 
+
 def test_observer_director_action_scoring():
     """Verify director evaluates player action intensity and priorities."""
-    od = director.ObserverDirector(min_shot_duration=0.0)  # zero delay for immediate test switches
+    od = director.ObserverDirector(
+        min_shot_duration=0.0
+    )  # zero delay for immediate test switches
 
     class MockState:
-        def __init__(self, x=0.0, y=0.0, z=0.0, health=100, yaw=0.0, pitch=0.0, weapon="assault"):
+        def __init__(
+            self, x=0.0, y=0.0, z=0.0, health=100, yaw=0.0, pitch=0.0, weapon="assault"
+        ):
             self.x = x
             self.y = y
             self.z = z
@@ -179,7 +186,9 @@ def test_observer_director_action_scoring():
             self.weapon = weapon
 
     class MockPlayer:
-        def __init__(self, pid, team, x=0.0, y=0.0, z=0.0, health=100, weapon="assault"):
+        def __init__(
+            self, pid, team, x=0.0, y=0.0, z=0.0, health=100, weapon="assault"
+        ):
             self.id = pid
             self.team = team
             self.alive = True
@@ -210,6 +219,7 @@ def test_observer_director_action_scoring():
 
 def test_anti_cheat_pvs_culling():
     """Verify occluded silent enemies have precise positions masked in snapshot packets."""
+
     class MockState:
         def __init__(self, x=0.0, y=0.0, z=0.0, health=100):
             self.x = x
@@ -247,10 +257,46 @@ def test_anti_cheat_pvs_culling():
     }
 
     input_rows = [
-        {"id": "viewer", "team": 0, "x": 10.0, "y": 10.0, "z": 0.0, "vx": 0.0, "vy": 0.0, "vz": 0.0},
-        {"id": "ally", "team": 0, "x": 12.0, "y": 10.0, "z": 0.0, "vx": 0.0, "vy": 0.0, "vz": 0.0},
-        {"id": "enemy_vis", "team": 1, "x": 20.0, "y": 20.0, "z": 0.0, "vx": 1.0, "vy": 0.0, "vz": 0.0},
-        {"id": "enemy_hid", "team": 1, "x": 50.0, "y": 50.0, "z": 0.0, "vx": 2.0, "vy": 0.0, "vz": 0.0},
+        {
+            "id": "viewer",
+            "team": 0,
+            "x": 10.0,
+            "y": 10.0,
+            "z": 0.0,
+            "vx": 0.0,
+            "vy": 0.0,
+            "vz": 0.0,
+        },
+        {
+            "id": "ally",
+            "team": 0,
+            "x": 12.0,
+            "y": 10.0,
+            "z": 0.0,
+            "vx": 0.0,
+            "vy": 0.0,
+            "vz": 0.0,
+        },
+        {
+            "id": "enemy_vis",
+            "team": 1,
+            "x": 20.0,
+            "y": 20.0,
+            "z": 0.0,
+            "vx": 1.0,
+            "vy": 0.0,
+            "vz": 0.0,
+        },
+        {
+            "id": "enemy_hid",
+            "team": 1,
+            "x": 50.0,
+            "y": 50.0,
+            "z": 0.0,
+            "vx": 2.0,
+            "vy": 0.0,
+            "vz": 0.0,
+        },
     ]
 
     spotted_by_team = {0: ["enemy_vis"], 1: []}
@@ -274,6 +320,7 @@ def test_anti_cheat_pvs_culling():
 # ============================================================================
 # Frontier 4: Co-op PvE Operations & Squad Command Wheel Tests
 # ============================================================================
+
 
 def test_breach_mode_lifecycle_and_hostage_rescue():
     """Verify Breach & Clear mode lifecycle, hostage following, and star ratings."""
@@ -299,7 +346,9 @@ def test_breach_mode_lifecycle_and_hostage_rescue():
 
     class MockRoom:
         def __init__(self):
-            self.spawns = [type("Spawn", (), {"x": 34.0, "y": 56.0, "z": 0.0, "team": 0})()]
+            self.spawns = [
+                type("Spawn", (), {"x": 34.0, "y": 56.0, "z": 0.0, "team": 0})()
+            ]
             self.players = {}
             self.scores = [0, 0]
             self.fx = []

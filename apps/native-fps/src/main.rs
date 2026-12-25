@@ -84,6 +84,8 @@ enum Mode {
     /// One player, one map, **no socket at all** — the browser client's Train,
     /// dummy range included (`training.rs`, the port of `training.ts`).
     Train,
+    /// Authoritative local Practice room: infinite utility, noclip & lineup guides.
+    Practice,
     /// Open (or join) a match here and field bots in it.
     Host,
     /// Enter a match that exists — a room id, or any room on the map.
@@ -105,6 +107,7 @@ impl Mode {
     fn parse(v: &str) -> Option<Mode> {
         match v {
             "train" => Some(Mode::Train),
+            "practice" => Some(Mode::Practice),
             "host" => Some(Mode::Host),
             "join" => Some(Mode::Join),
             "edit" => Some(Mode::Edit),
@@ -271,7 +274,7 @@ fn parse_from(argv: impl Iterator<Item = String>) -> Args {
                 // Refused rather than defaulted: a typo'd mode silently becoming
                 // "join" is how Train quietly turns back into a match.
                 None => {
-                    eprintln!("hassault: unknown --mode={v} (train, edit, host, join or ranked)");
+                    eprintln!("hassault: unknown --mode={v} (train, practice, edit, host, join or ranked)");
                     std::process::exit(2);
                 }
             }
@@ -1005,13 +1008,18 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         eprintln!("hassault: queueing for a rated duel…");
         socket.queue_duel()?;
     } else {
+        let game_mode = if args.mode == Mode::Practice {
+            "practice"
+        } else {
+            args.game.as_str()
+        };
         socket.join(
             &args.map,
             &args.room,
             &args.host,
             &args.name,
             matches!(args.mode, Mode::Ranked),
-            &args.game,
+            game_mode,
         )?;
     }
 
@@ -1019,6 +1027,7 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         return run_headless(&mut socket);
     }
 
+    let lineups = node.map_lineups(&args.map).unwrap_or_default();
     let event_loop = EventLoop::new()?;
     let mut app = App::new(
         world,
@@ -1036,7 +1045,8 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
         plan,
     );
     app.controls = controls;
-    app.set_own_room(args.mode == Mode::Host && args.host.is_empty());
+    app.set_lineups(lineups);
+    app.set_own_room(matches!(args.mode, Mode::Host | Mode::Practice) && args.host.is_empty());
     if settings.auto_record {
         app.start_recording();
     }
@@ -1148,6 +1158,10 @@ fn run_headless(socket: &mut MatchSocket) -> Result<(), Box<dyn std::error::Erro
                         v.player_name, v.transmitting
                     );
                 }
+                Incoming::Event(Event::RoomSettings(_))
+                | Incoming::Event(Event::RoomSettingsRefused(_))
+                | Incoming::Event(Event::DjTrack(_))
+                | Incoming::Event(Event::DjStop) => {}
                 Incoming::Closed(why) => {
                     eprintln!("hassault: connection closed: {why}");
                     return Ok(());
@@ -1180,6 +1194,7 @@ mod tests {
     #[test]
     fn a_mode_is_one_of_three_words() {
         assert_eq!(Mode::parse("train"), Some(Mode::Train));
+        assert_eq!(Mode::parse("practice"), Some(Mode::Practice));
         assert_eq!(Mode::parse("host"), Some(Mode::Host));
         assert_eq!(Mode::parse("join"), Some(Mode::Join));
     }
@@ -1190,7 +1205,7 @@ mod tests {
         // typo silently becoming the default is how Train turns back into a
         // match nobody asked to be in.
         assert_eq!(Mode::parse("Train"), None);
-        assert_eq!(Mode::parse("practice"), None);
+        assert_eq!(Mode::parse("capture"), None);
         assert_eq!(Mode::parse(""), None);
     }
 

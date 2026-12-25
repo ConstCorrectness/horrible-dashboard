@@ -363,12 +363,16 @@ class ThrowPhysicsOut(BaseModel):
     throwSpeed: float  # noqa: N815 — read verbatim by the browser
     #: Fraction of that an underhand lob leaves at.
     lobScale: float  # noqa: N815
+    #: Fraction of `throwSpeed` a medium toss leaves at.
+    mediumScale: float = 0.72  # noqa: N815
     #: How much of the thrower's own velocity is added. The invisible one.
     throwInherit: float  # noqa: N815
     #: The same for the thrower's *upward* speed — the jump-throw. Larger, so a
     #: throw released on the way up is carried much further than one from the
     #: ground. A client that predates it reads `throwInherit` for both.
     throwInheritUp: float = 0.0  # noqa: N815
+    #: Extra forward speed added per unit of rising jump velocity on a jump-throw.
+    throwJumpForward: float = 0.0  # noqa: N815
     #: How far in front of the eye, and below it, a grenade appears.
     throwForward: float  # noqa: N815
     throwDrop: float  # noqa: N815
@@ -531,6 +535,7 @@ class TacticalOut(BaseModel):
     maxDamage: float
     damagePerSecond: float = 0.0
     bounceDamping: float = 0.55
+    friction: float = 3.0
     carried: int = 1
 
 
@@ -551,7 +556,9 @@ class LaunchNativeRequest(BaseModel):
     #: here and fills it with `bots`; `join` enters one that already exists.
     #: `edit` is the map designer — also no socket, and it opens a draft on the
     #: node rather than a map (see `blank`).
-    mode: Literal["train", "host", "join", "ranked", "duel", "edit"] = "join"
+    mode: Literal["train", "practice", "host", "join", "ranked", "duel", "edit"] = (
+        "join"
+    )
     #: A specific room; empty means "any match on this map, or open one".
     room_id: str = ""
     map_name: str

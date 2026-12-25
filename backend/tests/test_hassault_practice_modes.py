@@ -86,3 +86,52 @@ def test_retake_needs_bomb_sites():
     with pytest.raises(ValueError):
         room_for("retake", "hd_pit")
     assert modes.is_mode("retake") and modes.is_mode("aim") and modes.is_mode("awp")
+
+
+def test_practice_mode_gives_infinite_utility_jump_throw_rethrow_and_clear():
+    from backend.modules.hassault import grenades
+    from backend.modules.hassault.match import Command
+
+    room = room_for("practice", "hd_dust2")
+    p = room.add("p", None, team=0)
+    assert room.settings.practice is True
+    assert room.settings.infinite_nades is True
+    assert room.settings.infinite_ammo is True
+    assert room.settings.grenade_trajectory is True
+    assert p.god is True
+
+    smoke_slot = [g.id for g in grenades.GRENADES].index("smoke")
+    before_smokes = p.nades.counts[smoke_slot]
+    room.enqueue(
+        p,
+        Command(
+            seq=1,
+            forward=0.0,
+            strafe=0.0,
+            jump=False,
+            yaw=0.5,
+            pitch=0.35,
+            dt=1 / 60,
+            jump_throw=True,
+            nade=smoke_slot,
+            throw_power=1.0,
+        ),
+    )
+    room.simulate(1 / 60)
+    assert p.nades.counts[smoke_slot] == before_smokes
+    assert len(room.nades) == 1
+    assert p.state.on_ground is False
+    assert p.last_throw is not None
+    # Rethrow repeats the exact velocity and origin
+    assert room.rethrow_last(p) is True
+    assert len(room.nades) == 2
+    second_nade = room.nades[1]
+    assert (second_nade.vx, second_nade.vy, second_nade.vz) == tuple(
+        p.last_throw["velocity"]
+    )
+    # Clear removes active nades and zones
+    assert room.clear_utility() == 2
+    assert len(room.nades) == 0 and len(room.zones) == 0
+    # Practice never records a competitive match result
+    res = room.result_for(p.id)
+    assert res is not None and res["recordable"] is False

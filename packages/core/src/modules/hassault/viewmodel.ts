@@ -1346,20 +1346,39 @@ export class WeaponViewModel {
     const drawYaw = stow * 0.18;
     const drawRoll = stow * 0.28;
 
-    // Grenade pin-pull & cocked hold pose when holding mouse button
+    // Grenade pin-pull & cocked hold pose when holding mouse button.
+    // Smoothly blend out on release/throw instead of snapping to 0 so the
+    // cock-to-release whip flows continuously.
     if (frame.pinPulled) {
       this.pinPullT = Math.min(1.0, this.pinPullT + dt * 4.2);
-    } else {
-      this.pinPullT = 0.0;
+    } else if (this.pinPullT > 0) {
+      this.pinPullT = Math.max(0.0, this.pinPullT - dt * 9.0);
     }
     const pinPull = ease(this.pinPullT);
     const isUnderhand = Boolean(frame.throwLob);
-    const cockX = pinPull * (isUnderhand ? -0.06 : 0.06);
-    const cockY = pinPull * (isUnderhand ? -0.08 : 0.11);
-    const cockZ = pinPull * (isUnderhand ? 0.08 : 0.14);
-    const cockPitch = pinPull * (isUnderhand ? 0.28 : -0.32);
-    const cockYaw = pinPull * (isUnderhand ? 0.12 : 0.16);
-    const cockRoll = pinPull * (isUnderhand ? 0.35 : -0.22);
+    const throwingNow = this.action?.clip === 'throw';
+    const throwT = throwingNow && this.action ? Math.min(1, this.action.t) : 0;
+    // Athletic overhand whip vs underhand scoop on release
+    const whipPeak = throwingNow ? Math.sin(Math.min(1, throwT / 0.36) * Math.PI) : 0;
+    const cockX =
+      pinPull * (isUnderhand ? -0.06 : 0.08) + (throwingNow ? (isUnderhand ? -0.04 : 0.05) * whipPeak : 0);
+    const cockY =
+      pinPull * (isUnderhand ? -0.10 : 0.14) +
+      (throwingNow ? (isUnderhand ? 0.16 : -0.10) * whipPeak : 0) +
+      (frame.pinPulled ? Math.sin(this.breathPhase * 2.2) * 0.008 * pinPull : 0);
+    const cockZ =
+      pinPull * (isUnderhand ? 0.10 : 0.18) + (throwingNow ? -0.34 * whipPeak : 0);
+    const cockPitch =
+      pinPull * (isUnderhand ? 0.32 : -0.38) + (throwingNow ? (isUnderhand ? -0.45 : 0.42) * whipPeak : 0);
+    const cockYaw = pinPull * (isUnderhand ? 0.12 : 0.18);
+    const cockRoll =
+      pinPull * (isUnderhand ? 0.38 : -0.26) + (throwingNow ? (isUnderhand ? -0.22 : 0.28) * whipPeak : 0);
+
+    // Hide the held grenade mesh once it leaves the hand at t = 0.14 of throw clip
+    if (this.built && this.weaponId.startsWith('nade_')) {
+      const released = throwingNow && throwT >= 0.14 && throwT < 0.85;
+      this.built.group.visible = !released;
+    }
 
     if (this.built) {
       const pinRing = this.built.group.getObjectByName('pin_ring');

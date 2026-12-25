@@ -76,8 +76,8 @@ SAMPLES = 4  # per cell edge
 MIN_OPENING = 6
 # Thickness given to a one-sided plane (a floor or roof with no other face).
 OPEN_SURFACE = 0.5
-# A running jump lands on a ledge this high (`maplint.JUMP_CLIMB`, measured).
-JUMP_CLIMB = 4
+# A crouch-jump lands on a ledge this high (`maplint.JUMP_CLIMB`, measured).
+JUMP_CLIMB = 5
 # glTF splits a vertex wherever its normal changes, so a flat-shaded box arrives
 # as six loose quads; positions closer than this are one vertex again.
 WELD = 1e-4

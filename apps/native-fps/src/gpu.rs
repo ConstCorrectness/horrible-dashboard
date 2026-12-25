@@ -140,7 +140,13 @@ impl AdapterEntry {
         }
         // GL reports no device id, and names the GPU with its driver's suffix
         // ("…4080 Laptop GPU/PCIe/SSE2"): compare the part before it.
-        let base = |n: &str| n.split('/').next().unwrap_or("").trim().to_ascii_lowercase();
+        let base = |n: &str| {
+            n.split('/')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_lowercase()
+        };
         base(&info.name) == base(&self.name)
     }
 }

@@ -105,6 +105,8 @@ export interface MainMenuProps {
    * drill (`drills.py`); with `null`, the free range's static dummies.
    */
   onTrain: (drill: string | null) => void;
+  /** Enter a Practice Utilities room (`mode: 'practice'`, infinite nades & lineup guides). */
+  onPractice: () => void;
   /** The served loadout, for the loadout picker. */
   weapons: WeaponSpec[];
   /** What this player chose to carry, per side; `null` is the server's default. */
@@ -704,6 +706,18 @@ function PlaySection(props: MainMenuProps) {
             Enter
           </button>
         </div>
+      </div>
+
+      <div style={panel.row}>
+        <div style={panel.rowMain}>
+          <span>Practice Utilities</span>
+          <span style={panel.dim}>
+            Infinite grenades, bounce trajectory, lineup ghosts, jump-throw [J], rethrow [K], clear [L].
+          </span>
+        </div>
+        <button onClick={props.onPractice} disabled={!props.ready || props.loadoutError !== ''}>
+          Practice
+        </button>
       </div>
 
       {/* Before Host on purpose: what you carry is decided before the fight.

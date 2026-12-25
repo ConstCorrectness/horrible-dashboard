@@ -1072,16 +1072,53 @@ impl WeaponViewModel {
         let stow = ease(self.stow);
         if self.pin_pulled {
             self.pin_pull_t = (self.pin_pull_t + dt * 4.2).min(1.0);
-        } else {
-            self.pin_pull_t = 0.0;
+        } else if self.pin_pull_t > 0.0 {
+            self.pin_pull_t = (self.pin_pull_t - dt * 9.0).max(0.0);
         }
         let pin_pull = ease(self.pin_pull_t);
-        let cock_x = pin_pull * if self.throw_lob { -0.06 } else { 0.06 };
-        let cock_y = pin_pull * if self.throw_lob { -0.08 } else { 0.11 };
-        let cock_z = pin_pull * if self.throw_lob { 0.08 } else { 0.14 };
-        let cock_pitch = pin_pull * if self.throw_lob { 0.28 } else { -0.32 };
-        let cock_yaw = pin_pull * if self.throw_lob { 0.12 } else { 0.16 };
-        let cock_roll = pin_pull * if self.throw_lob { 0.35 } else { -0.22 };
+        let throwing_now = matches!(self.action, Some((Action::Throw, _, _)));
+        let throw_t = match self.action {
+            Some((Action::Throw, t, dur)) if dur > 0.0 => (t / dur).clamp(0.0, 1.0),
+            _ => 0.0,
+        };
+        let whip_peak = if throwing_now {
+            ((throw_t / 0.36).min(1.0) * std::f32::consts::PI).sin()
+        } else {
+            0.0
+        };
+        let tension_y = if self.pin_pulled {
+            (self.breath_phase * 2.2).sin() * 0.008 * pin_pull
+        } else {
+            0.0
+        };
+        let cock_x = pin_pull * if self.throw_lob { -0.06 } else { 0.08 }
+            + if throwing_now {
+                (if self.throw_lob { -0.04 } else { 0.05 }) * whip_peak
+            } else {
+                0.0
+            };
+        let cock_y = pin_pull * if self.throw_lob { -0.10 } else { 0.14 }
+            + if throwing_now {
+                (if self.throw_lob { 0.16 } else { -0.10 }) * whip_peak
+            } else {
+                0.0
+            }
+            + tension_y;
+        let cock_z = pin_pull * if self.throw_lob { 0.10 } else { 0.18 }
+            + if throwing_now { -0.34 * whip_peak } else { 0.0 };
+        let cock_pitch = pin_pull * if self.throw_lob { 0.32 } else { -0.38 }
+            + if throwing_now {
+                (if self.throw_lob { -0.45 } else { 0.42 }) * whip_peak
+            } else {
+                0.0
+            };
+        let cock_yaw = pin_pull * if self.throw_lob { 0.12 } else { 0.18 };
+        let cock_roll = pin_pull * if self.throw_lob { 0.38 } else { -0.26 }
+            + if throwing_now {
+                (if self.throw_lob { -0.22 } else { 0.28 }) * whip_peak
+            } else {
+                0.0
+            };
 
         let (knife_pos, knife_rot) = knife_swing(self.knife_action);
 
@@ -3768,9 +3805,13 @@ mod tests {
             assert!(g.support.is_none());
         }
 
-        // Release LMB (pin_pulled = false)
+        // Release LMB (pin_pulled = false): smoothly blends out instead of snapping
         vm.set_pin_pulled(false, false);
         vm.update(0.016, &f);
+        assert!(vm.pin_pull_t < 1.0 && vm.pin_pull_t > 0.0);
+        for _ in 0..10 {
+            vm.update(0.016, &f);
+        }
         assert_eq!(vm.pin_pull_t, 0.0);
         let g = vm.posed_grips();
         assert!(g.support.is_none());

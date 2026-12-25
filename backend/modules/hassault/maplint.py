@@ -48,10 +48,10 @@ from backend.modules.hassault.cgz import (
 MIN_SPAWNS = 8
 #: Chebyshev cells between the two nearest spawns. Closer is a telefrag.
 MIN_SPAWN_SEPARATION = 4
-#: A map with fewer items makes pickups a thing only AssaultCube owners see.
-MIN_ITEMS = 8
-#: The kinds a map has to carry for the pickup mechanics to mean anything.
-REQUIRED_ITEM_KINDS = frozenset({"health", "ammo", "armour"})
+#: A map with fewer items makes pickups too rare to matter.
+MIN_ITEMS = 4
+#: Ground pickups are Halo 3-style health packs only (no extra ground shield/armour).
+REQUIRED_ITEM_KINDS = frozenset({"health"})
 
 #: What a SOLID record can store. Everything else must be its `sqrdefault`, or
 #: `cgz._encode_record` refuses the cube — caught here rather than at export,
@@ -115,11 +115,11 @@ def _standable(world: physics.World) -> set[tuple[int, int]]:
     }
 
 
-#: The highest ledge a running jump lands on, in cubes. Measured, not derived:
-#: `test_maplint_jump_climb` runs the real `physics.step` at a 4-cube ledge (it
-#: lands) and a 5-cube one (it does not), so a physics change that moves the
-#: answer fails there rather than quietly loosening this check.
-JUMP_CLIMB = 4.0
+#: The highest ledge a standing running jump lands on, in cubes.
+STAND_JUMP_CLIMB = 4.0
+#: The highest ledge a crouch-jump lands on, in cubes (measured by
+#: `test_maplint_jump_climb`: 4 cubes standing, 5 cubes crouched in air, 6 fails).
+JUMP_CLIMB = 5.0
 
 
 def _reachable(

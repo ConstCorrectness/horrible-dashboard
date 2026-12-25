@@ -48,6 +48,28 @@ export function DeveloperConsole({
   // Autocomplete state
   const [suggestions, setSuggestions] = useState<AutocompleteItem[]>([]);
   const [selectedSugIdx, setSelectedSugIdx] = useState(0);
+  const [hasNavigatedSug, setHasNavigatedSug] = useState(false);
+
+  // Smoothed & throttled ping readout (avoids raw float flicker in header)
+  const [displayPing, setDisplayPing] = useState<number | null>(null);
+  const smoothedPingRef = useRef<number | null>(null);
+  const lastPingPaintRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!roomId || !Number.isFinite(rttMs) || rttMs < 0) {
+      smoothedPingRef.current = null;
+      setDisplayPing(null);
+      return;
+    }
+    const prev = smoothedPingRef.current;
+    const next = prev === null ? rttMs : prev + (rttMs - prev) * 0.25;
+    smoothedPingRef.current = next;
+    const now = Date.now();
+    if (prev === null || now - lastPingPaintRef.current >= 300) {
+      lastPingPaintRef.current = now;
+      setDisplayPing(Math.round(next));
+    }
+  }, [roomId, rttMs]);
 
   // Quick toggle mirrors
   const [hitboxes, setHitboxes] = useState<boolean>(consoleRegistry.getBool('draw.hitboxes'));
@@ -128,12 +150,17 @@ export function DeveloperConsole({
 
   const handleInputChange = (val: string) => {
     setInputVal(val);
-    if (!val.trim() || val.includes('\n')) {
+    setHasNavigatedSug(false);
+    if (!val.trim() || val.includes('\n') || /[\s=(]/.test(val)) {
       setSuggestions([]);
       return;
     }
-    const token = val.split(/\s+/)[0];
+    const token = val.trim();
     const matches = consoleRegistry.autocomplete(token, 8);
+    if (matches.length === 1 && matches[0].name.toLowerCase() === token.toLowerCase()) {
+      setSuggestions([]);
+      return;
+    }
     setSuggestions(matches);
     setSelectedSugIdx(0);
   };
@@ -144,21 +171,47 @@ export function DeveloperConsole({
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedSugIdx((prev) => (prev + 1) % suggestions.length);
+        setHasNavigatedSug(true);
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
         setSelectedSugIdx((prev) => (prev - 1 + suggestions.length) % suggestions.length);
+        setHasNavigatedSug(true);
         return;
       }
-      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && suggestions.length > 0)) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSuggestions([]);
+        setHasNavigatedSug(false);
+        return;
+      }
+      if (e.key === 'Tab') {
         e.preventDefault();
         const picked = suggestions[selectedSugIdx];
         if (picked) {
           setInputVal(picked.name + (picked.kind === 'cvar' ? ' ' : ''));
           setSuggestions([]);
+          setHasNavigatedSug(false);
           return;
         }
+      }
+      const picked = suggestions[selectedSugIdx];
+      const exactMatch =
+        picked && picked.name.toLowerCase() === inputVal.trim().toLowerCase();
+      if (
+        e.key === 'Enter' &&
+        !e.shiftKey &&
+        hasNavigatedSug &&
+        !/[\s=(]/.test(inputVal) &&
+        picked &&
+        !exactMatch
+      ) {
+        e.preventDefault();
+        setInputVal(picked.name + (picked.kind === 'cvar' ? ' ' : ''));
+        setSuggestions([]);
+        setHasNavigatedSug(false);
+        return;
       }
     }
 
@@ -167,6 +220,7 @@ export function DeveloperConsole({
       const cmd = inputVal;
       setInputVal('');
       setSuggestions([]);
+      setHasNavigatedSug(false);
       void runCommand(cmd);
       return;
     }
@@ -227,7 +281,16 @@ export function DeveloperConsole({
             <span style={styles.statusChip}>
               {roomId ? `ROOM: ${roomId} (${mapName || 'map'})` : 'LOCAL DEV'}
             </span>
-            <span style={styles.statusChip}>PING: {rttMs}ms</span>
+            <span
+              style={{
+                ...styles.statusChip,
+                fontVariantNumeric: 'tabular-nums',
+                minWidth: 76,
+                textAlign: 'center',
+              }}
+            >
+              PING: {displayPing !== null ? `${displayPing}ms` : '--'}
+            </span>
             <span
               style={{
                 ...styles.statusChip,
@@ -442,6 +505,7 @@ export function DeveloperConsole({
                 onClick={() => {
                   setInputVal(item.name + (item.kind === 'cvar' ? ' ' : ''));
                   setSuggestions([]);
+                  setHasNavigatedSug(false);
                   inputRef.current?.focus();
                 }}
               >

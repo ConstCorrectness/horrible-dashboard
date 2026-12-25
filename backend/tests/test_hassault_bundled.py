@@ -216,11 +216,18 @@ def test_the_whole_map_is_reachable_on_foot(name):
 
 @pytest.mark.parametrize("name", BUNDLED)
 def test_every_map_carries_items(name):
-    """A bundled map with no items would make pickups a feature only the people
-    who own AssaultCube can see, which is the exact asymmetry this module keeps
-    refusing: their content is optional, ours is the game."""
+    """Every bundled map places Halo 3-style health packs on the ground (and no
+    extra ground shield/armour/ammo/grenade pickups)."""
     complaints = _findings(name)
     assert "item.few" not in complaints and "item.kinds" not in complaints
+    if mapsource.source_path(name).parent == mapsource.MAPS_DIR:
+        src = json.loads(mapsource.source_path(name).read_text(encoding="utf-8"))
+        ground = {
+            e["type"]
+            for e in src.get("entities", [])
+            if e.get("type") in ("clips", "ammo", "grenade", "health", "helmet", "armour")
+        }
+        assert ground == {"health"}, f"{name} has non-health ground pickups: {ground}"
 
 
 @pytest.mark.parametrize("name", BUNDLED)

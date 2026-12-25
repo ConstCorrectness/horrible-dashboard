@@ -30,7 +30,11 @@ pub struct WorldBounds {
 pub fn face_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
     let u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     let v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-    [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+    [
+        u[1] * v[2] - u[2] * v[1],
+        u[2] * v[0] - u[0] * v[2],
+        u[0] * v[1] - u[1] * v[0],
+    ]
 }
 
 /// Planar UV for a GLB vertex in *render* space (x east, y up, z north),
@@ -225,8 +229,10 @@ impl FacilityBuilder {
             self.col_vertices.push(point![p0[0], p0[1], p0[2]]);
             self.col_vertices.push(point![p1[0], p1[1], p1[2]]);
             self.col_vertices.push(point![p2[0], p2[1], p2[2]]);
-            self.col_indices.push([base_idx, base_idx + 1, base_idx + 2]);
-            self.col_materials.push(material_kind_to_decal_code(material));
+            self.col_indices
+                .push([base_idx, base_idx + 1, base_idx + 2]);
+            self.col_materials
+                .push(material_kind_to_decal_code(material));
         }
     }
 
@@ -300,7 +306,16 @@ impl FacilityBuilder {
         color: [f32; 3],
         is_collider: bool,
     ) {
-        self.add_floor_mat(min_x, min_y, max_x, max_y, z, MaterialKind::None, color, is_collider);
+        self.add_floor_mat(
+            min_x,
+            min_y,
+            max_x,
+            max_y,
+            z,
+            MaterialKind::None,
+            color,
+            is_collider,
+        );
     }
 
     fn add_box_ex_mat(
@@ -388,7 +403,17 @@ impl FacilityBuilder {
         color: [f32; 3],
         is_collider: bool,
     ) {
-        self.add_box_ex_mat(min_x, min_y, min_z, max_x, max_y, max_z, MaterialKind::None, color, is_collider);
+        self.add_box_ex_mat(
+            min_x,
+            min_y,
+            min_z,
+            max_x,
+            max_y,
+            max_z,
+            MaterialKind::None,
+            color,
+            is_collider,
+        );
     }
 
     fn add_box(
@@ -537,10 +562,38 @@ pub fn create_procedural_facility_3d(info: MapInfo) -> World3D {
     let mut b = FacilityBuilder::new();
 
     // 1. Perimeter Walls (height 14)
-    b.add_quad([0.0, 0.0, 0.0], [64.0, 0.0, 0.0], [64.0, 0.0, 14.0], [0.0, 0.0, 14.0], [0.22, 0.24, 0.28], true);
-    b.add_quad([64.0, 64.0, 0.0], [0.0, 64.0, 0.0], [0.0, 64.0, 14.0], [64.0, 64.0, 14.0], [0.22, 0.24, 0.28], true);
-    b.add_quad([64.0, 0.0, 0.0], [64.0, 64.0, 0.0], [64.0, 64.0, 14.0], [64.0, 0.0, 14.0], [0.25, 0.27, 0.31], true);
-    b.add_quad([0.0, 64.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 14.0], [0.0, 64.0, 14.0], [0.25, 0.27, 0.31], true);
+    b.add_quad(
+        [0.0, 0.0, 0.0],
+        [64.0, 0.0, 0.0],
+        [64.0, 0.0, 14.0],
+        [0.0, 0.0, 14.0],
+        [0.22, 0.24, 0.28],
+        true,
+    );
+    b.add_quad(
+        [64.0, 64.0, 0.0],
+        [0.0, 64.0, 0.0],
+        [0.0, 64.0, 14.0],
+        [64.0, 64.0, 14.0],
+        [0.22, 0.24, 0.28],
+        true,
+    );
+    b.add_quad(
+        [64.0, 0.0, 0.0],
+        [64.0, 64.0, 0.0],
+        [64.0, 64.0, 14.0],
+        [64.0, 0.0, 14.0],
+        [0.25, 0.27, 0.31],
+        true,
+    );
+    b.add_quad(
+        [0.0, 64.0, 0.0],
+        [0.0, 0.0, 0.0],
+        [0.0, 0.0, 14.0],
+        [0.0, 64.0, 14.0],
+        [0.25, 0.27, 0.31],
+        true,
+    );
 
     // 2. Ground Floor (z = 0) with center opening
     b.add_floor(0.0, 0.0, 20.0, 64.0, 0.0, [0.32, 0.34, 0.36], true);
@@ -551,10 +604,38 @@ pub fn create_procedural_facility_3d(info: MapInfo) -> World3D {
     // 3. Lower Coolant Pit (z = -5)
     b.add_floor(20.0, 20.0, 44.0, 44.0, -5.0, [0.18, 0.22, 0.26], true);
     // Pit walls facing inward into pit
-    b.add_quad([20.0, 20.0, -5.0], [44.0, 20.0, -5.0], [44.0, 20.0, 0.0], [20.0, 20.0, 0.0], [0.28, 0.30, 0.34], true);
-    b.add_quad([44.0, 44.0, -5.0], [20.0, 44.0, -5.0], [20.0, 44.0, 0.0], [44.0, 44.0, 0.0], [0.28, 0.30, 0.34], true);
-    b.add_quad([44.0, 20.0, -5.0], [44.0, 44.0, -5.0], [44.0, 44.0, 0.0], [44.0, 20.0, 0.0], [0.28, 0.30, 0.34], true);
-    b.add_quad([20.0, 44.0, -5.0], [20.0, 20.0, -5.0], [20.0, 20.0, 0.0], [20.0, 44.0, 0.0], [0.28, 0.30, 0.34], true);
+    b.add_quad(
+        [20.0, 20.0, -5.0],
+        [44.0, 20.0, -5.0],
+        [44.0, 20.0, 0.0],
+        [20.0, 20.0, 0.0],
+        [0.28, 0.30, 0.34],
+        true,
+    );
+    b.add_quad(
+        [44.0, 44.0, -5.0],
+        [20.0, 44.0, -5.0],
+        [20.0, 44.0, 0.0],
+        [44.0, 44.0, 0.0],
+        [0.28, 0.30, 0.34],
+        true,
+    );
+    b.add_quad(
+        [44.0, 20.0, -5.0],
+        [44.0, 44.0, -5.0],
+        [44.0, 44.0, 0.0],
+        [44.0, 20.0, 0.0],
+        [0.28, 0.30, 0.34],
+        true,
+    );
+    b.add_quad(
+        [20.0, 44.0, -5.0],
+        [20.0, 20.0, -5.0],
+        [20.0, 20.0, 0.0],
+        [20.0, 44.0, 0.0],
+        [0.28, 0.30, 0.34],
+        true,
+    );
 
     // Ramps into Pit
     b.add_ramp(28.0, 14.0, 0.0, 36.0, 20.0, -5.0, [0.42, 0.38, 0.32]);
@@ -585,23 +666,107 @@ pub fn create_procedural_facility_3d(info: MapInfo) -> World3D {
     b.add_box(38.0, 40.0, 0.0, 40.0, 42.0, 6.0, [0.25, 0.28, 0.32]);
 
     let spawns = vec![
-        SpawnPoint { x: 10.0, y: 8.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 4.0, z: 6.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 54.0, y: 8.0, z: 0.0, yaw: 315.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 10.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 10.0, y: 56.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 60.0, z: 6.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 54.0, y: 56.0, z: 0.0, yaw: 225.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 54.0, z: 0.0, yaw: 180.0, team: 1 },
+        SpawnPoint {
+            x: 10.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 4.0,
+            z: 6.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 54.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 315.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 10.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 60.0,
+            z: 6.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 54.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 225.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 54.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "ammo_assault".into(), x: 32.0, y: 32.0, z: 6.0 },
-        ItemRow { id: 2, kind: "armour".into(), x: 32.0, y: 32.0, z: -5.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 8.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 4, kind: "health".into(), x: 56.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 5, kind: "ammo_sniper".into(), x: 4.0, y: 4.0, z: 6.0 },
-        ItemRow { id: 6, kind: "ammo_sniper".into(), x: 60.0, y: 60.0, z: 6.0 },
+        ItemRow {
+            id: 1,
+            kind: "ammo_assault".into(),
+            x: 32.0,
+            y: 32.0,
+            z: 6.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "armour".into(),
+            x: 32.0,
+            y: 32.0,
+            z: -5.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 8.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "health".into(),
+            x: 56.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "ammo_sniper".into(),
+            x: 4.0,
+            y: 4.0,
+            z: 6.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_sniper".into(),
+            x: 60.0,
+            y: 60.0,
+            z: 6.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -639,10 +804,38 @@ pub fn create_procedural_junk_flea_3d(info: MapInfo) -> World3D {
     let mut b = FacilityBuilder::new();
 
     // 1. Perimeter Concrete/Steel Walls (height = 14)
-    b.add_quad([4.0, 4.0, 0.0], [60.0, 4.0, 0.0], [60.0, 4.0, 14.0], [4.0, 4.0, 14.0], [0.24, 0.22, 0.20], true); // South
-    b.add_quad([60.0, 60.0, 0.0], [4.0, 60.0, 0.0], [4.0, 60.0, 14.0], [60.0, 60.0, 14.0], [0.24, 0.22, 0.20], true); // North
-    b.add_quad([60.0, 4.0, 0.0], [60.0, 60.0, 0.0], [60.0, 60.0, 14.0], [60.0, 4.0, 14.0], [0.26, 0.24, 0.22], true); // East
-    b.add_quad([4.0, 60.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 14.0], [4.0, 60.0, 14.0], [0.26, 0.24, 0.22], true); // West
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [60.0, 4.0, 0.0],
+        [60.0, 4.0, 14.0],
+        [4.0, 4.0, 14.0],
+        [0.24, 0.22, 0.20],
+        true,
+    ); // South
+    b.add_quad(
+        [60.0, 60.0, 0.0],
+        [4.0, 60.0, 0.0],
+        [4.0, 60.0, 14.0],
+        [60.0, 60.0, 14.0],
+        [0.24, 0.22, 0.20],
+        true,
+    ); // North
+    b.add_quad(
+        [60.0, 4.0, 0.0],
+        [60.0, 60.0, 0.0],
+        [60.0, 60.0, 14.0],
+        [60.0, 4.0, 14.0],
+        [0.26, 0.24, 0.22],
+        true,
+    ); // East
+    b.add_quad(
+        [4.0, 60.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 14.0],
+        [4.0, 60.0, 14.0],
+        [0.26, 0.24, 0.22],
+        true,
+    ); // West
 
     // 2. Ground Floor (z = 0) with Trench cutouts at x in [16..22] and [42..48], y in [20..44]
     b.add_floor(4.0, 4.0, 16.0, 60.0, 0.0, [0.35, 0.33, 0.30], true); // West strip
@@ -658,16 +851,44 @@ pub fn create_procedural_junk_flea_3d(info: MapInfo) -> World3D {
     // 3. Subterranean Trenches (z = -2.0)
     // West Trench
     b.add_floor(16.0, 20.0, 22.0, 44.0, -2.0, [0.20, 0.18, 0.16], true);
-    b.add_quad([16.0, 20.0, -2.0], [16.0, 44.0, -2.0], [16.0, 44.0, 0.0], [16.0, 20.0, 0.0], [0.28, 0.26, 0.24], true);
-    b.add_quad([22.0, 44.0, -2.0], [22.0, 20.0, -2.0], [22.0, 20.0, 0.0], [22.0, 44.0, 0.0], [0.28, 0.26, 0.24], true);
+    b.add_quad(
+        [16.0, 20.0, -2.0],
+        [16.0, 44.0, -2.0],
+        [16.0, 44.0, 0.0],
+        [16.0, 20.0, 0.0],
+        [0.28, 0.26, 0.24],
+        true,
+    );
+    b.add_quad(
+        [22.0, 44.0, -2.0],
+        [22.0, 20.0, -2.0],
+        [22.0, 20.0, 0.0],
+        [22.0, 44.0, 0.0],
+        [0.28, 0.26, 0.24],
+        true,
+    );
     // Ramps into West Trench
     b.add_ramp(16.0, 14.0, 0.0, 22.0, 20.0, -2.0, [0.40, 0.36, 0.32]);
     b.add_ramp(16.0, 44.0, -2.0, 22.0, 50.0, 0.0, [0.40, 0.36, 0.32]);
 
     // East Trench
     b.add_floor(42.0, 20.0, 48.0, 44.0, -2.0, [0.20, 0.18, 0.16], true);
-    b.add_quad([42.0, 20.0, -2.0], [42.0, 44.0, -2.0], [42.0, 44.0, 0.0], [42.0, 20.0, 0.0], [0.28, 0.26, 0.24], true);
-    b.add_quad([48.0, 44.0, -2.0], [48.0, 20.0, -2.0], [48.0, 20.0, 0.0], [48.0, 44.0, 0.0], [0.28, 0.26, 0.24], true);
+    b.add_quad(
+        [42.0, 20.0, -2.0],
+        [42.0, 44.0, -2.0],
+        [42.0, 44.0, 0.0],
+        [42.0, 20.0, 0.0],
+        [0.28, 0.26, 0.24],
+        true,
+    );
+    b.add_quad(
+        [48.0, 44.0, -2.0],
+        [48.0, 20.0, -2.0],
+        [48.0, 20.0, 0.0],
+        [48.0, 44.0, 0.0],
+        [0.28, 0.26, 0.24],
+        true,
+    );
     // Ramps into East Trench
     b.add_ramp(42.0, 14.0, 0.0, 48.0, 20.0, -2.0, [0.40, 0.36, 0.32]);
     b.add_ramp(42.0, 44.0, -2.0, 48.0, 50.0, 0.0, [0.40, 0.36, 0.32]);
@@ -675,7 +896,7 @@ pub fn create_procedural_junk_flea_3d(info: MapInfo) -> World3D {
     // 4. Large Shipping Containers (z in [0, 3.2])
     b.add_box(26.0, 20.0, 0.0, 38.0, 26.0, 3.2, [0.22, 0.38, 0.52]); // Center South Blue Container
     b.add_box(26.0, 38.0, 0.0, 38.0, 44.0, 3.2, [0.55, 0.25, 0.22]); // Center North Red Container
-    b.add_box(8.0, 24.0, 0.0, 14.0, 40.0, 3.2, [0.38, 0.40, 0.30]);  // West Khaki Container
+    b.add_box(8.0, 24.0, 0.0, 14.0, 40.0, 3.2, [0.38, 0.40, 0.30]); // West Khaki Container
     b.add_box(50.0, 24.0, 0.0, 56.0, 40.0, 3.2, [0.58, 0.36, 0.20]); // East Weathered Orange Container
 
     // 5. Tactical Crates & Cover
@@ -696,27 +917,135 @@ pub fn create_procedural_junk_flea_3d(info: MapInfo) -> World3D {
     b.add_box(33.0, 42.0, 0.0, 35.0, 44.0, 6.4, [0.26, 0.28, 0.30]);
 
     let spawns = vec![
-        SpawnPoint { x: 16.0, y: 12.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 48.0, y: 12.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 10.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 15.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 16.0, y: 52.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 48.0, y: 52.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 54.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 49.0, z: 0.0, yaw: 180.0, team: 1 },
+        SpawnPoint {
+            x: 16.0,
+            y: 12.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 48.0,
+            y: 12.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 15.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 16.0,
+            y: 52.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 48.0,
+            y: 52.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 54.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 49.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "armour".into(), x: 32.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 19.0, y: 32.0, z: -2.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 45.0, y: 32.0, z: -2.0 },
-        ItemRow { id: 4, kind: "ammo_assault".into(), x: 22.0, y: 12.0, z: 0.0 },
-        ItemRow { id: 5, kind: "ammo_assault".into(), x: 42.0, y: 12.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_sniper".into(), x: 22.0, y: 52.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_sniper".into(), x: 42.0, y: 52.0, z: 0.0 },
-        ItemRow { id: 8, kind: "grenade".into(), x: 12.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 52.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 10, kind: "armour".into(), x: 32.0, y: 20.0, z: 0.0 },
+        ItemRow {
+            id: 1,
+            kind: "armour".into(),
+            x: 32.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 19.0,
+            y: 32.0,
+            z: -2.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 45.0,
+            y: 32.0,
+            z: -2.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "ammo_assault".into(),
+            x: 22.0,
+            y: 12.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "ammo_assault".into(),
+            x: 42.0,
+            y: 12.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_sniper".into(),
+            x: 22.0,
+            y: 52.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_sniper".into(),
+            x: 42.0,
+            y: 52.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "grenade".into(),
+            x: 12.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 52.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "armour".into(),
+            x: 32.0,
+            y: 20.0,
+            z: 0.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -793,10 +1122,38 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     let col_monitor_screen = [0.22, 0.38, 0.48];
 
     // 1. Perimeter Walls (64x64 bounds, height = 14)
-    b.add_quad([4.0, 4.0, 0.0], [60.0, 4.0, 0.0], [60.0, 4.0, 14.0], [4.0, 4.0, 14.0], col_perimeter, true); // South street
-    b.add_quad([60.0, 60.0, 0.0], [4.0, 60.0, 0.0], [4.0, 60.0, 14.0], [60.0, 60.0, 14.0], col_perimeter, true); // North rear
-    b.add_quad([60.0, 4.0, 0.0], [60.0, 60.0, 0.0], [60.0, 60.0, 14.0], [60.0, 4.0, 14.0], [0.26, 0.27, 0.30], true); // East
-    b.add_quad([4.0, 60.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 14.0], [4.0, 60.0, 14.0], [0.26, 0.27, 0.30], true); // West
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [60.0, 4.0, 0.0],
+        [60.0, 4.0, 14.0],
+        [4.0, 4.0, 14.0],
+        col_perimeter,
+        true,
+    ); // South street
+    b.add_quad(
+        [60.0, 60.0, 0.0],
+        [4.0, 60.0, 0.0],
+        [4.0, 60.0, 14.0],
+        [60.0, 60.0, 14.0],
+        col_perimeter,
+        true,
+    ); // North rear
+    b.add_quad(
+        [60.0, 4.0, 0.0],
+        [60.0, 60.0, 0.0],
+        [60.0, 60.0, 14.0],
+        [60.0, 4.0, 14.0],
+        [0.26, 0.27, 0.30],
+        true,
+    ); // East
+    b.add_quad(
+        [4.0, 60.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 14.0],
+        [4.0, 60.0, 14.0],
+        [0.26, 0.27, 0.30],
+        true,
+    ); // West
 
     // 2. Ground Floors (Street Asphalt vs Bank Marble Floor)
     // Street asphalt (y: 4.0..18.0)
@@ -818,13 +1175,40 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // Street lamps
     for lx in [12.0, 52.0] {
         b.add_cylinder(lx, 6.0, 0.0, 5.5, 0.12, 8, [0.22, 0.24, 0.22], false);
-        b.add_box_ex(lx - 0.2, 5.8, 5.3, lx + 0.2, 7.5, 5.6, [0.22, 0.24, 0.22], false);
-        b.add_box_ex(lx - 0.35, 7.0, 5.0, lx + 0.35, 7.6, 5.4, col_chdr_lamp, false);
+        b.add_box_ex(
+            lx - 0.2,
+            5.8,
+            5.3,
+            lx + 0.2,
+            7.5,
+            5.6,
+            [0.22, 0.24, 0.22],
+            false,
+        );
+        b.add_box_ex(
+            lx - 0.35,
+            7.0,
+            5.0,
+            lx + 0.35,
+            7.6,
+            5.4,
+            col_chdr_lamp,
+            false,
+        );
     }
     // Red fire hydrants
     for hx in [8.0, 54.0] {
         b.add_cylinder(hx, 13.0, 0.0, 0.85, 0.22, 8, [0.85, 0.15, 0.15], true);
-        b.add_box_ex(hx - 0.35, 12.8, 0.45, hx + 0.35, 13.2, 0.65, [0.85, 0.15, 0.15], false);
+        b.add_box_ex(
+            hx - 0.35,
+            12.8,
+            0.45,
+            hx + 0.35,
+            13.2,
+            0.65,
+            [0.85, 0.15, 0.15],
+            false,
+        );
     }
     // Sidewalk tree planters with lush green hedges (soft tactical cover)
     for px in [14.0, 48.0] {
@@ -866,8 +1250,20 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // Entrance Stone Canopy (Key Skill Jump platform at z = 4.2..4.8)
     b.add_box(25.0, 15.0, 4.2, 39.0, 18.5, 4.8, [0.68, 0.66, 0.62]);
     // Classical Triangular Pediment / Gable above entrance canopy
-    b.add_triangle([24.0, 17.8, 4.8], [40.0, 17.8, 4.8], [32.0, 17.8, 8.2], col_facade, true);
-    b.add_triangle([40.0, 18.2, 4.8], [24.0, 18.2, 4.8], [32.0, 18.2, 8.2], col_facade, true);
+    b.add_triangle(
+        [24.0, 17.8, 4.8],
+        [40.0, 17.8, 4.8],
+        [32.0, 17.8, 8.2],
+        col_facade,
+        true,
+    );
+    b.add_triangle(
+        [40.0, 18.2, 4.8],
+        [24.0, 18.2, 4.8],
+        [32.0, 18.2, 8.2],
+        col_facade,
+        true,
+    );
     // Gold embossed bank architrave banner
     b.add_box_ex(26.0, 17.6, 5.0, 38.0, 17.8, 5.8, col_brass, false);
 
@@ -880,10 +1276,28 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // Armored SWAT / Cash Van (Hood = 1.5, Roof = 2.8)
     b.add_box(18.0, 10.0, 0.0, 22.0, 12.5, 1.5, col_swat_navy); // Hood
     b.add_box(18.0, 12.5, 0.0, 22.0, 16.0, 2.8, [0.12, 0.16, 0.24]); // Cab & Roof
-    // Van wheels
+                                                                     // Van wheels
     for wy in [11.0, 14.5] {
-        b.add_box_ex(17.6, wy, 0.0, 18.0, wy + 1.2, 0.75, [0.08, 0.08, 0.09], true);
-        b.add_box_ex(22.0, wy, 0.0, 22.4, wy + 1.2, 0.75, [0.08, 0.08, 0.09], true);
+        b.add_box_ex(
+            17.6,
+            wy,
+            0.0,
+            18.0,
+            wy + 1.2,
+            0.75,
+            [0.08, 0.08, 0.09],
+            true,
+        );
+        b.add_box_ex(
+            22.0,
+            wy,
+            0.0,
+            22.4,
+            wy + 1.2,
+            0.75,
+            [0.08, 0.08, 0.09],
+            true,
+        );
     }
     // Van smoked windshield
     b.add_box_ex(18.2, 12.4, 1.5, 21.8, 12.7, 2.4, [0.22, 0.32, 0.42], false);
@@ -907,16 +1321,51 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // 4 Grand Marble Pillars in Lobby
     for (px, py) in [(22.0, 24.0), (40.0, 24.0), (22.0, 40.0), (40.0, 40.0)] {
         b.add_box(px, py, 0.0, px + 2.0, py + 2.0, 0.8, col_column_base);
-        b.add_cylinder(px + 1.0, py + 1.0, 0.8, 12.5, 0.88, 12, col_column_shaft, true);
-        b.add_box(px - 0.2, py - 0.2, 12.5, px + 2.2, py + 2.2, 14.0, col_column_base);
+        b.add_cylinder(
+            px + 1.0,
+            py + 1.0,
+            0.8,
+            12.5,
+            0.88,
+            12,
+            col_column_shaft,
+            true,
+        );
+        b.add_box(
+            px - 0.2,
+            py - 0.2,
+            12.5,
+            px + 2.2,
+            py + 2.2,
+            14.0,
+            col_column_base,
+        );
     }
 
     // Classical Coffered Ceiling Beams (creates grand banking hall depth)
     for bx in [22.0, 32.0, 42.0] {
-        b.add_box_ex(bx - 0.4, 18.0, 13.0, bx + 0.4, 46.0, 14.0, col_ceiling_beam, false);
+        b.add_box_ex(
+            bx - 0.4,
+            18.0,
+            13.0,
+            bx + 0.4,
+            46.0,
+            14.0,
+            col_ceiling_beam,
+            false,
+        );
     }
     for by in [24.0, 32.0, 40.0] {
-        b.add_box_ex(4.0, by - 0.4, 13.0, 60.0, by + 0.4, 14.0, col_ceiling_beam, false);
+        b.add_box_ex(
+            4.0,
+            by - 0.4,
+            13.0,
+            60.0,
+            by + 0.4,
+            14.0,
+            col_ceiling_beam,
+            false,
+        );
     }
 
     // Grand Central Chandelier
@@ -937,7 +1386,16 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // 4 Teller Computer Terminals on counter
     for tx in [29.0, 30.5, 33.0, 34.5] {
         b.add_box_ex(tx, 33.2, 1.45, tx + 0.6, 33.6, 1.95, col_monitor, false);
-        b.add_box_ex(tx + 0.05, 33.15, 1.5, tx + 0.55, 33.2, 1.9, col_monitor_screen, false);
+        b.add_box_ex(
+            tx + 0.05,
+            33.15,
+            1.5,
+            tx + 0.55,
+            33.2,
+            1.9,
+            col_monitor_screen,
+            false,
+        );
     }
 
     // Customer Queue Stanchions (Polished brass posts with crimson velvet ropes)
@@ -950,13 +1408,23 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // Center Customer Island Writing Desks
     for dx in [23.0, 39.0] {
         b.add_box(dx, 27.5, 0.0, dx + 2.0, 29.5, 1.0, col_mahogany);
-        b.add_box_ex(dx + 0.2, 28.0, 1.0, dx + 1.8, 29.0, 1.15, col_brass, false); // slip tray
+        b.add_box_ex(dx + 0.2, 28.0, 1.0, dx + 1.8, 29.0, 1.15, col_brass, false);
+        // slip tray
     }
 
     // Free-standing Indoor ATM Kiosks along west wall
     for ay in [26.0, 34.0] {
         b.add_box(4.8, ay, 0.0, 6.2, ay + 1.4, 2.1, col_steel);
-        b.add_box_ex(6.0, ay + 0.2, 1.2, 6.25, ay + 1.2, 1.8, col_atm_screen, false);
+        b.add_box_ex(
+            6.0,
+            ay + 0.2,
+            1.2,
+            6.25,
+            ay + 1.2,
+            1.8,
+            col_atm_screen,
+            false,
+        );
         b.add_box_ex(4.8, ay, 2.0, 6.2, ay + 1.4, 2.3, col_atm_blue, false);
     }
 
@@ -980,8 +1448,8 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     b.add_floor(15.5, 38.0, 18.5, 45.0, 5.01, col_carpet, false); // Royal burgundy runner
     b.add_box(19.8, 38.0, 5.0, 20.2, 45.0, 6.1, col_brass); // Brass railing
     b.add_box_ex(19.9, 38.0, 5.2, 20.1, 45.0, 6.0, col_glass, false); // Glass balustrade
-    b.add_ramp(14.0, 32.0, 0.0, 18.0, 38.0, 5.0, [0.48, 0.44, 0.40]);  // West stairs
-    // Fire escape connection to exterior
+    b.add_ramp(14.0, 32.0, 0.0, 18.0, 38.0, 5.0, [0.48, 0.44, 0.40]); // West stairs
+                                                                      // Fire escape connection to exterior
     b.add_box(14.0, 18.0, 4.8, 18.0, 22.0, 5.0, [0.35, 0.33, 0.30]);
 
     // East Balcony & Railing
@@ -989,7 +1457,7 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     b.add_floor(45.5, 38.0, 48.5, 45.0, 5.01, col_carpet, false);
     b.add_box(43.8, 38.0, 5.0, 44.2, 45.0, 6.1, col_brass); // Brass railing
     b.add_box_ex(43.9, 38.0, 5.2, 44.1, 45.0, 6.0, col_glass, false);
-    b.add_ramp(46.0, 32.0, 0.0, 50.0, 38.0, 5.0, [0.48, 0.44, 0.40]);  // East stairs
+    b.add_ramp(46.0, 32.0, 0.0, 50.0, 38.0, 5.0, [0.48, 0.44, 0.40]); // East stairs
 
     // 7. Dividing Wall between Lobby and Rear Bank (y: 46.0..49.0)
     b.add_box(4.0, 46.0, 0.0, 10.0, 49.0, 14.0, [0.50, 0.48, 0.45]);
@@ -1000,7 +1468,16 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     // Security Surveillance Desk in security checkpoint
     b.add_box(32.0, 46.5, 0.0, 35.5, 48.5, 1.1, col_steel);
     b.add_box_ex(32.2, 47.0, 1.1, 35.3, 47.4, 1.8, col_monitor, false);
-    b.add_box_ex(32.3, 47.35, 1.15, 35.2, 47.4, 1.75, col_monitor_screen, false);
+    b.add_box_ex(
+        32.3,
+        47.35,
+        1.15,
+        35.2,
+        47.4,
+        1.75,
+        col_monitor_screen,
+        false,
+    );
 
     // 8. The Vault (Site A - x: 40.0..60.0, y: 49.0..60.0)
     b.add_box(39.0, 49.0, 0.0, 41.0, 58.0, 10.0, col_steel);
@@ -1010,7 +1487,7 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
 
     // Massive Round Vault Blast Door (semi-open portal)
     b.add_box(46.5, 48.5, 0.0, 50.5, 49.5, 7.5, col_steel); // Main door block for collision
-    // Circular door detail
+                                                            // Circular door detail
     b.add_cylinder(48.5, 49.0, 1.0, 6.5, 2.0, 12, col_steel_bright, false);
     // Central 4-spoke handwheel & lock mechanism
     b.add_cylinder(48.5, 48.6, 3.2, 4.2, 0.55, 8, col_brass, false);
@@ -1022,12 +1499,21 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     b.add_box(41.0, 56.5, 0.0, 56.5, 58.0, 8.0, col_steel_bright);
     // Locker face rows detail
     for lz in [1.5, 3.0, 4.5, 6.0] {
-        b.add_box_ex(41.5, 56.4, lz, 56.0, 56.5, lz + 0.1, [0.25, 0.27, 0.30], false);
+        b.add_box_ex(
+            41.5,
+            56.4,
+            lz,
+            56.0,
+            56.5,
+            lz + 0.1,
+            [0.25, 0.27, 0.30],
+            false,
+        );
     }
 
     // Cash & Gold Bullion Pallets (Cover inside Vault)
     b.add_box(44.0, 53.0, 0.0, 47.0, 56.0, 1.8, col_gold); // Gold bullion pallets
-    // Stepped gold pyramid effect
+                                                           // Stepped gold pyramid effect
     b.add_box_ex(44.3, 53.3, 1.8, 46.7, 55.7, 2.3, col_gold, false);
 
     // Wire-Mesh Money Carts with Stacks of Green Currency
@@ -1046,33 +1532,141 @@ pub fn create_procedural_bank_3d(info: MapInfo) -> World3D {
     b.add_box(14.0, 51.0, 0.0, 18.0, 54.0, 1.2, col_mahogany);
     b.add_box_ex(15.2, 52.0, 1.2, 16.8, 53.0, 1.6, col_monitor, false); // Manager's PC
     b.add_box(13.0, 52.0, 0.0, 14.0, 53.5, 1.4, col_leather); // Executive chair
-    // Breakroom table & water cooler
+                                                              // Breakroom table & water cooler
     b.add_box(26.0, 51.0, 0.0, 30.0, 54.0, 1.1, [0.45, 0.40, 0.35]);
     b.add_cylinder(31.0, 53.0, 0.0, 1.0, 0.3, 8, [0.90, 0.90, 0.90], true); // Water cooler base
     b.add_cylinder(31.0, 53.0, 1.0, 1.7, 0.26, 8, col_atm_screen, false); // Blue water bottle
 
     let spawns = vec![
-        SpawnPoint { x: 12.0, y: 8.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 24.0, y: 8.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 36.0, y: 8.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 48.0, y: 8.0, z: 0.0, yaw: 0.0, team: 0 },
-        SpawnPoint { x: 10.0, y: 55.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 20.0, y: 55.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 55.0, z: 0.0, yaw: 180.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 51.0, z: 0.0, yaw: 180.0, team: 1 },
+        SpawnPoint {
+            x: 12.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 24.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 48.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 0.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 10.0,
+            y: 55.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 20.0,
+            y: 55.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 55.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 51.0,
+            z: 0.0,
+            yaw: 180.0,
+            team: 1,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 10.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 54.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 10.0, y: 51.0, z: 0.0 },
-        ItemRow { id: 4, kind: "armour".into(), x: 32.0, y: 28.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 52.0, y: 53.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 20.0, y: 11.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 44.0, y: 12.0, z: 0.0 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 16.0, y: 40.0, z: 5.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 32.0, y: 22.0, z: 0.0 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 52.0, y: 28.0, z: 0.0 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 10.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 54.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 10.0,
+            y: 51.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 32.0,
+            y: 28.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 52.0,
+            y: 53.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 20.0,
+            y: 11.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 44.0,
+            y: 12.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 16.0,
+            y: 40.0,
+            z: 5.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 32.0,
+            y: 22.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 52.0,
+            y: 28.0,
+            z: 0.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -1156,10 +1750,38 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     let col_dumpster_green = [0.15, 0.35, 0.20];
 
     // 1. Perimeter Boundary Walls (56x56 bounds: 4.0..60.0, height = 14.0m)
-    b.add_quad([4.0, 4.0, 0.0], [60.0, 4.0, 0.0], [60.0, 4.0, 14.0], [4.0, 4.0, 14.0], col_concrete, true);
-    b.add_quad([60.0, 60.0, 0.0], [4.0, 60.0, 0.0], [4.0, 60.0, 14.0], [60.0, 60.0, 14.0], col_concrete, true);
-    b.add_quad([60.0, 4.0, 0.0], [60.0, 60.0, 0.0], [60.0, 60.0, 14.0], [60.0, 4.0, 14.0], [0.30, 0.32, 0.35], true);
-    b.add_quad([4.0, 60.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 14.0], [4.0, 60.0, 14.0], [0.30, 0.32, 0.35], true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [60.0, 4.0, 0.0],
+        [60.0, 4.0, 14.0],
+        [4.0, 4.0, 14.0],
+        col_concrete,
+        true,
+    );
+    b.add_quad(
+        [60.0, 60.0, 0.0],
+        [4.0, 60.0, 0.0],
+        [4.0, 60.0, 14.0],
+        [60.0, 60.0, 14.0],
+        col_concrete,
+        true,
+    );
+    b.add_quad(
+        [60.0, 4.0, 0.0],
+        [60.0, 60.0, 0.0],
+        [60.0, 60.0, 14.0],
+        [60.0, 4.0, 14.0],
+        [0.30, 0.32, 0.35],
+        true,
+    );
+    b.add_quad(
+        [4.0, 60.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 14.0],
+        [4.0, 60.0, 14.0],
+        [0.30, 0.32, 0.35],
+        true,
+    );
 
     // 2. Outside Street & Sidewalks (Human-scale 0.18m curb)
     // Road asphalt (y: 8.5..21.0, x: 4.0..60.0)
@@ -1174,10 +1796,28 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     }
     // Cast-iron storm drain catch basins along the curb gutter
     for dx in [13.0, 25.0, 37.0] {
-        b.add_box_ex(dx, 8.6, 0.005, dx + 1.2, 9.2, 0.015, [0.10, 0.10, 0.11], false);
+        b.add_box_ex(
+            dx,
+            8.6,
+            0.005,
+            dx + 1.2,
+            9.2,
+            0.015,
+            [0.10, 0.10, 0.11],
+            false,
+        );
         for bar in 0..4 {
             let bx = dx + 0.15 + (bar as f32) * 0.25;
-            b.add_box_ex(bx, 8.65, 0.015, bx + 0.1, 9.15, 0.02, [0.25, 0.26, 0.28], false);
+            b.add_box_ex(
+                bx,
+                8.65,
+                0.015,
+                bx + 0.1,
+                9.15,
+                0.02,
+                [0.25, 0.26, 0.28],
+                false,
+            );
         }
     }
     // Cast-iron circular manhole cover in street
@@ -1187,7 +1827,7 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     // South sidewalk (CT spawn curb at z = 0.18m)
     b.add_box(4.0, 4.0, 0.0, 60.0, 8.5, 0.18, col_concrete);
     b.add_box(4.0, 8.35, 0.0, 60.0, 8.5, 0.19, col_concrete_dark); // Curb edge
-    // North sidewalk (Warehouse apron curb at z = 0.18m)
+                                                                   // North sidewalk (Warehouse apron curb at z = 0.18m)
     b.add_box(4.0, 21.0, 0.0, 46.0, 22.0, 0.18, col_concrete);
     b.add_box(4.0, 21.0, 0.0, 46.0, 21.15, 0.19, col_concrete_dark);
     // Smooth pedestrian curb cut ramps for seamless movement
@@ -1236,7 +1876,7 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
         b.add_cylinder(wx, 12.75, 0.0, 0.76, 0.38, 10, col_rubber, true);
         b.add_cylinder(wx, 12.65, 0.15, 0.61, 0.23, 8, col_chrome, false);
         b.add_cylinder(wx, 12.63, 0.34, 0.42, 0.08, 6, [0.15, 0.15, 0.16], false); // Lug hub
-        // Right wheels (y ~ 15.25)
+                                                                                   // Right wheels (y ~ 15.25)
         b.add_cylinder(wx, 15.25, 0.0, 0.76, 0.38, 10, col_rubber, true);
         b.add_cylinder(wx, 15.35, 0.15, 0.61, 0.23, 8, col_chrome, false);
         b.add_cylinder(wx, 15.37, 0.34, 0.42, 0.08, 6, [0.15, 0.15, 0.16], false);
@@ -1254,40 +1894,103 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     b.add_box(24.85, 13.0, 0.55, 25.15, 13.2, 1.15, [0.12, 0.13, 0.14]); // Upright push bars
     b.add_box(24.85, 14.8, 0.55, 25.15, 15.0, 1.15, [0.12, 0.13, 0.14]);
     b.add_box(24.88, 13.0, 1.05, 25.12, 15.0, 1.15, [0.12, 0.13, 0.14]); // Crossbar
-    // Front hood with beveled nose
+                                                                         // Front hood with beveled nose
     b.add_box(23.2, 13.0, 0.5, 24.8, 15.0, 1.3, col_swat_navy);
-    b.add_box_ex(24.4, 13.4, 1.31, 24.7, 14.6, 1.33, [0.08, 0.08, 0.09], false); // Hood air vent
-    // Headlights and amber turn indicators
+    b.add_box_ex(
+        24.4,
+        13.4,
+        1.31,
+        24.7,
+        14.6,
+        1.33,
+        [0.08, 0.08, 0.09],
+        false,
+    ); // Hood air vent
+       // Headlights and amber turn indicators
     b.add_box(24.81, 13.1, 0.75, 24.85, 13.5, 0.95, [0.95, 0.95, 0.75]);
     b.add_box(24.81, 13.52, 0.78, 24.84, 13.7, 0.92, [0.95, 0.65, 0.10]);
     b.add_box(24.81, 14.5, 0.75, 24.85, 14.9, 0.95, [0.95, 0.95, 0.75]);
     b.add_box(24.81, 14.3, 0.78, 24.84, 14.48, 0.92, [0.95, 0.65, 0.10]);
     // Slanted windshield with black rubber gasket frame
     b.add_box_ex(22.7, 13.1, 1.3, 23.2, 14.9, 1.9, col_glass, false);
-    b.add_box_ex(22.68, 13.08, 1.28, 23.22, 14.92, 1.32, [0.08, 0.08, 0.09], false); // Gasket bottom
-    // Protruding side mirrors
+    b.add_box_ex(
+        22.68,
+        13.08,
+        1.28,
+        23.22,
+        14.92,
+        1.32,
+        [0.08, 0.08, 0.09],
+        false,
+    ); // Gasket bottom
+       // Protruding side mirrors
     b.add_box_ex(23.0, 12.5, 1.5, 23.2, 12.9, 1.7, [0.08, 0.08, 0.09], false);
     b.add_box_ex(23.0, 15.1, 1.5, 23.2, 15.5, 1.7, [0.08, 0.08, 0.09], false);
 
     // Armored Cab and Troop Compartment
     b.add_box(19.2, 12.9, 0.5, 22.7, 15.1, 2.5, col_swat_navy);
     // Rear twin doors: vertical divide seam and handle
-    b.add_box_ex(19.18, 13.98, 0.6, 19.21, 14.02, 2.3, [0.08, 0.08, 0.09], false); // Door divide seam
+    b.add_box_ex(
+        19.18,
+        13.98,
+        0.6,
+        19.21,
+        14.02,
+        2.3,
+        [0.08, 0.08, 0.09],
+        false,
+    ); // Door divide seam
     b.add_box_ex(19.15, 13.85, 1.2, 19.20, 13.95, 1.3, col_chrome, false); // Door latch
     b.add_box_ex(19.18, 13.2, 1.5, 19.21, 13.8, 1.9, col_glass_dark, false); // Rear window slits
     b.add_box_ex(19.18, 14.2, 1.5, 19.21, 14.8, 1.9, col_glass_dark, false);
     // Rear diamond-plate step bumper
     b.add_box(18.8, 12.8, 0.25, 19.2, 15.2, 0.52, [0.12, 0.13, 0.14]);
     // Rear taillight clusters
-    b.add_box_ex(19.18, 12.95, 0.7, 19.21, 13.15, 1.05, [0.88, 0.10, 0.10], false);
-    b.add_box_ex(19.18, 14.85, 0.7, 19.21, 15.05, 1.05, [0.88, 0.10, 0.10], false);
+    b.add_box_ex(
+        19.18,
+        12.95,
+        0.7,
+        19.21,
+        13.15,
+        1.05,
+        [0.88, 0.10, 0.10],
+        false,
+    );
+    b.add_box_ex(
+        19.18,
+        14.85,
+        0.7,
+        19.21,
+        15.05,
+        1.05,
+        [0.88, 0.10, 0.10],
+        false,
+    );
 
     // Side windows and access door
     b.add_box_ex(21.8, 12.88, 1.6, 22.6, 12.92, 2.1, col_glass, false);
     b.add_box_ex(21.8, 15.08, 1.6, 22.6, 15.12, 2.1, col_glass, false);
     // White "SWAT / POLICE" side stripe panels
-    b.add_box_ex(19.8, 12.88, 1.1, 22.2, 12.91, 1.35, [0.92, 0.92, 0.95], false);
-    b.add_box_ex(19.8, 15.09, 1.1, 22.2, 15.12, 1.35, [0.92, 0.92, 0.95], false);
+    b.add_box_ex(
+        19.8,
+        12.88,
+        1.1,
+        22.2,
+        12.91,
+        1.35,
+        [0.92, 0.92, 0.95],
+        false,
+    );
+    b.add_box_ex(
+        19.8,
+        15.09,
+        1.1,
+        22.2,
+        15.12,
+        1.35,
+        [0.92, 0.92, 0.95],
+        false,
+    );
     // Roof Emergency Strobe Lightbar (Red & Blue flashing beacons)
     b.add_box(21.8, 13.2, 2.5, 22.4, 13.95, 2.72, [0.95, 0.08, 0.08]);
     b.add_box(21.8, 14.05, 2.5, 22.4, 14.8, 2.72, [0.08, 0.35, 0.95]);
@@ -1306,8 +2009,26 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     b.add_floor(46.0, 10.0, 60.0, 58.0, 0.0, col_gravel, true);
     // Parallel train rails
     for tx in [49.0, 55.0] {
-        b.add_box_ex(tx - 0.72, 10.0, 0.0, tx - 0.62, 58.0, 0.2, col_train_steel, false);
-        b.add_box_ex(tx + 0.62, 10.0, 0.0, tx + 0.72, 58.0, 0.2, col_train_steel, false);
+        b.add_box_ex(
+            tx - 0.72,
+            10.0,
+            0.0,
+            tx - 0.62,
+            58.0,
+            0.2,
+            col_train_steel,
+            false,
+        );
+        b.add_box_ex(
+            tx + 0.62,
+            10.0,
+            0.0,
+            tx + 0.72,
+            58.0,
+            0.2,
+            col_train_steel,
+            false,
+        );
     }
     // Freight Boxcar on East track (x: 53.5..56.5, y: 32.0..46.0, z: 0.36..3.8)
     b.add_box(53.5, 32.0, 0.36, 56.5, 46.0, 3.8, col_train_red);
@@ -1342,8 +2063,24 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
 
     // Exposed Structural Steel I-Beam Pilasters (Deep 3D shadows every bay)
     for &px in &[8.0, 14.0, 22.0, 30.0, 38.0, 46.0] {
-        b.add_box(px - 0.25, 21.38, 0.8, px + 0.25, 21.65, 9.0, col_warehouse_trim);
-        b.add_box(px - 0.35, 21.32, 0.0, px + 0.35, 21.68, 0.85, col_concrete_dark); // Base boot
+        b.add_box(
+            px - 0.25,
+            21.38,
+            0.8,
+            px + 0.25,
+            21.65,
+            9.0,
+            col_warehouse_trim,
+        );
+        b.add_box(
+            px - 0.35,
+            21.32,
+            0.0,
+            px + 0.35,
+            21.68,
+            0.85,
+            col_concrete_dark,
+        ); // Base boot
     }
 
     // Heavy Roof Parapet Cornice & Sheet Metal Coping Cap
@@ -1355,25 +2092,97 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
         // Window mullion grid
         for i in 1..4 {
             let mx = wx0 + (wx1 - wx0) * (i as f32) / 4.0;
-            b.add_box_ex(mx - 0.06, 21.50, 7.2, mx + 0.06, 21.60, 8.2, col_warehouse_trim, false);
+            b.add_box_ex(
+                mx - 0.06,
+                21.50,
+                7.2,
+                mx + 0.06,
+                21.60,
+                8.2,
+                col_warehouse_trim,
+                false,
+            );
         }
-        b.add_box_ex(wx0, 21.50, 7.68, wx1, 21.60, 7.74, col_warehouse_trim, false);
+        b.add_box_ex(
+            wx0,
+            21.50,
+            7.68,
+            wx1,
+            21.60,
+            7.74,
+            col_warehouse_trim,
+            false,
+        );
     }
 
     // --- Loading Bay 1 Fine Details ---
     // Overhead Roll-up Shutter Drum Profile (z: 3.6..4.1m, across x: 13.8..22.2)
-    b.add_box_ex(13.9, 21.35, 3.65, 22.1, 21.75, 4.05, col_warehouse_trim, false);
-    b.add_box_ex(13.9, 21.30, 3.75, 22.1, 21.80, 3.95, col_warehouse_trim, false);
-    b.add_box_ex(13.9, 21.40, 3.60, 22.1, 21.70, 4.10, col_warehouse_trim, false);
+    b.add_box_ex(
+        13.9,
+        21.35,
+        3.65,
+        22.1,
+        21.75,
+        4.05,
+        col_warehouse_trim,
+        false,
+    );
+    b.add_box_ex(
+        13.9,
+        21.30,
+        3.75,
+        22.1,
+        21.80,
+        3.95,
+        col_warehouse_trim,
+        false,
+    );
+    b.add_box_ex(
+        13.9,
+        21.40,
+        3.60,
+        22.1,
+        21.70,
+        4.10,
+        col_warehouse_trim,
+        false,
+    );
     // Hanging slatted curtain hood
-    b.add_box_ex(14.0, 21.54, 3.4, 22.0, 21.58, 3.8, [0.45, 0.47, 0.50], false);
+    b.add_box_ex(
+        14.0,
+        21.54,
+        3.4,
+        22.0,
+        21.58,
+        3.8,
+        [0.45, 0.47, 0.50],
+        false,
+    );
     // Yellow & black alternating chevron hazard frame on Bay 1 jambs
     b.add_box_ex(13.8, 21.50, 0.0, 14.0, 22.0, 3.8, col_hazard_yellow, false);
     b.add_box_ex(22.0, 21.50, 0.0, 22.2, 22.0, 3.8, col_hazard_yellow, false);
     for h in 0..6 {
         let hz = (h as f32) * 0.6;
-        b.add_box_ex(13.78, 21.48, hz, 14.02, 21.52, hz + 0.3, col_hazard_black, false);
-        b.add_box_ex(21.98, 21.48, hz, 22.22, 21.52, hz + 0.3, col_hazard_black, false);
+        b.add_box_ex(
+            13.78,
+            21.48,
+            hz,
+            14.02,
+            21.52,
+            hz + 0.3,
+            col_hazard_black,
+            false,
+        );
+        b.add_box_ex(
+            21.98,
+            21.48,
+            hz,
+            22.22,
+            21.52,
+            hz + 0.3,
+            col_hazard_black,
+            false,
+        );
     }
     // Heavy steel crash safety bollards in front of Bay 1
     b.add_cylinder(13.5, 20.8, 0.0, 1.1, 0.14, 10, col_hazard_yellow, true);
@@ -1385,10 +2194,28 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     b.add_box_ex(17.5, 20.9, 5.0, 18.5, 21.3, 5.3, col_lamp_glow, false);
 
     // Weathered Industrial Signboard ("ASSAULT LOGISTICS / BAY 1 & 2")
-    b.add_box_ex(15.5, 21.42, 5.6, 24.5, 21.46, 6.8, [0.85, 0.83, 0.78], false);
+    b.add_box_ex(
+        15.5,
+        21.42,
+        5.6,
+        24.5,
+        21.46,
+        6.8,
+        [0.85, 0.83, 0.78],
+        false,
+    );
     b.add_box_ex(15.3, 21.40, 5.5, 24.7, 21.44, 5.6, col_hazard_yellow, false); // Bottom safety band
     b.add_box_ex(15.3, 21.40, 6.8, 24.7, 21.44, 6.9, col_hazard_yellow, false); // Top safety band
-    b.add_box_ex(16.0, 21.47, 6.2, 24.0, 21.48, 6.5, [0.12, 0.14, 0.18], false); // Stencil logo bar
+    b.add_box_ex(
+        16.0,
+        21.47,
+        6.2,
+        24.0,
+        21.48,
+        6.5,
+        [0.12, 0.14, 0.18],
+        false,
+    ); // Stencil logo bar
 
     // Rainwater drainage vertical downspouts
     b.add_cylinder(8.6, 21.45, 0.2, 9.2, 0.08, 8, col_warehouse_trim, false);
@@ -1428,23 +2255,58 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     // Structural steel H-beam columns
     for cx in [18.0, 32.0] {
         for cy in [30.0, 42.0] {
-            b.add_box(cx - 0.35, cy - 0.35, 0.0, cx + 0.35, cy + 0.35, 9.0, [0.18, 0.19, 0.20]);
+            b.add_box(
+                cx - 0.35,
+                cy - 0.35,
+                0.0,
+                cx + 0.35,
+                cy + 0.35,
+                9.0,
+                [0.18, 0.19, 0.20],
+            );
         }
     }
     // High-bay roof trusses
     for ty in [28.0, 38.0, 48.0] {
-        b.add_box_ex(8.0, ty - 0.15, 8.0, 46.0, ty + 0.15, 8.8, [0.18, 0.19, 0.20], false);
+        b.add_box_ex(
+            8.0,
+            ty - 0.15,
+            8.0,
+            46.0,
+            ty + 0.15,
+            8.8,
+            [0.18, 0.19, 0.20],
+            false,
+        );
         // Zigzag diagonal truss webbing
         for tx in 0..6 {
             let wx0 = 10.0 + (tx as f32) * 5.5;
-            b.add_box_ex(wx0, ty - 0.08, 8.0, wx0 + 2.5, ty + 0.08, 8.8, [0.24, 0.25, 0.27], false);
+            b.add_box_ex(
+                wx0,
+                ty - 0.08,
+                8.0,
+                wx0 + 2.5,
+                ty + 0.08,
+                8.8,
+                [0.24, 0.25, 0.27],
+                false,
+            );
         }
     }
     // High-bay pendant warehouse dome lamps
     for lx in [18.0, 30.0] {
         for ly in [28.0, 38.0, 48.0] {
             b.add_cylinder(lx, ly, 7.6, 7.8, 0.45, 10, [0.18, 0.19, 0.20], false);
-            b.add_box_ex(lx - 0.2, ly - 0.2, 7.45, lx + 0.2, ly + 0.2, 7.6, col_lamp_glow, false);
+            b.add_box_ex(
+                lx - 0.2,
+                ly - 0.2,
+                7.45,
+                lx + 0.2,
+                ly + 0.2,
+                7.6,
+                col_lamp_glow,
+                false,
+            );
         }
     }
 
@@ -1465,9 +2327,27 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     // Window mullions
     for i in 1..5 {
         let mx = 29.0 + (15.5) * (i as f32) / 5.0;
-        b.add_box_ex(mx - 0.08, 39.82, 5.0, mx + 0.08, 39.98, 7.2, col_warehouse_trim, false);
+        b.add_box_ex(
+            mx - 0.08,
+            39.82,
+            5.0,
+            mx + 0.08,
+            39.98,
+            7.2,
+            col_warehouse_trim,
+            false,
+        );
     }
-    b.add_box_ex(29.0, 39.82, 6.05, 44.5, 39.98, 6.15, col_warehouse_trim, false);
+    b.add_box_ex(
+        29.0,
+        39.82,
+        6.05,
+        44.5,
+        39.98,
+        6.15,
+        col_warehouse_trim,
+        false,
+    );
 
     b.add_box(28.0, 39.8, 7.2, 45.5, 40.0, 8.8, [0.75, 0.72, 0.68]);
     // West office wall with doorway to catwalk
@@ -1487,7 +2367,7 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     b.add_box(16.2, 34.2, 1.4, 18.3, 36.3, 2.2, [0.18, 0.19, 0.20]); // Roll cage
     b.add_box(17.0, 36.5, 0.0, 17.5, 36.8, 2.8, [0.22, 0.24, 0.26]); // Lift mast
     b.add_box(16.4, 36.8, 0.1, 18.1, 38.0, 0.2, [0.22, 0.24, 0.26]); // Forks
-    // Heavy Pallet racks along west wall
+                                                                     // Heavy Pallet racks along west wall
     b.add_box(8.2, 38.0, 0.0, 10.2, 48.0, 3.8, col_container_blue);
     b.add_box_ex(8.15, 38.0, 1.8, 10.25, 48.0, 1.95, col_hazard_yellow, false); // Shelf beams
     b.add_box_ex(8.15, 38.0, 3.6, 10.25, 48.0, 3.75, col_hazard_yellow, false);
@@ -1497,7 +2377,8 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
     // Steel oil drums with bung rims
     for bx in [13.0, 36.0, 51.0] {
         b.add_cylinder(bx, 24.0, 0.0, 0.9, 0.32, 10, [0.12, 0.25, 0.65], true);
-        b.add_cylinder(bx, 24.0, 0.88, 0.92, 0.34, 10, [0.20, 0.22, 0.25], false); // Chime
+        b.add_cylinder(bx, 24.0, 0.88, 0.92, 0.34, 10, [0.20, 0.22, 0.25], false);
+        // Chime
     }
 
     // Bomb site / Hostage zone decals
@@ -1506,27 +2387,135 @@ pub fn create_procedural_assault_3d(info: MapInfo) -> World3D {
 
     // Spawns: CT at South Street facing North (yaw = 90.0), T in Hostage Office facing South (yaw = 270.0)
     let spawns = vec![
-        SpawnPoint { x: 16.0, y: 7.0, z: 0.18, yaw: 90.0, team: 0 },
-        SpawnPoint { x: 20.0, y: 7.0, z: 0.18, yaw: 90.0, team: 0 },
-        SpawnPoint { x: 24.0, y: 7.0, z: 0.18, yaw: 90.0, team: 0 },
-        SpawnPoint { x: 28.0, y: 7.0, z: 0.18, yaw: 90.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 48.0, z: 4.2, yaw: 270.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 48.0, z: 4.2, yaw: 270.0, team: 1 },
-        SpawnPoint { x: 40.0, y: 48.0, z: 4.2, yaw: 270.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 52.0, z: 4.2, yaw: 270.0, team: 1 },
+        SpawnPoint {
+            x: 16.0,
+            y: 7.0,
+            z: 0.18,
+            yaw: 90.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 20.0,
+            y: 7.0,
+            z: 0.18,
+            yaw: 90.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 24.0,
+            y: 7.0,
+            z: 0.18,
+            yaw: 90.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 28.0,
+            y: 7.0,
+            z: 0.18,
+            yaw: 90.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 48.0,
+            z: 4.2,
+            yaw: 270.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 48.0,
+            z: 4.2,
+            yaw: 270.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 40.0,
+            y: 48.0,
+            z: 4.2,
+            yaw: 270.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 52.0,
+            z: 4.2,
+            yaw: 270.0,
+            team: 1,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 14.0, y: 6.0, z: 0.18 },
-        ItemRow { id: 2, kind: "health".into(), x: 55.0, y: 16.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 38.0, y: 52.0, z: 4.2 },
-        ItemRow { id: 4, kind: "armour".into(), x: 20.0, y: 36.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 32.0, y: 44.0, z: 4.2 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 21.0, y: 15.5, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 54.0, y: 30.0, z: 0.0 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 24.0, y: 7.0, z: 7.5 },
-        ItemRow { id: 9, kind: "clips".into(), x: 10.5, y: 40.0, z: 4.2 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 16.0, y: 30.0, z: 9.0 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 14.0,
+            y: 6.0,
+            z: 0.18,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 55.0,
+            y: 16.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 38.0,
+            y: 52.0,
+            z: 4.2,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 20.0,
+            y: 36.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 32.0,
+            y: 44.0,
+            z: 4.2,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 21.0,
+            y: 15.5,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 54.0,
+            y: 30.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 24.0,
+            y: 7.0,
+            z: 7.5,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 10.5,
+            y: 40.0,
+            z: 4.2,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 16.0,
+            y: 30.0,
+            z: 9.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -1585,10 +2574,38 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
     let col_fluorescent = [0.98, 0.98, 1.0];
 
     // 1. Perimeter Walls & Windows (64x64 bounds, height 12.0)
-    b.add_quad([4.0, 4.0, 0.0], [60.0, 4.0, 0.0], [60.0, 4.0, 12.0], [4.0, 4.0, 12.0], col_wall_drywall, true);
-    b.add_quad([60.0, 60.0, 0.0], [4.0, 60.0, 0.0], [4.0, 60.0, 12.0], [60.0, 60.0, 12.0], col_wall_drywall, true);
-    b.add_quad([60.0, 4.0, 0.0], [60.0, 60.0, 0.0], [60.0, 60.0, 12.0], [60.0, 4.0, 12.0], col_wall_drywall, true);
-    b.add_quad([4.0, 60.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 12.0], [4.0, 60.0, 12.0], col_wall_drywall, true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [60.0, 4.0, 0.0],
+        [60.0, 4.0, 12.0],
+        [4.0, 4.0, 12.0],
+        col_wall_drywall,
+        true,
+    );
+    b.add_quad(
+        [60.0, 60.0, 0.0],
+        [4.0, 60.0, 0.0],
+        [4.0, 60.0, 12.0],
+        [60.0, 60.0, 12.0],
+        col_wall_drywall,
+        true,
+    );
+    b.add_quad(
+        [60.0, 4.0, 0.0],
+        [60.0, 60.0, 0.0],
+        [60.0, 60.0, 12.0],
+        [60.0, 4.0, 12.0],
+        col_wall_drywall,
+        true,
+    );
+    b.add_quad(
+        [4.0, 60.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 12.0],
+        [4.0, 60.0, 12.0],
+        col_wall_drywall,
+        true,
+    );
 
     // 2. Flooring zones
     b.add_floor(4.0, 4.0, 36.0, 30.0, 0.0, col_marble_lobby, true);
@@ -1599,7 +2616,15 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
     // 3. Structural Concrete Columns
     for cx in [20.0, 36.0, 48.0] {
         for cy in [16.0, 32.0, 48.0] {
-            b.add_box(cx - 0.6, cy - 0.6, 0.0, cx + 0.6, cy + 0.6, 12.0, col_wall_accent);
+            b.add_box(
+                cx - 0.6,
+                cy - 0.6,
+                0.0,
+                cx + 0.6,
+                cy + 0.6,
+                12.0,
+                col_wall_accent,
+            );
         }
     }
 
@@ -1617,13 +2642,69 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
     // 5. Cubicle Farm
     for row_x in [42.0, 50.0] {
         for pod_y in [14.0, 26.0, 38.0, 50.0] {
-            b.add_box(row_x - 3.0, pod_y - 0.1, 0.0, row_x + 3.0, pod_y + 0.1, 1.4, col_acoustic_felt);
-            b.add_box(row_x - 3.0, pod_y - 1.5, 0.0, row_x - 2.8, pod_y + 1.5, 1.4, col_acoustic_felt);
-            b.add_box(row_x + 2.8, pod_y - 1.5, 0.0, row_x + 3.0, pod_y + 1.5, 1.4, col_acoustic_felt);
-            b.add_box(row_x - 2.6, pod_y + 0.2, 0.0, row_x + 2.6, pod_y + 1.2, 0.75, col_wall_drywall);
-            b.add_box(row_x - 2.6, pod_y - 1.2, 0.0, row_x + 2.6, pod_y - 0.2, 0.75, col_wall_drywall);
-            b.add_box(row_x - 1.0, pod_y + 0.6, 0.75, row_x - 0.2, pod_y + 0.8, 1.3, col_screen_blue);
-            b.add_box(row_x + 0.2, pod_y + 0.6, 0.75, row_x + 1.0, pod_y + 0.8, 1.3, col_screen_blue);
+            b.add_box(
+                row_x - 3.0,
+                pod_y - 0.1,
+                0.0,
+                row_x + 3.0,
+                pod_y + 0.1,
+                1.4,
+                col_acoustic_felt,
+            );
+            b.add_box(
+                row_x - 3.0,
+                pod_y - 1.5,
+                0.0,
+                row_x - 2.8,
+                pod_y + 1.5,
+                1.4,
+                col_acoustic_felt,
+            );
+            b.add_box(
+                row_x + 2.8,
+                pod_y - 1.5,
+                0.0,
+                row_x + 3.0,
+                pod_y + 1.5,
+                1.4,
+                col_acoustic_felt,
+            );
+            b.add_box(
+                row_x - 2.6,
+                pod_y + 0.2,
+                0.0,
+                row_x + 2.6,
+                pod_y + 1.2,
+                0.75,
+                col_wall_drywall,
+            );
+            b.add_box(
+                row_x - 2.6,
+                pod_y - 1.2,
+                0.0,
+                row_x + 2.6,
+                pod_y - 0.2,
+                0.75,
+                col_wall_drywall,
+            );
+            b.add_box(
+                row_x - 1.0,
+                pod_y + 0.6,
+                0.75,
+                row_x - 0.2,
+                pod_y + 0.8,
+                1.3,
+                col_screen_blue,
+            );
+            b.add_box(
+                row_x + 0.2,
+                pod_y + 0.6,
+                0.75,
+                row_x + 1.0,
+                pod_y + 0.8,
+                1.3,
+                col_screen_blue,
+            );
         }
     }
 
@@ -1640,7 +2721,16 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
         for s in 0..3 {
             let sy = 9.0 + (s as f32) * 4.5;
             b.add_box(sx, sy, 0.15, sx + 1.2, sy + 2.4, 2.4, col_black_metal);
-            b.add_box_ex(sx + 1.21, sy + 0.2, 0.4, sx + 1.23, sy + 2.2, 2.2, col_server_led, false);
+            b.add_box_ex(
+                sx + 1.21,
+                sy + 0.2,
+                0.4,
+                sx + 1.23,
+                sy + 2.2,
+                2.2,
+                col_server_led,
+                false,
+            );
         }
     }
 
@@ -1648,32 +2738,148 @@ pub fn create_procedural_office_3d(info: MapInfo) -> World3D {
     b.add_floor(4.0, 4.0, 60.0, 60.0, 12.0, col_ceiling_tile, false);
     for lx in [16.0, 28.0, 40.0, 52.0] {
         for ly in [14.0, 26.0, 38.0, 50.0] {
-            b.add_floor(lx - 1.2, ly - 0.4, lx + 1.2, ly + 0.4, 11.98, col_fluorescent, false);
+            b.add_floor(
+                lx - 1.2,
+                ly - 0.4,
+                lx + 1.2,
+                ly + 0.4,
+                11.98,
+                col_fluorescent,
+                false,
+            );
         }
     }
 
     let spawns = vec![
-        SpawnPoint { x: 28.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 28.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 50.0, y: 32.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 52.0, y: 28.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 52.0, y: 36.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 48.0, y: 24.0, z: 0.0, yaw: 270.0, team: 0 },
+        SpawnPoint {
+            x: 28.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 28.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 50.0,
+            y: 32.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 52.0,
+            y: 28.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 52.0,
+            y: 36.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 48.0,
+            y: 24.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 10.0, y: 48.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 10.0, y: 12.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 54.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 4, kind: "armour".into(), x: 16.0, y: 46.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 16.0, y: 16.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 22.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 44.0, y: 18.0, z: 0.0 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 44.0, y: 44.0, z: 0.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 30.0, y: 28.0, z: 0.0 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 30.0, y: 36.0, z: 0.0 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 10.0,
+            y: 48.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 10.0,
+            y: 12.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 54.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 16.0,
+            y: 46.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 16.0,
+            y: 16.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 22.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 44.0,
+            y: 18.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 44.0,
+            y: 44.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 30.0,
+            y: 28.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 30.0,
+            y: 36.0,
+            z: 0.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -1734,10 +2940,38 @@ pub fn create_procedural_dust2_3d(info: MapInfo) -> World3D {
     b.add_floor(4.0, 4.0, 66.0, 66.0, 0.0, col_limestone_paving, true);
 
     // High Sandstone Fortress Perimeter Walls (height 10.0)
-    b.add_quad([4.0, 4.0, 0.0], [66.0, 4.0, 0.0], [66.0, 4.0, 10.0], [4.0, 4.0, 10.0], col_sandstone_ochre, true);
-    b.add_quad([66.0, 66.0, 0.0], [4.0, 66.0, 0.0], [4.0, 66.0, 10.0], [66.0, 66.0, 10.0], col_sandstone_ochre, true);
-    b.add_quad([66.0, 4.0, 0.0], [66.0, 66.0, 0.0], [66.0, 66.0, 10.0], [66.0, 4.0, 10.0], col_sandstone_ochre, true);
-    b.add_quad([4.0, 66.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 10.0], [4.0, 66.0, 10.0], col_sandstone_ochre, true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [66.0, 4.0, 0.0],
+        [66.0, 4.0, 10.0],
+        [4.0, 4.0, 10.0],
+        col_sandstone_ochre,
+        true,
+    );
+    b.add_quad(
+        [66.0, 66.0, 0.0],
+        [4.0, 66.0, 0.0],
+        [4.0, 66.0, 10.0],
+        [66.0, 66.0, 10.0],
+        col_sandstone_ochre,
+        true,
+    );
+    b.add_quad(
+        [66.0, 4.0, 0.0],
+        [66.0, 66.0, 0.0],
+        [66.0, 66.0, 10.0],
+        [66.0, 4.0, 10.0],
+        col_sandstone_ochre,
+        true,
+    );
+    b.add_quad(
+        [4.0, 66.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 10.0],
+        [4.0, 66.0, 10.0],
+        col_sandstone_ochre,
+        true,
+    );
 
     // Decorative Moorish blue tile trim along perimeter
     b.add_box_ex(4.0, 4.1, 9.6, 66.0, 4.3, 10.0, col_tile_blue, false);
@@ -1782,7 +3016,15 @@ pub fn create_procedural_dust2_3d(info: MapInfo) -> World3D {
     b.add_floor(8.6, 22.0, 22.6, 42.0, 4.2, col_sandstone_dark, true);
     for ty in [26.0, 32.0, 38.0] {
         b.add_box(8.6, ty - 0.4, 0.0, 10.0, ty + 0.4, 3.6, col_sandstone_ochre);
-        b.add_box(20.0, ty - 0.4, 0.0, 21.4, ty + 0.4, 3.6, col_sandstone_ochre);
+        b.add_box(
+            20.0,
+            ty - 0.4,
+            0.0,
+            21.4,
+            ty + 0.4,
+            3.6,
+            col_sandstone_ochre,
+        );
         b.add_box(8.6, ty - 0.4, 3.2, 21.4, ty + 0.4, 3.8, col_sandstone_ochre);
     }
 
@@ -1806,27 +3048,135 @@ pub fn create_procedural_dust2_3d(info: MapInfo) -> World3D {
     b.add_cylinder(36.0, 62.0, 0.0, 6.0, 0.25, 8, col_palm_bark, false);
 
     let spawns = vec![
-        SpawnPoint { x: 30.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 30.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 60.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 38.0, y: 60.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 34.0, y: 56.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 38.0, y: 56.0, z: 0.0, yaw: 270.0, team: 0 },
+        SpawnPoint {
+            x: 30.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 30.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 60.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 38.0,
+            y: 60.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 38.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 58.0, y: 12.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 20.0, y: 34.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 36.0, y: 58.0, z: 0.0 },
-        ItemRow { id: 4, kind: "armour".into(), x: 54.0, y: 36.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 10.0, y: 56.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 30.0, y: 30.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 48.0, y: 52.0, z: 1.2 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 16.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 38.0, y: 44.0, z: 2.4 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 28.0, y: 12.0, z: 0.0 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 58.0,
+            y: 12.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 20.0,
+            y: 34.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 36.0,
+            y: 58.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 54.0,
+            y: 36.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 10.0,
+            y: 56.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 30.0,
+            y: 30.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 48.0,
+            y: 52.0,
+            z: 1.2,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 16.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 38.0,
+            y: 44.0,
+            z: 2.4,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 28.0,
+            y: 12.0,
+            z: 0.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -1887,10 +3237,38 @@ pub fn create_procedural_inferno_3d(info: MapInfo) -> World3D {
     b.add_floor(4.0, 4.0, 66.0, 66.0, 0.0, col_cobble, true);
 
     // High Perimeter Tuscan Villa Facades (height 10.0)
-    b.add_quad([4.0, 4.0, 0.0], [66.0, 4.0, 0.0], [66.0, 4.0, 10.0], [4.0, 4.0, 10.0], col_stucco_warm, true);
-    b.add_quad([66.0, 66.0, 0.0], [4.0, 66.0, 0.0], [4.0, 66.0, 10.0], [66.0, 66.0, 10.0], col_stucco_warm, true);
-    b.add_quad([66.0, 4.0, 0.0], [66.0, 66.0, 0.0], [66.0, 66.0, 10.0], [66.0, 4.0, 10.0], col_stucco_ochre, true);
-    b.add_quad([4.0, 66.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 10.0], [4.0, 66.0, 10.0], col_stucco_ochre, true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [66.0, 4.0, 0.0],
+        [66.0, 4.0, 10.0],
+        [4.0, 4.0, 10.0],
+        col_stucco_warm,
+        true,
+    );
+    b.add_quad(
+        [66.0, 66.0, 0.0],
+        [4.0, 66.0, 0.0],
+        [4.0, 66.0, 10.0],
+        [66.0, 66.0, 10.0],
+        col_stucco_warm,
+        true,
+    );
+    b.add_quad(
+        [66.0, 4.0, 0.0],
+        [66.0, 66.0, 0.0],
+        [66.0, 66.0, 10.0],
+        [66.0, 4.0, 10.0],
+        col_stucco_ochre,
+        true,
+    );
+    b.add_quad(
+        [4.0, 66.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 10.0],
+        [4.0, 66.0, 10.0],
+        col_stucco_ochre,
+        true,
+    );
 
     // Terracotta roof eaves trim
     b.add_box_ex(4.0, 4.2, 9.8, 66.0, 4.6, 10.2, col_terracotta, false);
@@ -1959,34 +3337,148 @@ pub fn create_procedural_inferno_3d(info: MapInfo) -> World3D {
     b.add_box(49.4, 49.5, 1.2, 50.5, 50.5, 2.2, col_crate);
 
     // 7. Tuscan Cypress Trees
-    for (cx, cy) in [(26.0, 8.0), (38.0, 8.0), (32.0, 62.0), (44.0, 62.0), (62.0, 48.0)] {
+    for (cx, cy) in [
+        (26.0, 8.0),
+        (38.0, 8.0),
+        (32.0, 62.0),
+        (44.0, 62.0),
+        (62.0, 48.0),
+    ] {
         b.add_cylinder(cx, cy, 0.0, 3.0, 0.2, 8, col_cypress_trunk, false);
         b.add_cylinder(cx, cy, 3.0, 4.5, 0.9, 10, col_cypress_leaf, false);
         b.add_cylinder(cx, cy, 7.5, 3.5, 0.5, 10, col_cypress_leaf, false);
     }
 
     let spawns = vec![
-        SpawnPoint { x: 30.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 30.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 34.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 30.0, y: 56.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 34.0, y: 56.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 30.0, y: 52.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 34.0, y: 52.0, z: 0.0, yaw: 270.0, team: 0 },
+        SpawnPoint {
+            x: 30.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 30.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 30.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 56.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 30.0,
+            y: 52.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 34.0,
+            y: 52.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 16.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 48.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 32.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 4, kind: "armour".into(), x: 18.0, y: 48.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 50.0, y: 48.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 14.0, y: 30.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 50.0, y: 30.0, z: 0.0 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 32.0, y: 54.0, z: 0.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 32.0, y: 18.0, z: 0.0 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 20.0, y: 24.0, z: 0.0 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 16.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 48.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 32.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 18.0,
+            y: 48.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 50.0,
+            y: 48.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 14.0,
+            y: 30.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 50.0,
+            y: 30.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 32.0,
+            y: 54.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 32.0,
+            y: 18.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 20.0,
+            y: 24.0,
+            z: 0.0,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -2046,10 +3538,38 @@ pub fn create_procedural_mirage_3d(info: MapInfo) -> World3D {
     b.add_floor(4.0, 4.0, 66.0, 66.0, 0.0, col_sand, true);
 
     // High Perimeter Sandstone Walls (height 10.0)
-    b.add_quad([4.0, 4.0, 0.0], [66.0, 4.0, 0.0], [66.0, 4.0, 10.0], [4.0, 4.0, 10.0], col_sandstone, true);
-    b.add_quad([66.0, 66.0, 0.0], [4.0, 66.0, 0.0], [4.0, 66.0, 10.0], [66.0, 66.0, 10.0], col_sandstone, true);
-    b.add_quad([66.0, 4.0, 0.0], [66.0, 66.0, 0.0], [66.0, 66.0, 10.0], [66.0, 4.0, 10.0], col_sandstone_dark, true);
-    b.add_quad([4.0, 66.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 10.0], [4.0, 66.0, 10.0], col_sandstone_dark, true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [66.0, 4.0, 0.0],
+        [66.0, 4.0, 10.0],
+        [4.0, 4.0, 10.0],
+        col_sandstone,
+        true,
+    );
+    b.add_quad(
+        [66.0, 66.0, 0.0],
+        [4.0, 66.0, 0.0],
+        [4.0, 66.0, 10.0],
+        [66.0, 66.0, 10.0],
+        col_sandstone,
+        true,
+    );
+    b.add_quad(
+        [66.0, 4.0, 0.0],
+        [66.0, 66.0, 0.0],
+        [66.0, 66.0, 10.0],
+        [66.0, 4.0, 10.0],
+        col_sandstone_dark,
+        true,
+    );
+    b.add_quad(
+        [4.0, 66.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 10.0],
+        [4.0, 66.0, 10.0],
+        col_sandstone_dark,
+        true,
+    );
 
     // Decorative blue terracotta trim
     b.add_box_ex(4.0, 4.2, 9.7, 66.0, 4.6, 10.1, [0.20, 0.45, 0.65], false);
@@ -2089,7 +3609,7 @@ pub fn create_procedural_mirage_3d(info: MapInfo) -> World3D {
     b.add_box(30.0, 45.8, 3.8, 40.0, 46.2, 7.0, col_sandstone); // wall above window
     b.add_box(30.0, 45.8, 2.4, 33.0, 46.2, 3.8, col_sandstone); // window left jamb
     b.add_box(37.0, 45.8, 2.4, 40.0, 46.2, 3.8, col_sandstone); // window right jamb
-    // Connector ramp linking Mid to Site A
+                                                                // Connector ramp linking Mid to Site A
     b.add_ramp(38.0, 36.0, 0.0, 44.0, 40.0, 1.4, col_sandstone);
     // Catwalk elevated walkway
     b.add_floor(22.0, 34.0, 30.0, 36.0, 1.8, col_iron, true);
@@ -2107,10 +3627,10 @@ pub fn create_procedural_mirage_3d(info: MapInfo) -> World3D {
     // Site B raised platform
     b.add_floor(10.0, 44.0, 24.0, 56.0, 0.8, col_sandstone, true);
     b.add_cylinder(17.0, 50.0, 0.8, 4.0, 1.2, 12, col_limestone, true); // Site B central pillar
-    // Barricade Van at (14.0, 44.0)
+                                                                        // Barricade Van at (14.0, 44.0)
     b.add_box(12.4, 42.8, 0.0, 15.6, 45.2, 0.7, col_iron);
     b.add_box(12.6, 43.0, 0.7, 15.4, 45.0, 1.8, [0.38, 0.42, 0.36]); // Van body
-    // Market building south of Site B
+                                                                     // Market building south of Site B
     b.add_box(20.0, 44.0, 0.0, 28.0, 56.0, 7.5, col_sandstone);
 
     // 6. Aesthetics: Palm Trees, Sun Canopy & Urns
@@ -2120,34 +3640,149 @@ pub fn create_procedural_mirage_3d(info: MapInfo) -> World3D {
         b.add_cylinder(cx, cy, 4.5, 0.8, 1.2, 8, col_palm_frond, false);
     }
     // Sun canopy at T Spawn
-    b.add_quad([30.0, 8.0, 3.2], [36.0, 8.0, 3.2], [36.0, 14.0, 3.6], [30.0, 14.0, 3.6], col_canopy, false);
+    b.add_quad(
+        [30.0, 8.0, 3.2],
+        [36.0, 8.0, 3.2],
+        [36.0, 14.0, 3.6],
+        [30.0, 14.0, 3.6],
+        col_canopy,
+        false,
+    );
     // Urns
     for (ux, uy) in [(46.0, 30.0), (54.0, 32.0), (22.0, 42.0), (12.0, 48.0)] {
         b.add_cylinder(ux, uy, 0.0, 0.9, 0.35, 8, col_terracotta, false);
     }
 
     let spawns = vec![
-        SpawnPoint { x: 32.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 10.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 14.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 58.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 36.0, y: 58.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 54.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 36.0, y: 54.0, z: 0.0, yaw: 270.0, team: 0 },
+        SpawnPoint {
+            x: 32.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 10.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 14.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 58.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 58.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 54.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 54.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 18.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 50.0, y: 14.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 34.0, y: 34.0, z: 0.0 },
-        ItemRow { id: 4, kind: "armour".into(), x: 16.0, y: 48.0, z: 0.8 },
-        ItemRow { id: 5, kind: "armour".into(), x: 50.0, y: 48.0, z: 2.8 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 14.0, y: 32.0, z: 2.8 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 48.0, y: 32.0, z: 0.0 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 34.0, y: 50.0, z: 2.4 },
-        ItemRow { id: 9, kind: "clips".into(), x: 34.0, y: 18.0, z: 0.0 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 26.0, y: 36.0, z: 1.8 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 18.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 50.0,
+            y: 14.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 34.0,
+            y: 34.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 16.0,
+            y: 48.0,
+            z: 0.8,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 50.0,
+            y: 48.0,
+            z: 2.8,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 14.0,
+            y: 32.0,
+            z: 2.8,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 48.0,
+            y: 32.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 34.0,
+            y: 50.0,
+            z: 2.4,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 34.0,
+            y: 18.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 26.0,
+            y: 36.0,
+            z: 1.8,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -2204,10 +3839,38 @@ pub fn create_procedural_nuke_3d(info: MapInfo) -> World3D {
     b.add_floor(4.0, 4.0, 66.0, 66.0, 0.0, col_concrete_floor, true);
 
     // High Perimeter Concrete Security Walls (height 12.0)
-    b.add_quad([4.0, 4.0, 0.0], [66.0, 4.0, 0.0], [66.0, 4.0, 12.0], [4.0, 4.0, 12.0], col_concrete_wall, true);
-    b.add_quad([66.0, 66.0, 0.0], [4.0, 66.0, 0.0], [4.0, 66.0, 12.0], [66.0, 66.0, 12.0], col_concrete_wall, true);
-    b.add_quad([66.0, 4.0, 0.0], [66.0, 66.0, 0.0], [66.0, 66.0, 12.0], [66.0, 4.0, 12.0], col_concrete_wall, true);
-    b.add_quad([4.0, 66.0, 0.0], [4.0, 4.0, 0.0], [4.0, 4.0, 12.0], [4.0, 66.0, 12.0], col_concrete_wall, true);
+    b.add_quad(
+        [4.0, 4.0, 0.0],
+        [66.0, 4.0, 0.0],
+        [66.0, 4.0, 12.0],
+        [4.0, 4.0, 12.0],
+        col_concrete_wall,
+        true,
+    );
+    b.add_quad(
+        [66.0, 66.0, 0.0],
+        [4.0, 66.0, 0.0],
+        [4.0, 66.0, 12.0],
+        [66.0, 66.0, 12.0],
+        col_concrete_wall,
+        true,
+    );
+    b.add_quad(
+        [66.0, 4.0, 0.0],
+        [66.0, 66.0, 0.0],
+        [66.0, 66.0, 12.0],
+        [66.0, 4.0, 12.0],
+        col_concrete_wall,
+        true,
+    );
+    b.add_quad(
+        [4.0, 66.0, 0.0],
+        [4.0, 4.0, 0.0],
+        [4.0, 4.0, 12.0],
+        [4.0, 66.0, 12.0],
+        col_concrete_wall,
+        true,
+    );
 
     // Hazard yellow perimeter trim
     b.add_box_ex(4.0, 4.2, 11.6, 66.0, 4.6, 12.2, col_hazard_yellow, false);
@@ -2270,27 +3933,135 @@ pub fn create_procedural_nuke_3d(info: MapInfo) -> World3D {
     b.add_box(52.0, 40.0, 0.0, 60.0, 52.0, 5.0, col_concrete_wall);
 
     let spawns = vec![
-        SpawnPoint { x: 32.0, y: 8.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 8.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 12.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 36.0, y: 12.0, z: 0.0, yaw: 90.0, team: 1 },
-        SpawnPoint { x: 32.0, y: 62.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 36.0, y: 62.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 32.0, y: 58.0, z: 0.0, yaw: 270.0, team: 0 },
-        SpawnPoint { x: 36.0, y: 58.0, z: 0.0, yaw: 270.0, team: 0 },
+        SpawnPoint {
+            x: 32.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 8.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 12.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 12.0,
+            z: 0.0,
+            yaw: 90.0,
+            team: 1,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 62.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 62.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 32.0,
+            y: 58.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
+        SpawnPoint {
+            x: 36.0,
+            y: 58.0,
+            z: 0.0,
+            yaw: 270.0,
+            team: 0,
+        },
     ];
 
     let items = vec![
-        ItemRow { id: 1, kind: "health".into(), x: 18.0, y: 18.0, z: 0.0 },
-        ItemRow { id: 2, kind: "health".into(), x: 52.0, y: 18.0, z: 0.0 },
-        ItemRow { id: 3, kind: "health".into(), x: 36.0, y: 40.0, z: -4.5 },
-        ItemRow { id: 4, kind: "armour".into(), x: 36.0, y: 40.0, z: 0.0 },
-        ItemRow { id: 5, kind: "armour".into(), x: 26.0, y: 36.0, z: 0.0 },
-        ItemRow { id: 6, kind: "ammo_assault".into(), x: 18.0, y: 44.0, z: 0.0 },
-        ItemRow { id: 7, kind: "ammo_assault".into(), x: 42.0, y: 54.0, z: 3.8 },
-        ItemRow { id: 8, kind: "ammo_sniper".into(), x: 16.0, y: 20.0, z: 5.0 },
-        ItemRow { id: 9, kind: "clips".into(), x: 32.0, y: 22.0, z: 0.0 },
-        ItemRow { id: 10, kind: "grenade".into(), x: 20.0, y: 28.0, z: -2.2 },
+        ItemRow {
+            id: 1,
+            kind: "health".into(),
+            x: 18.0,
+            y: 18.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 2,
+            kind: "health".into(),
+            x: 52.0,
+            y: 18.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 3,
+            kind: "health".into(),
+            x: 36.0,
+            y: 40.0,
+            z: -4.5,
+        },
+        ItemRow {
+            id: 4,
+            kind: "armour".into(),
+            x: 36.0,
+            y: 40.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 5,
+            kind: "armour".into(),
+            x: 26.0,
+            y: 36.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 6,
+            kind: "ammo_assault".into(),
+            x: 18.0,
+            y: 44.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 7,
+            kind: "ammo_assault".into(),
+            x: 42.0,
+            y: 54.0,
+            z: 3.8,
+        },
+        ItemRow {
+            id: 8,
+            kind: "ammo_sniper".into(),
+            x: 16.0,
+            y: 20.0,
+            z: 5.0,
+        },
+        ItemRow {
+            id: 9,
+            kind: "clips".into(),
+            x: 32.0,
+            y: 22.0,
+            z: 0.0,
+        },
+        ItemRow {
+            id: 10,
+            kind: "grenade".into(),
+            x: 20.0,
+            y: 28.0,
+            z: -2.2,
+        },
     ];
 
     let bounds = WorldBounds {
@@ -2323,16 +4094,25 @@ pub fn create_procedural_nuke_3d(info: MapInfo) -> World3D {
     }
 }
 
-const HD_NUKE_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_nuke.glb");
-const HD_MIRAGE_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_mirage.glb");
-const HD_INFERNO_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_inferno.glb");
-const HD_DUST2_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_dust2.glb");
-const HD_OFFICE_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_office.glb");
+const HD_NUKE_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_nuke.glb");
+const HD_MIRAGE_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_mirage.glb");
+const HD_INFERNO_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_inferno.glb");
+const HD_DUST2_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_dust2.glb");
+const HD_OFFICE_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_office.glb");
 const HD_AIM_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_aim.glb");
-const HD_ASSAULT_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_assault.glb");
-const HD_BANK_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_bank.glb");
-const HD_JUNKFLEA_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_junkflea.glb");
-const HD_FACILITY_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_facility.glb");
+const HD_ASSAULT_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_assault.glb");
+const HD_BANK_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_bank.glb");
+const HD_JUNKFLEA_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_junkflea.glb");
+const HD_FACILITY_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_facility.glb");
 
 fn local_node_matrix(node: &gltf::Node) -> Mat4 {
     match node.transform() {
@@ -2375,7 +4155,11 @@ fn collider_table() -> &'static ColliderTable {
                 .map(|v| v.as_str().expect("keyword").to_string())
                 .collect()
         };
-        let num = |key: &str| json[key].as_f64().unwrap_or_else(|| panic!("glb-colliders.json: {key}")) as f32;
+        let num = |key: &str| {
+            json[key]
+                .as_f64()
+                .unwrap_or_else(|| panic!("glb-colliders.json: {key}")) as f32
+        };
         ColliderTable {
             explicit: strings("explicitNonCollider"),
             decor_names: strings("decorNameKeywords"),
@@ -2453,8 +4237,13 @@ fn walk_glb_node(
             }
         }
         // glTF is y-up with -z north; the table wants game axes [x, y, height].
-        let extent = if lo.x.is_finite() { hi - lo } else { Vec3::ZERO };
-        let collides = !is_win && glb_node_collides(node_name, &mat_names, [extent.x, extent.z, extent.y]);
+        let extent = if lo.x.is_finite() {
+            hi - lo
+        } else {
+            Vec3::ZERO
+        };
+        let collides =
+            !is_win && glb_node_collides(node_name, &mat_names, [extent.x, extent.z, extent.y]);
 
         let is_invisible = node_name.contains("Invisible") || node_name.contains("ColOnly");
         let mut win_col_vertices = Vec::new();
@@ -2490,7 +4279,9 @@ fn walk_glb_node(
                 gltf::buffer::Source::Uri(_) => None,
             });
 
-            let Some(positions) = reader.read_positions() else { continue; };
+            let Some(positions) = reader.read_positions() else {
+                continue;
+            };
             let positions: Vec<[f32; 3]> = positions.collect();
             let normals: Vec<[f32; 3]> = reader
                 .read_normals()
@@ -2501,15 +4292,21 @@ fn walk_glb_node(
             // and that colour the corner of its tile (a concrete seam: dust2's
             // sandstone drew near black). Absent UVs are projected from the world
             // instead, `glb-surfaces.ts` `planarUv` on the browser side.
-            let uvs: Option<Vec<[f32; 2]>> = reader.read_tex_coords(0).map(|t| t.into_f32().collect());
+            let uvs: Option<Vec<[f32; 2]>> =
+                reader.read_tex_coords(0).map(|t| t.into_f32().collect());
             // Baked ambient occlusion (`maplib.bake_vertex_ao`): grey in COLOR_0,
             // so red is the value. A primitive without it is unoccluded.
-            let ao: Option<Vec<f32>> = reader.read_colors(0).map(|c| c.into_rgb_f32().map(|c| c[0]).collect());
+            let ao: Option<Vec<f32>> = reader
+                .read_colors(0)
+                .map(|c| c.into_rgb_f32().map(|c| c[0]).collect());
             // Baked bounce light (`tools/blender/bake_bounce.py`), when the map
             // declares how it is encoded. Without that it is not read at all:
             // bytes of an unknown curve are not light.
-            let bounce_rgb: Option<Vec<[f32; 3]>> = bounce
-                .and_then(|enc| reader.read_colors(1).map(|c| c.into_rgb_f32().map(|c| enc.decode(c)).collect()));
+            let bounce_rgb: Option<Vec<[f32; 3]>> = bounce.and_then(|enc| {
+                reader
+                    .read_colors(1)
+                    .map(|c| c.into_rgb_f32().map(|c| enc.decode(c)).collect())
+            });
             let mat_kind = MaterialKind::from_name(mat_name);
             let mat_id = mat_kind as u8 as f32;
             let indices: Vec<u32> = match reader.read_indices() {
@@ -2529,13 +4326,19 @@ fn walk_glb_node(
                 let p2 = world.transform_point3(Vec3::from_array(positions[i2]));
 
                 let n0 = normal_matrix
-                    .transform_vector3(Vec3::from_array(normals.get(i0).copied().unwrap_or([0.0, 1.0, 0.0])))
+                    .transform_vector3(Vec3::from_array(
+                        normals.get(i0).copied().unwrap_or([0.0, 1.0, 0.0]),
+                    ))
                     .normalize_or_zero();
                 let n1 = normal_matrix
-                    .transform_vector3(Vec3::from_array(normals.get(i1).copied().unwrap_or([0.0, 1.0, 0.0])))
+                    .transform_vector3(Vec3::from_array(
+                        normals.get(i1).copied().unwrap_or([0.0, 1.0, 0.0]),
+                    ))
                     .normalize_or_zero();
                 let n2 = normal_matrix
-                    .transform_vector3(Vec3::from_array(normals.get(i2).copied().unwrap_or([0.0, 1.0, 0.0])))
+                    .transform_vector3(Vec3::from_array(
+                        normals.get(i2).copied().unwrap_or([0.0, 1.0, 0.0]),
+                    ))
                     .normalize_or_zero();
 
                 let [uv0, uv1, uv2] = match &uvs {
@@ -2719,7 +4522,8 @@ pub fn read_bounce(glb: &[u8]) -> Option<BounceEncoding> {
 
 pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, String> {
     let normalised = crate::character::normalise_glb(bytes)?;
-    let gltf = gltf::Gltf::from_slice(&normalised).map_err(|e| format!("Map GLB parse error: {e}"))?;
+    let gltf =
+        gltf::Gltf::from_slice(&normalised).map_err(|e| format!("Map GLB parse error: {e}"))?;
     let blob = gltf.blob.as_deref();
     let document = &gltf.document;
 
@@ -2763,251 +4567,1331 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
     let (spawns, items) = if info.name == "hd_aim" {
         (
             vec![
-                SpawnPoint { x: 10.0, y: 17.0, z: 1.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 10.0, y: 48.0, z: 1.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 10.0, y: 81.0, z: 1.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 10.0, y: 92.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 116.0, y: 17.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 116.0, y: 48.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 116.0, y: 81.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 116.0, y: 10.0, z: 0.0, yaw: 180.0, team: 1 },
+                SpawnPoint {
+                    x: 10.0,
+                    y: 17.0,
+                    z: 1.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 10.0,
+                    y: 48.0,
+                    z: 1.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 10.0,
+                    y: 81.0,
+                    z: 1.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 10.0,
+                    y: 92.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 116.0,
+                    y: 17.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 116.0,
+                    y: 48.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 116.0,
+                    y: 81.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 116.0,
+                    y: 10.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "ammo_assault".into(), x: 12.0, y: 22.0, z: 0.0 },
-                ItemRow { id: 2, kind: "ammo_assault".into(), x: 12.0, y: 53.0, z: 0.0 },
-                ItemRow { id: 3, kind: "ammo_assault".into(), x: 12.0, y: 86.0, z: 0.0 },
-                ItemRow { id: 4, kind: "clips".into(), x: 80.0, y: 17.0, z: 0.0 },
-                ItemRow { id: 5, kind: "clips".into(), x: 80.0, y: 48.0, z: 0.0 },
-                ItemRow { id: 6, kind: "clips".into(), x: 80.0, y: 81.0, z: 0.0 },
-                ItemRow { id: 7, kind: "health".into(), x: 110.0, y: 24.0, z: 0.0 },
-                ItemRow { id: 8, kind: "health".into(), x: 110.0, y: 92.0, z: 0.0 },
-                ItemRow { id: 9, kind: "armour".into(), x: 96.0, y: 48.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "ammo_assault".into(),
+                    x: 12.0,
+                    y: 22.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "ammo_assault".into(),
+                    x: 12.0,
+                    y: 53.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "ammo_assault".into(),
+                    x: 12.0,
+                    y: 86.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "clips".into(),
+                    x: 80.0,
+                    y: 17.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "clips".into(),
+                    x: 80.0,
+                    y: 48.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "clips".into(),
+                    x: 80.0,
+                    y: 81.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "health".into(),
+                    x: 110.0,
+                    y: 24.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "health".into(),
+                    x: 110.0,
+                    y: 92.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 48.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_facility" {
         (
             vec![
-                SpawnPoint { x: 30.0, y: 24.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 96.0, y: 12.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 162.0, y: 24.0, z: 0.0, yaw: 315.0, team: 0 },
-                SpawnPoint { x: 96.0, y: 30.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 30.0, y: 168.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 96.0, y: 180.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 162.0, y: 168.0, z: 0.0, yaw: 225.0, team: 1 },
-                SpawnPoint { x: 96.0, y: 162.0, z: 0.0, yaw: 180.0, team: 1 },
+                SpawnPoint {
+                    x: 30.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 12.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 162.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 315.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 30.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 30.0,
+                    y: 168.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 180.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 162.0,
+                    y: 168.0,
+                    z: 0.0,
+                    yaw: 225.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 162.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "ammo_assault".into(), x: 96.0, y: 96.0, z: 18.0 },
-                ItemRow { id: 2, kind: "armour".into(), x: 96.0, y: 96.0, z: -15.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 24.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 4, kind: "health".into(), x: 168.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 5, kind: "ammo_sniper".into(), x: 12.0, y: 12.0, z: 18.0 },
-                ItemRow { id: 6, kind: "ammo_sniper".into(), x: 180.0, y: 180.0, z: 18.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "ammo_assault".into(),
+                    x: 96.0,
+                    y: 96.0,
+                    z: 18.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 96.0,
+                    z: -15.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 24.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "health".into(),
+                    x: 168.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "ammo_sniper".into(),
+                    x: 12.0,
+                    y: 12.0,
+                    z: 18.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_sniper".into(),
+                    x: 180.0,
+                    y: 180.0,
+                    z: 18.0,
+                },
             ],
         )
     } else if info.name == "hd_junkflea" {
         (
             vec![
-                SpawnPoint { x: 48.0, y: 36.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 144.0, y: 36.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 96.0, y: 30.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 96.0, y: 45.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 48.0, y: 156.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 144.0, y: 156.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 96.0, y: 162.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 96.0, y: 147.0, z: 0.0, yaw: 180.0, team: 1 },
+                SpawnPoint {
+                    x: 48.0,
+                    y: 36.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 144.0,
+                    y: 36.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 30.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 45.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 48.0,
+                    y: 156.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 144.0,
+                    y: 156.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 162.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 96.0,
+                    y: 147.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "armour".into(), x: 96.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 57.0, y: 96.0, z: -6.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 135.0, y: 96.0, z: -6.0 },
-                ItemRow { id: 4, kind: "ammo_assault".into(), x: 66.0, y: 36.0, z: 0.0 },
-                ItemRow { id: 5, kind: "ammo_assault".into(), x: 126.0, y: 36.0, z: 0.0 },
-                ItemRow { id: 6, kind: "ammo_sniper".into(), x: 66.0, y: 156.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_sniper".into(), x: 126.0, y: 156.0, z: 0.0 },
-                ItemRow { id: 8, kind: "grenade".into(), x: 36.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 156.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 10, kind: "armour".into(), x: 96.0, y: 60.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 57.0,
+                    y: 96.0,
+                    z: -6.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 135.0,
+                    y: 96.0,
+                    z: -6.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "ammo_assault".into(),
+                    x: 66.0,
+                    y: 36.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "ammo_assault".into(),
+                    x: 126.0,
+                    y: 36.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_sniper".into(),
+                    x: 66.0,
+                    y: 156.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_sniper".into(),
+                    x: 126.0,
+                    y: 156.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "grenade".into(),
+                    x: 36.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 156.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 60.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_bank" {
         (
             vec![
-                SpawnPoint { x: 36.0, y: 24.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 72.0, y: 24.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 108.0, y: 24.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 144.0, y: 24.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 93.0, y: 171.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 106.0, y: 171.0, z: 3.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 93.0, y: 154.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 100.0, y: 152.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 36.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 72.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 108.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 144.0,
+                    y: 24.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 93.0,
+                    y: 171.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 106.0,
+                    y: 171.0,
+                    z: 3.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 93.0,
+                    y: 154.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 100.0,
+                    y: 152.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 30.0, y: 42.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 162.0, y: 42.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 30.0, y: 153.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 96.0, y: 84.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 156.0, y: 159.0, z: 0.0 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 60.0, y: 33.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 132.0, y: 36.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 48.0, y: 120.0, z: 15.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 96.0, y: 66.0, z: 0.0 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 156.0, y: 84.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 30.0,
+                    y: 42.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 162.0,
+                    y: 42.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 30.0,
+                    y: 153.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 84.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 156.0,
+                    y: 159.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 60.0,
+                    y: 33.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 132.0,
+                    y: 36.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 48.0,
+                    y: 120.0,
+                    z: 15.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 96.0,
+                    y: 66.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 156.0,
+                    y: 84.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_dust2" {
         (
             vec![
-                SpawnPoint { x: 99.0, y: 30.0, z: 3.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 111.0, y: 30.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 99.0, y: 42.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 111.0, y: 42.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 111.0, y: 228.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 138.0, y: 228.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 111.0, y: 216.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 138.0, y: 216.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 99.0,
+                    y: 30.0,
+                    z: 3.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 111.0,
+                    y: 30.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 99.0,
+                    y: 42.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 111.0,
+                    y: 42.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 111.0,
+                    y: 228.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 138.0,
+                    y: 228.0,
+                    z: 2.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 111.0,
+                    y: 216.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 138.0,
+                    y: 216.0,
+                    z: 2.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 210.0, y: 36.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 69.0, y: 138.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 132.0, y: 222.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 198.0, y: 144.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 30.0, y: 216.0, z: 0.0 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 99.0, y: 114.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 180.0, y: 204.0, z: 3.6 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 57.0, y: 132.0, z: 0.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 138.0, y: 168.0, z: 7.2 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 93.0, y: 36.0, z: 0.0 },
-                ItemRow { id: 11, kind: "health".into(), x: 165.0, y: 140.0, z: 3.6 },
-                ItemRow { id: 12, kind: "armour".into(), x: 81.0, y: 142.0, z: 0.0 },
-                ItemRow { id: 13, kind: "ammo_assault".into(), x: 94.0, y: 219.0, z: 0.0 },
-                ItemRow { id: 14, kind: "ammo_sniper".into(), x: 162.0, y: 102.0, z: 0.0 },
-                ItemRow { id: 15, kind: "grenade".into(), x: 57.0, y: 72.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 210.0,
+                    y: 36.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 69.0,
+                    y: 138.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 132.0,
+                    y: 222.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 198.0,
+                    y: 144.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 30.0,
+                    y: 216.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 99.0,
+                    y: 114.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 180.0,
+                    y: 204.0,
+                    z: 3.6,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 57.0,
+                    y: 132.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 138.0,
+                    y: 168.0,
+                    z: 7.2,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 93.0,
+                    y: 36.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 11,
+                    kind: "health".into(),
+                    x: 165.0,
+                    y: 140.0,
+                    z: 3.6,
+                },
+                ItemRow {
+                    id: 12,
+                    kind: "armour".into(),
+                    x: 81.0,
+                    y: 142.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 13,
+                    kind: "ammo_assault".into(),
+                    x: 94.0,
+                    y: 219.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 14,
+                    kind: "ammo_sniper".into(),
+                    x: 162.0,
+                    y: 102.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 15,
+                    kind: "grenade".into(),
+                    x: 57.0,
+                    y: 72.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_mirage" {
         (
             vec![
-                SpawnPoint { x: 114.0, y: 42.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 121.0, y: 40.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 114.0, y: 54.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 135.0, y: 54.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 114.0, y: 222.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 135.0, y: 222.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 117.0, y: 207.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 136.0, y: 211.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 114.0,
+                    y: 42.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 121.0,
+                    y: 40.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 114.0,
+                    y: 54.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 135.0,
+                    y: 54.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 114.0,
+                    y: 222.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 135.0,
+                    y: 222.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 117.0,
+                    y: 207.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 136.0,
+                    y: 211.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 72.0, y: 54.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 177.0, y: 54.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 120.0, y: 138.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 66.0, y: 192.0, z: 2.4 },
-                ItemRow { id: 5, kind: "armour".into(), x: 177.0, y: 192.0, z: 8.4 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 51.0, y: 120.0, z: 8.4 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 171.0, y: 120.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 120.0, y: 198.0, z: 7.2 },
-                ItemRow { id: 9, kind: "clips".into(), x: 120.0, y: 66.0, z: 0.0 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 96.0, y: 144.0, z: 5.4 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 72.0,
+                    y: 54.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 177.0,
+                    y: 54.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 120.0,
+                    y: 138.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 66.0,
+                    y: 192.0,
+                    z: 2.4,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 177.0,
+                    y: 192.0,
+                    z: 8.4,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 51.0,
+                    y: 120.0,
+                    z: 8.4,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 171.0,
+                    y: 120.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 120.0,
+                    y: 198.0,
+                    z: 7.2,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 120.0,
+                    y: 66.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 96.0,
+                    y: 144.0,
+                    z: 5.4,
+                },
             ],
         )
     } else if info.name == "hd_inferno" {
         (
             vec![
-                SpawnPoint { x: 108.0, y: 30.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 120.0, y: 30.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 106.0, y: 40.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 119.0, y: 40.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 108.0, y: 204.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 120.0, y: 204.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 108.0, y: 192.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 120.0, y: 192.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 108.0,
+                    y: 30.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 120.0,
+                    y: 30.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 106.0,
+                    y: 40.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 119.0,
+                    y: 40.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 108.0,
+                    y: 204.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 120.0,
+                    y: 204.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 108.0,
+                    y: 192.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 120.0,
+                    y: 192.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 57.0, y: 42.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 171.0, y: 42.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 114.0, y: 120.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 63.0, y: 180.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 177.0, y: 180.0, z: 0.0 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 51.0, y: 114.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 177.0, y: 114.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 114.0, y: 198.0, z: 0.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 114.0, y: 66.0, z: 0.0 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 69.0, y: 96.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 57.0,
+                    y: 42.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 171.0,
+                    y: 42.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 114.0,
+                    y: 120.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 63.0,
+                    y: 180.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 177.0,
+                    y: 180.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 51.0,
+                    y: 114.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 177.0,
+                    y: 114.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 114.0,
+                    y: 198.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 114.0,
+                    y: 66.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 69.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_office" {
         (
             vec![
-                SpawnPoint { x: 202.0, y: 90.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 202.0, y: 100.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 202.0, y: 118.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 202.0, y: 138.0, z: 0.0, yaw: 180.0, team: 1 },
-                SpawnPoint { x: 20.0, y: 99.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 20.0, y: 111.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 30.0, y: 98.0, z: 0.0, yaw: 0.0, team: 0 },
-                SpawnPoint { x: 30.0, y: 112.0, z: 0.0, yaw: 0.0, team: 0 },
+                SpawnPoint {
+                    x: 202.0,
+                    y: 90.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 202.0,
+                    y: 100.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 202.0,
+                    y: 118.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 202.0,
+                    y: 138.0,
+                    z: 0.0,
+                    yaw: 180.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 20.0,
+                    y: 99.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 20.0,
+                    y: 111.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 30.0,
+                    y: 98.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 30.0,
+                    y: 112.0,
+                    z: 0.0,
+                    yaw: 0.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 18.0, y: 183.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 15.0, y: 24.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 202.0, y: 75.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 99.0, y: 189.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 99.0, y: 20.0, z: 0.0 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 72.0, y: 105.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 159.0, y: 96.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 159.0, y: 156.0, z: 0.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 114.0, y: 171.0, z: 0.0 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 105.0, y: 46.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 18.0,
+                    y: 183.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 15.0,
+                    y: 24.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 202.0,
+                    y: 75.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 99.0,
+                    y: 189.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 99.0,
+                    y: 20.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 72.0,
+                    y: 105.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 159.0,
+                    y: 96.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 159.0,
+                    y: 156.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 114.0,
+                    y: 171.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 105.0,
+                    y: 46.0,
+                    z: 0.0,
+                },
             ],
         )
     } else if info.name == "hd_nuke" {
         (
             vec![
-                SpawnPoint { x: 120.0, y: 29.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 132.0, y: 29.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 120.0, y: 38.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 132.0, y: 38.0, z: 0.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 87.0, y: 210.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 99.0, y: 210.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 81.0, y: 205.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 93.0, y: 205.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 120.0,
+                    y: 29.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 132.0,
+                    y: 29.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 120.0,
+                    y: 38.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 132.0,
+                    y: 38.0,
+                    z: 0.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 87.0,
+                    y: 210.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 99.0,
+                    y: 210.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 81.0,
+                    y: 205.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 93.0,
+                    y: 205.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 99.0, y: 147.0, z: 0.0 },
-                ItemRow { id: 2, kind: "health".into(), x: 68.0, y: 122.0, z: -13.5 },
-                ItemRow { id: 3, kind: "health".into(), x: 56.0, y: 183.0, z: 0.0 },
-                ItemRow { id: 4, kind: "armour".into(), x: 105.0, y: 153.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 38.0, y: 111.0, z: -13.5 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 81.0, y: 75.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 126.0, y: 186.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 201.0, y: 153.0, z: 0.0 },
-                ItemRow { id: 9, kind: "clips".into(), x: 171.0, y: 147.0, z: 0.0 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 99.0, y: 105.0, z: 0.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 99.0,
+                    y: 147.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 68.0,
+                    y: 122.0,
+                    z: -13.5,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 56.0,
+                    y: 183.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 105.0,
+                    y: 153.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 38.0,
+                    y: 111.0,
+                    z: -13.5,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 81.0,
+                    y: 75.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 126.0,
+                    y: 186.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 201.0,
+                    y: 153.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 171.0,
+                    y: 147.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 99.0,
+                    y: 105.0,
+                    z: 0.0,
+                },
             ],
         )
     } else {
         (
             vec![
-                SpawnPoint { x: 48.0, y: 21.0, z: 1.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 57.0, y: 24.0, z: 1.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 72.0, y: 21.0, z: 1.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 84.0, y: 21.0, z: 1.0, yaw: 90.0, team: 1 },
-                SpawnPoint { x: 78.0, y: 156.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 84.0, y: 162.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 72.0, y: 162.0, z: 0.0, yaw: 270.0, team: 0 },
-                SpawnPoint { x: 90.0, y: 159.0, z: 0.0, yaw: 270.0, team: 0 },
+                SpawnPoint {
+                    x: 48.0,
+                    y: 21.0,
+                    z: 1.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 57.0,
+                    y: 24.0,
+                    z: 1.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 72.0,
+                    y: 21.0,
+                    z: 1.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 84.0,
+                    y: 21.0,
+                    z: 1.0,
+                    yaw: 90.0,
+                    team: 1,
+                },
+                SpawnPoint {
+                    x: 78.0,
+                    y: 156.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 84.0,
+                    y: 162.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 72.0,
+                    y: 162.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
+                SpawnPoint {
+                    x: 90.0,
+                    y: 159.0,
+                    z: 0.0,
+                    yaw: 270.0,
+                    team: 0,
+                },
             ],
             vec![
-                ItemRow { id: 1, kind: "health".into(), x: 42.0, y: 18.0, z: 0.54 },
-                ItemRow { id: 2, kind: "health".into(), x: 165.0, y: 48.0, z: 0.0 },
-                ItemRow { id: 3, kind: "health".into(), x: 114.0, y: 156.0, z: 12.6 },
-                ItemRow { id: 4, kind: "armour".into(), x: 60.0, y: 108.0, z: 0.0 },
-                ItemRow { id: 5, kind: "armour".into(), x: 96.0, y: 132.0, z: 12.6 },
-                ItemRow { id: 6, kind: "ammo_assault".into(), x: 65.0, y: 46.0, z: 0.0 },
-                ItemRow { id: 7, kind: "ammo_assault".into(), x: 162.0, y: 90.0, z: 0.0 },
-                ItemRow { id: 8, kind: "ammo_sniper".into(), x: 75.0, y: 21.0, z: 0.54 },
-                ItemRow { id: 9, kind: "clips".into(), x: 31.0, y: 120.0, z: 12.6 },
-                ItemRow { id: 10, kind: "grenade".into(), x: 48.0, y: 90.0, z: 27.0 },
+                ItemRow {
+                    id: 1,
+                    kind: "health".into(),
+                    x: 42.0,
+                    y: 18.0,
+                    z: 0.54,
+                },
+                ItemRow {
+                    id: 2,
+                    kind: "health".into(),
+                    x: 165.0,
+                    y: 48.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 3,
+                    kind: "health".into(),
+                    x: 114.0,
+                    y: 156.0,
+                    z: 12.6,
+                },
+                ItemRow {
+                    id: 4,
+                    kind: "armour".into(),
+                    x: 60.0,
+                    y: 108.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 5,
+                    kind: "armour".into(),
+                    x: 96.0,
+                    y: 132.0,
+                    z: 12.6,
+                },
+                ItemRow {
+                    id: 6,
+                    kind: "ammo_assault".into(),
+                    x: 65.0,
+                    y: 46.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 7,
+                    kind: "ammo_assault".into(),
+                    x: 162.0,
+                    y: 90.0,
+                    z: 0.0,
+                },
+                ItemRow {
+                    id: 8,
+                    kind: "ammo_sniper".into(),
+                    x: 75.0,
+                    y: 21.0,
+                    z: 0.54,
+                },
+                ItemRow {
+                    id: 9,
+                    kind: "clips".into(),
+                    x: 31.0,
+                    y: 120.0,
+                    z: 12.6,
+                },
+                ItemRow {
+                    id: 10,
+                    kind: "grenade".into(),
+                    x: 48.0,
+                    y: 90.0,
+                    z: 27.0,
+                },
             ],
         )
     };
@@ -3093,7 +5977,13 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
         col_materials,
         spawns,
         items,
-        waterlevel: if info.name == "hd_facility" { -10.5 } else if info.name == "hd_junkflea" { -15.0 } else { -100.0 },
+        waterlevel: if info.name == "hd_facility" {
+            -10.5
+        } else if info.name == "hd_junkflea" {
+            -15.0
+        } else {
+            -100.0
+        },
         windows,
     })
 }
@@ -3250,7 +6140,11 @@ pub const MAP_SCALE: f32 = 3.0;
 /// why its vertical factor is 1.
 pub fn scale_fallback(mut w: World3D) -> World3D {
     let k = MAP_SCALE;
-    let kz = if w.info.name == "hd_office" { 1.0 } else { MAP_SCALE };
+    let kz = if w.info.name == "hd_office" {
+        1.0
+    } else {
+        MAP_SCALE
+    };
     // Render space is (x, height, y); collision space is (x, y, height).
     for v in w.render_positions.chunks_exact_mut(3) {
         v[0] *= k;
@@ -3307,24 +6201,20 @@ pub fn create_world_3d(info: MapInfo) -> World3D {
                 }
             }
         }
-        "hd_mirage" => {
-            match load_mirage_glb(info.clone()) {
-                Ok(w) => w,
-                Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_mirage ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_mirage_3d(info))
-                }
+        "hd_mirage" => match load_mirage_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_mirage ({err}), falling back to procedural");
+                scale_fallback(create_procedural_mirage_3d(info))
             }
-        }
-        "hd_inferno" => {
-            match load_inferno_glb(info.clone()) {
-                Ok(w) => w,
-                Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_inferno ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_inferno_3d(info))
-                }
+        },
+        "hd_inferno" => match load_inferno_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_inferno ({err}), falling back to procedural");
+                scale_fallback(create_procedural_inferno_3d(info))
             }
-        }
+        },
         "hd_dust2" => {
             match load_dust2_glb(info.clone()) {
                 Ok(w) => w,
@@ -3334,24 +6224,20 @@ pub fn create_world_3d(info: MapInfo) -> World3D {
                 }
             }
         }
-        "hd_facility" => {
-            match load_facility_glb(info.clone()) {
-                Ok(w) => w,
-                Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_facility ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_facility_3d(info))
-                }
+        "hd_facility" => match load_facility_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_facility ({err}), falling back to procedural");
+                scale_fallback(create_procedural_facility_3d(info))
             }
-        }
-        "hd_junkflea" => {
-            match load_junkflea_glb(info.clone()) {
-                Ok(w) => w,
-                Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_junkflea ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_junk_flea_3d(info))
-                }
+        },
+        "hd_junkflea" => match load_junkflea_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_junkflea ({err}), falling back to procedural");
+                scale_fallback(create_procedural_junk_flea_3d(info))
             }
-        }
+        },
         "hd_bank" => {
             match load_bank_glb(info.clone()) {
                 Ok(w) => w,
@@ -3361,32 +6247,29 @@ pub fn create_world_3d(info: MapInfo) -> World3D {
                 }
             }
         }
-        "hd_assault" => {
-            match load_assault_glb(info.clone()) {
-                Ok(w) => w,
-                Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_assault ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_assault_3d(info))
-                }
-            }
-        }
-        "hd_aim" => match load_aim_glb(info.clone()) {
+        "hd_assault" => match load_assault_glb(info.clone()) {
             Ok(w) => w,
             Err(err) => {
-                eprintln!("hassault: failed to load GLB for hd_aim ({err}), falling back to procedural");
-                scale_fallback(create_procedural_facility_3d(info))
+                eprintln!("hassault: failed to load GLB for hd_assault ({err}), falling back to procedural");
+                scale_fallback(create_procedural_assault_3d(info))
             }
         },
-        "hd_office" => {
-            match load_office_glb(info.clone()) {
+        "hd_aim" => {
+            match load_aim_glb(info.clone()) {
                 Ok(w) => w,
                 Err(err) => {
-                    eprintln!("hassault: failed to load GLB for hd_office ({err}), falling back to procedural");
-                    scale_fallback(create_procedural_office_3d(info))
+                    eprintln!("hassault: failed to load GLB for hd_aim ({err}), falling back to procedural");
+                    scale_fallback(create_procedural_facility_3d(info))
                 }
             }
         }
+        "hd_office" => match load_office_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_office ({err}), falling back to procedural");
+                scale_fallback(create_procedural_office_3d(info))
+            }
+        },
         _ => scale_fallback(create_procedural_facility_3d(info)),
     }
 }
-

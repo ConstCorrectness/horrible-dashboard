@@ -341,7 +341,9 @@ mod tests {
         // The axes themselves are pinned by the test below, which is the one
         // that would actually catch a transposed mapping.
         let mut n = DamageNumbers::default();
-        n.push(&[hit("bob", 20.0, false, false)], |_| Some([25.0, 0.0, 0.0]));
+        n.push(&[hit("bob", 20.0, false, false)], |_| {
+            Some([25.0, 0.0, 0.0])
+        });
         let p = placed(&n, &cam());
         assert_eq!(p.len(), 1);
         assert!((p[0].x - 960.0).abs() < 100.0, "x {}", p[0].x);

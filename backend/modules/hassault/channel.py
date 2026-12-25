@@ -146,9 +146,14 @@ async def handle(conn: WsConnection, msg: dict[str, Any]) -> None:
         except (LookupError, ValueError, CgzError) as exc:
             await conn.send_json(_evt("error", {"message": str(exc)}))
             return
+        if not room.host_id and not player.is_bot:
+            room.host_id = player.id
         payload = room.state_payload()
         payload["playerId"] = player.id
         await conn.send_json(_evt("welcome", payload))
+        dj_track = getattr(match_server, "_dj_track", None)
+        if dj_track is not None:
+            await conn.send_json(_evt("dj_track", dj_track))
 
     elif event == "leave":
         await _leave_any(conn)
@@ -276,6 +281,55 @@ async def handle(conn: WsConnection, msg: dict[str, Any]) -> None:
 
     elif isinstance(event, str) and event.startswith("lobby_"):
         await _handle_lobby(conn, event, data)
+
+    elif event == "room_set":
+        entry = match_server.player_for(conn)
+        if entry is None:
+            return
+        room, player = entry
+        if room.host_id and room.host_id != player.id:
+            await conn.send_json(
+                _evt(
+                    "room_settings_refused",
+                    {"message": "only the host can change room settings"},
+                )
+            )
+            return
+        key = str(data.get("key") or "")
+        val = bool(data.get("value"))
+        if hasattr(room.settings, key) and isinstance(
+            getattr(room.settings, key), bool
+        ):
+            setattr(room.settings, key, val)
+            await match_server.broadcast_event(
+                room, "room_settings", room.room_settings_payload()
+            )
+        else:
+            await conn.send_json(
+                _evt(
+                    "room_settings_refused", {"message": f"unknown room setting: {key}"}
+                )
+            )
+
+    elif event == "rethrow_nade":
+        entry = match_server.player_for(conn)
+        if entry is None:
+            return
+        room, player = entry
+        if not room.settings.practice and not room.settings.infinite_nades:
+            return
+        room.rethrow_last(player)
+
+    elif event == "clear_nades":
+        entry = match_server.player_for(conn)
+        if entry is None:
+            return
+        room, player = entry
+        if not room.settings.practice and not room.settings.infinite_nades:
+            return
+        if room.host_id and room.host_id != player.id:
+            return
+        room.clear_utility()
 
     elif event == "ping":
         # Echo the client's own clock reading back untouched: it measures the

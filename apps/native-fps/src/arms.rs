@@ -158,8 +158,12 @@ pub fn grips_for(weapon_id: &str) -> GripAnchors {
         support_aim: vec3_from(&defaults["supportAim"]).unwrap_or(base.support_aim),
         support_up: vec3_from(&defaults["supportUp"]).unwrap_or(base.support_up),
         support_curl: curl_from(&defaults["supportCurl"]).unwrap_or(base.support_curl),
-        primary_radius: defaults["primaryRadius"].as_f64().map_or(base.primary_radius, |r| r as f32),
-        support_radius: defaults["supportRadius"].as_f64().map_or(base.support_radius, |r| r as f32),
+        primary_radius: defaults["primaryRadius"]
+            .as_f64()
+            .map_or(base.primary_radius, |r| r as f32),
+        support_radius: defaults["supportRadius"]
+            .as_f64()
+            .map_or(base.support_radius, |r| r as f32),
         primary_pole: vec3_from(&defaults["primaryPole"]).unwrap_or(base.primary_pole),
     };
     let Some(listed) = file["weapons"].get(weapon_id) else {
@@ -446,7 +450,8 @@ fn fist(at: Vec3, along: Vec3, out: &mut Vec<Vertex>) {
     const KNUCKLE: [f32; 3] = [0.10, 0.11, 0.13];
     let k_at = at + up * (h.y * 0.42);
     let k_h = Vec3::new(h.x * 1.05, h.y * 0.35, h.z * 0.65);
-    let k_corner = |a: f32, b: f32, c: f32| k_at + u * (k_h.x * a) + v * (k_h.y * b) + along * (k_h.z * c);
+    let k_corner =
+        |a: f32, b: f32, c: f32| k_at + u * (k_h.x * a) + v * (k_h.y * b) + along * (k_h.z * c);
     let k_faces: [([f32; 3], [Vec3; 4]); 6] = [
         (
             u.into(),

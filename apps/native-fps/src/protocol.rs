@@ -248,6 +248,19 @@ pub struct Command {
     /// Put down the bomb if carried, else the bought gun in hand.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub drop: bool,
+    /// Atomic jump+throw fired by the dedicated Jump-Throw bind (`KeyJ`).
+    #[serde(rename = "jumpThrow", skip_serializing_if = "std::ops::Not::not")]
+    pub jump_throw: bool,
+    /// Authoritative noclip flight (honoured by the server only in Practice rooms).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub noclip: bool,
+    /// Trigger a tactical world ping / callout (`Z` key).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub ping: bool,
+    #[serde(rename = "pingKind", skip_serializing_if = "Option::is_none")]
+    pub ping_kind: Option<String>,
+    #[serde(rename = "pingPos", skip_serializing_if = "Option::is_none")]
+    pub ping_pos: Option<[f32; 3]>,
 }
 
 /// `-1` is "no purchase". A free function because `skip_serializing_if` needs
@@ -880,8 +893,62 @@ pub enum Fx {
         #[serde(default)]
         team: i32,
     },
+    #[serde(rename = "nade_throw")]
+    NadeThrow {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        owner: String,
+        #[serde(rename = "nadeKind", default)]
+        nade_kind: String,
+        #[serde(default)]
+        origin: [f32; 3],
+        #[serde(default)]
+        land: [f32; 3],
+        #[serde(default)]
+        bounces: Vec<NadeBounceWire>,
+    },
     #[serde(other)]
     Other,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+#[allow(dead_code)]
+pub struct NadeBounceWire {
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub z: f32,
+    #[serde(default)]
+    pub kind: String,
+}
+
+#[derive(Debug, Deserialize, Clone, Default)]
+pub struct RoomSettingsPayload {
+    #[serde(default)]
+    pub settings: std::collections::HashMap<String, bool>,
+    #[serde(rename = "hostId", default)]
+    pub host_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize, Default)]
+pub struct PingRow {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub z: f32,
+    #[serde(default)]
+    pub owner: String,
+    #[serde(rename = "ownerName", default)]
+    pub owner_name: String,
 }
 
 #[derive(Debug, Deserialize, Default)]
@@ -940,6 +1007,9 @@ pub struct Snapshot {
     /// app only applies this when the server actually sent it.
     #[serde(rename = "itemsOut", default)]
     pub items_out: Option<Vec<i32>>,
+    /// Active tactical pings / callouts visible to this player's team.
+    #[serde(default)]
+    pub pings: Vec<PingRow>,
     /// Wire keys this struct does not name. See `divergence::Extra` — the point
     /// is that adding a real field below makes the key disappear from here on
     /// its own, so the check cannot rot the way a hand-kept list would.
@@ -1271,6 +1341,9 @@ pub struct Welcome {
     /// `state_payload()` forwarded verbatim.
     #[serde(default)]
     pub mode: Option<ModeInfo>,
+    /// Host-controlled practice / utility toggles sent in Practice and custom rooms.
+    #[serde(rename = "roomSettings", default)]
+    pub room_settings: Option<RoomSettingsPayload>,
     /// Wire keys this struct does not name. See `divergence::Extra` — the point
     /// is that adding a real field below makes the key disappear from here on
     /// its own, so the check cannot rot the way a hand-kept list would.
@@ -1626,6 +1699,12 @@ pub enum Event {
     /// Our last chat line was not sent, and why ("slow down").
     ChatRefused(String),
     Voice(VoiceBroadcast),
+    /// Room practice / trajectory / infinite-utility flags updated by the host.
+    RoomSettings(RoomSettingsPayload),
+    RoomSettingsRefused(String),
+    /// Server-wide Clubhouse DJ track playback (`!song` in chat).
+    DjTrack(serde_json::Value),
+    DjStop,
     /// A `hassault` event this build has no variant for (`invite`, `matches`,
     /// `roster`, …).
     ///
@@ -1756,6 +1835,18 @@ pub fn classify(line: &str) -> Option<Event> {
                 .to_string(),
         ),
         "voice" => Event::Voice(serde_json::from_value(env.data).unwrap_or_default()),
+        "room_settings" => {
+            Event::RoomSettings(serde_json::from_value(env.data).unwrap_or_default())
+        }
+        "room_settings_refused" => Event::RoomSettingsRefused(
+            env.data
+                .get("message")
+                .and_then(|m| m.as_str())
+                .unwrap_or("refused")
+                .to_string(),
+        ),
+        "dj_track" => Event::DjTrack(env.data),
+        "dj_stop" => Event::DjStop,
         other => {
             divergence::note_event(other);
             Event::Other(other.to_string())

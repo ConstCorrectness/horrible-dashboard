@@ -65,6 +65,16 @@ def _endpoint_for(info: P.ProviderInfo, config: AgentConfig | None) -> str:
         borrowed = leases.active_borrow("llama")
         if borrowed is not None and borrowed.endpoint:
             return borrowed.endpoint
+    # Unsloth Desktop defaults to :8888 (Jupyter Server's port) and steps up to
+    # :8889+ whenever :8888 is taken. Follow the live local process's port
+    # whenever no remote endpoint was configured, so a saved loopback `:8888`
+    # does not route completions into Jupyter while Unsloth sits on `:8889`.
+    if info.kind == "unsloth":
+        saved = config.endpoint if (config and config.provider == "unsloth") else ""
+        if not saved or P.is_loopback_endpoint(saved):
+            live = P.discover_unsloth_endpoint()
+            if live:
+                return live
     if config and config.provider == info.kind and config.endpoint:
         return config.endpoint
     if info.kind == "ollama":
@@ -319,7 +329,7 @@ async def chat(req: ChatRequest) -> StreamingResponse:
             status_code=409, detail="Agent not configured — finish onboarding"
         )
     info = P.provider_for(config.provider)
-    endpoint = config.endpoint or info.default_endpoint
+    endpoint = _endpoint_for(info, config)
 
     async def gen() -> AsyncIterator[str]:
         from backend.modules.otel import tracing as otel_tracing
@@ -372,7 +382,7 @@ async def generate(req: ChatRequest) -> dict[str, str]:
             status_code=409, detail="Agent not configured — finish onboarding"
         )
     info = P.provider_for(config.provider)
-    endpoint = config.endpoint or info.default_endpoint
+    endpoint = _endpoint_for(info, config)
     async with instrumented_client(timeout=30) as client:
         try:
             completion = await P.generate(
@@ -422,7 +432,7 @@ async def complete(req: CompleteRequest) -> dict[str, str]:
             status_code=409, detail="Agent not configured — finish onboarding"
         )
     info = P.provider_for(config.provider)
-    endpoint = config.endpoint or info.default_endpoint
+    endpoint = _endpoint_for(info, config)
     lang = f" The language is {req.language}." if req.language else ""
     prompt = (
         f"{_COMPLETE_SYSTEM}{lang}{_grounding(req)}\n\n"
@@ -465,7 +475,7 @@ async def complete_stream(req: CompleteRequest) -> StreamingResponse:
             status_code=409, detail="Agent not configured — finish onboarding"
         )
     info = P.provider_for(config.provider)
-    endpoint = config.endpoint or info.default_endpoint
+    endpoint = _endpoint_for(info, config)
 
     async def provider_gen():
         async with instrumented_client(timeout=15) as client:

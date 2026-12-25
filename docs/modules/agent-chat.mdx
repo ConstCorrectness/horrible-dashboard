@@ -880,10 +880,16 @@ keyless mode. That is what `ProviderInfo.optional_api_key` means. `api_key_for` 
 `auth_headers` send a key when one is saved (`secrets.db` under `unsloth`, then
 `UNSLOTH_API_KEY`), and the key routes accept it, so it gets a field in Settings →
 API keys. It is deliberately **not** `hosted`: the probe still runs without a key and
-a 401 shows as unreachable, rather than "no key" being taken to mean unusable. Models
-are loaded in Unsloth's own window (it has no load route). Thinking is turned off
-with a top-level `enable_thinking: false`, and the context window comes from its
-llama-server-style `/v1/props`. The key itself is created in Unsloth → Settings → API.
+a 401 shows as unreachable, rather than "no key" being taken to mean unusable. Unsloth
+defaults to `127.0.0.1:8888` — the same default port as Jupyter Server — and steps up
+to `8889+` when `8888` is already bound; `_endpoint_for` follows the live port from
+`~/.unsloth/studio/run/desktop_backend.json` (falling back to
+`~/.unsloth/studio/studio-<port>-<pid>.pid`, overridable with `UNSLOTH_STUDIO_HOME`)
+whenever the saved endpoint is blank or loopback, so a saved `:8888` does not route
+completions into Jupyter. Models are loaded in Unsloth's own window (with automatic
+`/v1/load` retry on `400 No model loaded`). Thinking is turned off with a top-level
+`enable_thinking: false`, and the context window comes from its llama-server-style
+`/v1/props`. The key itself is created in Unsloth → Settings → API.
 
 ### Hosted providers and their API keys
 

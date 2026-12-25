@@ -292,13 +292,13 @@ class TownPolicy:
         import httpx
 
         from backend.modules.agent import providers as P
-        from backend.modules.agent.routes import _load_config
+        from backend.modules.agent.routes import _endpoint_for, _load_config
 
         config = _load_config()
         if config is None:
             raise RuntimeError("no agent provider configured")
         info = P.provider_for(config.provider)
-        endpoint = config.endpoint or info.default_endpoint
+        endpoint = _endpoint_for(info, config)
         async with httpx.AsyncClient(timeout=45.0) as client:
             return await P.chat(client, info, endpoint, config.model, messages, tools)
 

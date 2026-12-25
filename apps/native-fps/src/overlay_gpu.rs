@@ -282,7 +282,11 @@ mod tests {
         )
         .validate(&module)
         .expect("validates");
-        let names: Vec<&str> = module.entry_points.iter().map(|e| e.name.as_str()).collect();
+        let names: Vec<&str> = module
+            .entry_points
+            .iter()
+            .map(|e| e.name.as_str())
+            .collect();
         assert!(names.contains(&"vs_overlay") && names.contains(&"fs_overlay"));
     }
 

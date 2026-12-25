@@ -166,11 +166,15 @@ export interface ThrowPhysics {
   throwSpeed: number;
   /** Fraction of that an underhand lob leaves at. */
   lobScale: number;
+  /** Fraction of that a medium toss leaves at. */
+  mediumScale?: number;
   /** How much of the thrower's own velocity is added. The invisible one. */
   throwInherit: number;
   /** The same for the thrower's *upward* speed — the jump-throw. Absent from a
    * server that predates it, which reads as `throwInherit`. */
   throwInheritUp?: number;
+  /** Extra horizontal speed added per unit of rising jump velocity. */
+  throwJumpForward?: number;
   /** How far in front of the eye, and below it, a grenade appears. */
   throwForward: number;
   throwDrop: number;
@@ -415,6 +419,8 @@ export interface TacticalSpec {
   maxDamage: number;
   damagePerSecond: number;
   bounceDamping: number;
+  /** Horizontal rolling friction per second while on the floor. */
+  friction?: number;
   /** How many you spawn with. */
   carried: number;
 }
@@ -428,7 +434,7 @@ export interface LaunchNativeOptions {
    * also no socket, and it opens a draft rather than a map (see `blank`).
    */
   /** `ranked` opens a match the game server adjudicates; the rest are local. */
-  mode?: 'train' | 'host' | 'join' | 'ranked' | 'duel' | 'edit';
+  mode?: 'train' | 'practice' | 'host' | 'join' | 'ranked' | 'duel' | 'edit';
   /** A specific room; empty means "any match on this map, or open one". */
   room_id?: string;
   map_name: string;
@@ -1235,4 +1241,24 @@ export function getLatestMatchSummary(): Promise<PostMatchSummary | null> {
 
 export function dismissMatchSummary(): Promise<{ ok: boolean }> {
   return apiPost<{ ok: boolean }>('/hassault/match/dismiss_summary', {});
+}
+
+export interface LineupSpec {
+  id: string;
+  site: string;
+  side: 'T' | 'CT';
+  kind: 'smoke' | 'flash' | 'he' | 'fire';
+  route: string;
+  purpose: string;
+  throwStyle: 'overhand' | 'medium' | 'underhand' | 'jump_throw';
+  jumpThrow: boolean;
+  power: number;
+  from: [number, number, number];
+  yaw: number;
+  pitch: number;
+  land: [number, number, number];
+}
+
+export function fetchMapLineups(mapName: string): Promise<LineupSpec[]> {
+  return apiGet<LineupSpec[]>(`/hassault/maps/${encodeURIComponent(mapName)}/lineups`);
 }

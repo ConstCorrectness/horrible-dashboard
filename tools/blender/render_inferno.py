@@ -13,8 +13,11 @@ from mathutils import Vector, Euler
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import generate_inferno
 
-ARTIFACT_DIR = "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+ARTIFACT_DIR = (
+    "/home/horrible/.gemini/antigravity-cli/brain/629f7f1c-b610-40f5-90bf-b196b5283e82"
+)
 os.makedirs(ARTIFACT_DIR, exist_ok=True)
+
 
 def setup_scene():
     generate_inferno.clear_scene()
@@ -34,7 +37,9 @@ def setup_scene():
     sun_data.energy = 5.2
     sun_data.color = (1.0, 0.94, 0.82)
     sun_obj = bpy.data.objects.new(name="Tuscan_Sun", object_data=sun_data)
-    sun_obj.rotation_euler = Euler((math.radians(48.0), math.radians(20.0), math.radians(55.0)), "XYZ")
+    sun_obj.rotation_euler = Euler(
+        (math.radians(48.0), math.radians(20.0), math.radians(55.0)), "XYZ"
+    )
     bpy.context.scene.collection.objects.link(sun_obj)
 
     # Ambient Sky Fill
@@ -54,20 +59,33 @@ def setup_scene():
     bpy.context.scene.collection.objects.link(south_obj)
 
     # Local warm lantern fills
-    for lx, ly, lz in [(35.0, 31.0, 3.2), (18.0, 46.0, 2.8), (48.0, 56.0, 3.0), (52.0, 48.0, 3.0)]:
+    for lx, ly, lz in [
+        (35.0, 31.0, 3.2),
+        (18.0, 46.0, 2.8),
+        (48.0, 56.0, 3.0),
+        (52.0, 48.0, 3.0),
+    ]:
         l_data = bpy.data.lights.new(name=f"Light_{int(lx)}_{int(ly)}", type="POINT")
         l_data.energy = 800.0
         l_data.color = (1.0, 0.82, 0.50)
-        l_obj = bpy.data.objects.new(name=f"Light_{int(lx)}_{int(ly)}", object_data=l_data)
+        l_obj = bpy.data.objects.new(
+            name=f"Light_{int(lx)}_{int(ly)}", object_data=l_data
+        )
         l_obj.location = (lx, ly, lz)
         bpy.context.scene.collection.objects.link(l_obj)
 
     # Render settings
     scene = bpy.context.scene
-    scene.render.engine = "BLENDER_EEVEE_NEXT" if "BLENDER_EEVEE_NEXT" in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items else "BLENDER_EEVEE"
+    scene.render.engine = (
+        "BLENDER_EEVEE_NEXT"
+        if "BLENDER_EEVEE_NEXT"
+        in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items
+        else "BLENDER_EEVEE"
+    )
     scene.render.resolution_x = 1280
     scene.render.resolution_y = 720
     scene.render.image_settings.file_format = "PNG"
+
 
 def render_shot(cam_name, loc, target, filename):
     cam_data = bpy.data.cameras.new(name=cam_name)
@@ -95,22 +113,49 @@ def render_shot(cam_name, loc, target, filename):
     bpy.data.objects.remove(cam_obj, do_unlink=True)
     bpy.data.cameras.remove(cam_data, do_unlink=True)
 
+
 def main():
     print("Setting up HD Inferno 3D scene...")
     setup_scene()
 
     shots = [
-        ("Cam_Overview", (62.0, 12.0, 28.0), (32.0, 36.0, 2.0), "inferno_proof_01_overview.png"),
-        ("Cam_Banana", (15.0, 21.0, 2.2), (18.0, 28.0, 1.2), "inferno_proof_02_banana_car.png"),
-        ("Cam_SiteB", (25.0, 44.0, 2.4), (18.0, 51.0, 1.4), "inferno_proof_03_site_b_fountain.png"),
-        ("Cam_Balcony_View", (54.0, 38.0, 2.5), (46.0, 42.0, 2.8), "inferno_proof_04_apartments_interior.png"),
-        ("Cam_SiteA", (46.0, 46.0, 2.8), (53.0, 52.0, 1.2), "inferno_proof_05_site_a_pit.png"),
+        (
+            "Cam_Overview",
+            (62.0, 12.0, 28.0),
+            (32.0, 36.0, 2.0),
+            "inferno_proof_01_overview.png",
+        ),
+        (
+            "Cam_Banana",
+            (15.0, 21.0, 2.2),
+            (18.0, 28.0, 1.2),
+            "inferno_proof_02_banana_car.png",
+        ),
+        (
+            "Cam_SiteB",
+            (25.0, 44.0, 2.4),
+            (18.0, 51.0, 1.4),
+            "inferno_proof_03_site_b_fountain.png",
+        ),
+        (
+            "Cam_Balcony_View",
+            (54.0, 38.0, 2.5),
+            (46.0, 42.0, 2.8),
+            "inferno_proof_04_apartments_interior.png",
+        ),
+        (
+            "Cam_SiteA",
+            (46.0, 46.0, 2.8),
+            (53.0, 52.0, 1.2),
+            "inferno_proof_05_site_a_pit.png",
+        ),
     ]
 
     for name, loc, target, filename in shots:
         render_shot(name, loc, target, filename)
 
     print("All Inferno proof renders completed successfully!")
+
 
 if __name__ == "__main__":
     main()

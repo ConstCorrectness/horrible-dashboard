@@ -38,15 +38,11 @@ use crate::protocol::SelfState;
 /// rate is mirrored: without it the client spends a command field every frame on
 /// a throw the server has already decided to refuse.
 pub const THROW_COOLDOWN_MS: f64 = 900.0;
-pub const OVERHAND_MIN_POWER: f32 = 1.15;
-pub const OVERHAND_MAX_POWER: f32 = 2.25;
-pub const THROW_CHARGE_MS: f64 = 550.0;
-
-pub fn charged_overhand_power(held_ms: f64) -> f32 {
-    let t = (held_ms / THROW_CHARGE_MS).clamp(0.0, 1.0) as f32;
-    let eased = 1.0 - (1.0 - t) * (1.0 - t);
-    OVERHAND_MIN_POWER + (OVERHAND_MAX_POWER - OVERHAND_MIN_POWER) * eased
-}
+pub const PRACTICE_THROW_COOLDOWN_MS: f64 = 350.0;
+/// Deterministic throw tiers (CS-style overhand / medium / underhand).
+pub const OVERHAND_POWER: f32 = 1.0;
+pub const MEDIUM_POWER: f32 = 0.72;
+pub const UNDERHAND_POWER: f32 = 0.42;
 
 /// What a frame decided about throwing.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -56,6 +52,7 @@ pub struct ThrowIntent {
     pub nade: i32,
     pub lob: bool,
     pub power: Option<f32>,
+    pub jump_throw: bool,
 }
 
 impl ThrowIntent {
@@ -64,6 +61,7 @@ impl ThrowIntent {
         nade: -1,
         lob: false,
         power: None,
+        jump_throw: false,
     };
 }
 
@@ -78,8 +76,10 @@ pub struct GrenadeController {
     counts: HashMap<String, i32>,
     want_throw: bool,
     want_lob: bool,
+    want_jump_throw: bool,
     throw_power: Option<f32>,
     last_throw_at: f64,
+    infinite_nades: bool,
     /// The slot currently **in your hand**, or `None` when a weapon is.
     ///
     /// Selecting used to only *ready* a grenade — the gun stayed up and throwing
@@ -95,7 +95,7 @@ pub struct GrenadeController {
     /// True while the mouse button is held down with the grenade pin pulled.
     pin_pulled: bool,
     pull_lob: bool,
-    pull_started_at: Option<f64>,
+    pull_power: Option<f32>,
 }
 
 impl GrenadeController {
@@ -182,12 +182,16 @@ impl GrenadeController {
     /// stays up: unlike `select`, equipping puts the gun away, and a key that
     /// swapped a loaded rifle for an empty hand mid-fight was a way to die.
     /// Mirrors `NadeController.equip` in the browser client.
+    pub fn set_infinite_nades(&mut self, enabled: bool) {
+        self.infinite_nades = enabled;
+    }
+
     pub fn equip(&mut self, slot: usize) {
         if slot < self.specs.len() && self.count_of(slot) > 0 {
             if self.slot != slot {
                 self.pin_pulled = false;
                 self.pull_lob = false;
-                self.pull_started_at = None;
+                self.pull_power = None;
             }
             self.slot = slot;
             self.equipped = Some(slot);
@@ -201,40 +205,45 @@ impl GrenadeController {
         // on the next one.
         self.want_throw = false;
         self.want_lob = false;
+        self.want_jump_throw = false;
         self.throw_power = None;
         self.pin_pulled = false;
         self.pull_lob = false;
-        self.pull_started_at = None;
+        self.pull_power = None;
     }
 
-    /// Pull the grenade pin and hold it ready until `release_pin()` is called.
+    /// Pull the grenade pin and hold it ready at a deterministic throw tier.
+    /// Pressing the opposite mouse button while already holding promotes to `MEDIUM_POWER` (0.72).
     pub fn pull_pin(&mut self, lob: bool) -> bool {
         self.pull_pin_at(lob, None)
     }
 
-    /// Pull the grenade pin, recording `now_ms` so holding LMB winds up throw power.
-    pub fn pull_pin_at(&mut self, lob: bool, now_ms: Option<f64>) -> bool {
+    /// Pull the grenade pin at a deterministic tier (`overhand = 1.0`, `medium = 0.72`, `underhand = 0.42`).
+    pub fn pull_pin_at(&mut self, lob: bool, _now_ms: Option<f64>) -> bool {
         if self.equipped.is_none() || self.count_of(self.slot) <= 0 {
             return false;
         }
+        if self.pin_pulled && self.pull_lob != lob {
+            self.pull_lob = false;
+            self.pull_power = Some(MEDIUM_POWER);
+            return true;
+        }
         self.pin_pulled = true;
         self.pull_lob = lob;
-        self.pull_started_at = if lob { None } else { now_ms };
+        self.pull_power = Some(if lob { UNDERHAND_POWER } else { OVERHAND_POWER });
         true
     }
 
-    /// Live throw power while the pin is held (winds up for LMB overhand).
-    pub fn current_power(&self, now_ms: Option<f64>) -> Option<f32> {
+    /// Live deterministic throw power while the pin is held.
+    pub fn current_power(&self, _now_ms: Option<f64>) -> Option<f32> {
         if !self.pin_pulled {
             return None;
         }
-        if self.pull_lob {
-            return Some(0.42);
-        }
-        match (self.pull_started_at, now_ms) {
-            (Some(started), Some(now)) => Some(charged_overhand_power(now - started)),
-            _ => None,
-        }
+        self.pull_power.or(Some(if self.pull_lob {
+            UNDERHAND_POWER
+        } else {
+            OVERHAND_POWER
+        }))
     }
 
     /// Release the held grenade, queueing the throw for the current frame.
@@ -242,17 +251,38 @@ impl GrenadeController {
         self.release_pin_at(None);
     }
 
-    /// Release the held grenade at `now_ms`, locking in the held wind-up power.
+    /// Release the held grenade, locking in the deterministic tier.
     pub fn release_pin_at(&mut self, now_ms: Option<f64>) {
         if !self.pin_pulled {
             return;
         }
         self.want_throw = true;
         self.want_lob = self.pull_lob;
+        self.want_jump_throw = false;
         self.throw_power = self.current_power(now_ms);
         self.pin_pulled = false;
         self.pull_lob = false;
-        self.pull_started_at = None;
+        self.pull_power = None;
+    }
+
+    /// Execute an atomic jump-throw using the current held tier or full overhand.
+    pub fn jump_throw(&mut self) -> bool {
+        if self.equipped.is_none() || self.count_of(self.slot) <= 0 {
+            return false;
+        }
+        let chosen = self.current_power(None).unwrap_or(OVERHAND_POWER);
+        self.want_throw = true;
+        self.want_lob = if self.pin_pulled {
+            self.pull_lob
+        } else {
+            false
+        };
+        self.want_jump_throw = true;
+        self.throw_power = Some(chosen);
+        self.pin_pulled = false;
+        self.pull_lob = false;
+        self.pull_power = None;
+        true
     }
 
     /// Whether a throw left the hand on the frame just resolved.
@@ -274,9 +304,10 @@ impl GrenadeController {
         }
         self.pin_pulled = false;
         self.pull_lob = false;
-        self.pull_started_at = None;
+        self.pull_power = None;
         self.want_throw = true;
         self.want_lob = lob;
+        self.want_jump_throw = false;
         self.throw_power = None;
     }
 
@@ -303,11 +334,12 @@ impl GrenadeController {
             self.equipped = None;
             self.pin_pulled = false;
             self.pull_lob = false;
-            self.pull_started_at = None;
+            self.pull_power = None;
         }
 
         let wanted = std::mem::take(&mut self.want_throw);
         let lob = std::mem::take(&mut self.want_lob);
+        let jump_throw = std::mem::take(&mut self.want_jump_throw);
         let power = self.throw_power.take();
         if !wanted {
             return ThrowIntent::NONE;
@@ -318,7 +350,12 @@ impl GrenadeController {
         if you.is_some_and(|y| !y.alive) {
             return ThrowIntent::NONE;
         }
-        if now_ms - self.last_throw_at < THROW_COOLDOWN_MS {
+        let cooldown = if self.infinite_nades {
+            PRACTICE_THROW_COOLDOWN_MS
+        } else {
+            THROW_COOLDOWN_MS
+        };
+        if now_ms - self.last_throw_at < cooldown {
             return ThrowIntent::NONE;
         }
         let Some(spec) = self.specs.get(self.slot) else {
@@ -330,14 +367,19 @@ impl GrenadeController {
         }
 
         self.last_throw_at = now_ms;
-        let left = self.counts.entry(id).or_insert(0);
-        *left -= 1;
-        let emptied = *left <= 0;
+        let emptied = if !self.infinite_nades {
+            let left = self.counts.entry(id).or_insert(0);
+            *left -= 1;
+            *left <= 0
+        } else {
+            false
+        };
         let intent = ThrowIntent {
             throwing: true,
             nade: self.slot as i32,
             lob,
             power,
+            jump_throw,
         };
         self.threw = true;
         // Ready the next one you actually have. Standing there holding an empty
@@ -354,9 +396,10 @@ impl GrenadeController {
                 self.equipped = None;
             }
         }
-        // The grenade has left the hand. The weapon comes back up on the same
-        // frame — a throw is one action, not a mode you have to leave.
-        self.equipped = None;
+        // In practice with infinite utility, keep the grenade equipped so throws can be repeated immediately.
+        if !self.infinite_nades {
+            self.equipped = None;
+        }
         intent
     }
 
@@ -366,7 +409,7 @@ impl GrenadeController {
         self.threw = false;
         self.pin_pulled = false;
         self.pull_lob = false;
-        self.pull_started_at = None;
+        self.pull_power = None;
         self.counts.clear();
         for spec in &self.specs {
             self.counts.insert(spec.id.clone(), spec.carried);
@@ -374,6 +417,7 @@ impl GrenadeController {
         self.last_throw_at = f64::NEG_INFINITY;
         self.want_throw = false;
         self.want_lob = false;
+        self.want_jump_throw = false;
         self.throw_power = None;
     }
 }
@@ -476,6 +520,7 @@ mod tests {
                 nade: 2,
                 lob: true,
                 power: None,
+                jump_throw: false,
             }
         );
     }

@@ -130,11 +130,7 @@ async fn run(path: &str) {
     // "what does this character's surroundings cast?" when there are none.
     let empty_world = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("no-world"),
-        contents: bytemuck::cast_slice(&[Vertex::new(
-            [0.0; 3],
-            [0.0, 1.0, 0.0],
-            [0.0; 3],
-        )]),
+        contents: bytemuck::cast_slice(&[Vertex::new([0.0; 3], [0.0, 1.0, 0.0], [0.0; 3])]),
         usage: wgpu::BufferUsages::VERTEX,
     });
     let shadow = hassault_native::shadow::ShadowMap::new(

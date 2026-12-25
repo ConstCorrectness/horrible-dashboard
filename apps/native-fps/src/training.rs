@@ -547,9 +547,9 @@ impl TrainingRange {
     }
 
     pub fn select(&mut self, slot: usize) {
-        let held = self.loadout.is_none_or(|s| {
-            [s.primary, s.secondary, s.melee].contains(&(slot as i32))
-        });
+        let held = self
+            .loadout
+            .is_none_or(|s| [s.primary, s.secondary, s.melee].contains(&(slot as i32)));
         if slot < self.weapons.len() && slot != self.slot && held {
             self.slot = slot;
             // A switch cancels a reload, exactly as it does server-side —
@@ -657,7 +657,17 @@ impl TrainingRange {
         pitch: f32,
         scoped: i32,
     ) -> Option<RangeShot> {
-        self.fire_moving(world, x, y, z, eye, yaw, pitch, scoped, RangeMotion::default())
+        self.fire_moving(
+            world,
+            x,
+            y,
+            z,
+            eye,
+            yaw,
+            pitch,
+            scoped,
+            RangeMotion::default(),
+        )
     }
 
     /// `fire`, with how the shooter was moving: the accuracy model's inputs

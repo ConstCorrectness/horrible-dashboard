@@ -348,6 +348,12 @@ class Lineup:
     route: str
     land: tuple[float, float]
     power: float | None = None
+    jump_throw: bool = False
+    side: str = "T"
+    purpose: str = ""
+    throw_style: str = "overhand"
+    from_z: float | None = None
+    land_z: float | None = None
 
     @property
     def slot(self) -> int:
@@ -369,18 +375,26 @@ def lineups(map_name: str) -> tuple[Lineup, ...]:
         try:
             if row["kind"] not in grenades.BY_ID:
                 continue
+            from_coords = row["from"]
+            land_coords = row["land"]
             out.append(
                 Lineup(
                     id=str(row["id"]),
                     site=str(row["site"]),
                     kind=str(row["kind"]),
-                    x=float(row["from"][0]),
-                    y=float(row["from"][1]),
+                    x=float(from_coords[0]),
+                    y=float(from_coords[1]),
                     yaw=math.radians(float(row["yaw"])),
                     pitch=math.radians(float(row["pitch"])),
                     route=str(row.get("route", "")),
-                    land=(float(row["land"][0]), float(row["land"][1])),
+                    land=(float(land_coords[0]), float(land_coords[1])),
                     power=float(row["power"]) if "power" in row else None,
+                    jump_throw=bool(row.get("jumpThrow", False)),
+                    side=str(row.get("side", "T")),
+                    purpose=str(row.get("purpose", "")),
+                    throw_style=str(row.get("throwStyle", "overhand")),
+                    from_z=float(from_coords[2]) if len(from_coords) >= 3 else None,
+                    land_z=float(land_coords[2]) if len(land_coords) >= 3 else None,
                 )
             )
         except (KeyError, TypeError, ValueError, IndexError):
@@ -478,7 +492,7 @@ class Tactics:
 
         target = self.rng.choice(sites)
         self.site = target.id
-        mine = [lu for lu in lineups(name) if lu.site == target.id]
+        mine = [lu for lu in lineups(name) if lu.site == target.id and lu.side == "T"]
         routes = sorted({lu.route for lu in mine})
         self.rng.shuffle(routes)
         self.style = (
@@ -1562,6 +1576,7 @@ class BotBrain:
                     self.avert_yaw = yaw + math.pi
 
         throw_power: float | None = None
+        throw_jump = False
         if (
             lineup is not None
             and not throw
@@ -1575,6 +1590,7 @@ class BotBrain:
             throw = True
             throw_nade = lineup.slot
             throw_power = lineup.power
+            throw_jump = lineup.jump_throw
             tactics(room).thrown.add(lineup.id)
             if lineup.kind == "flash":
                 spec = grenades.BY_ID["flash"]
@@ -1608,6 +1624,7 @@ class BotBrain:
             weapon=switch,
             scoped=scoped,
             throw=throw,
+            jump_throw=throw_jump,
             nade=throw_nade,
             throw_power=throw_power,
             walk=walk,

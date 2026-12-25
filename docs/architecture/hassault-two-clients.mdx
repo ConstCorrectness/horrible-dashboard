@@ -63,7 +63,9 @@ that both sides replay, or merely asserted in a comment.
 
 | Logic | Implementations | Fixture |
 | --- | --- | --- |
-| Movement, collision, spawn placement | `world.ts` + `player.ts`, `physics.py`, `physics.rs` | `__tests__/physics-vectors.json` (`cases`, `spawns`) |
+| Movement, collision, spawn placement | `world.ts` + `player.ts`, `physics.py`, `physics.rs` | `__tests__/physics-vectors.json` (`cases`, `spawns`, `CROUCH_KNEE_TUCK`) |
+| Grenade throws & multi-bounce preview | `arc.ts` + `utility.ts`, `grenades.py`, `arc.rs` + `utility.rs` | `__tests__/physics-vectors.json` (`throws`), `ThrowPhysicsOut` (`bounce`, `friction`) |
+| Practice binds & utility actions | `controls.ts` + `arcline.ts` + `lineup-overlay.ts`, `modes/practice.py`, `controls.rs` + `hud.rs` + `renderer.rs` | `tests/browser_parity.rs` (`jumpThrow`, `rethrowNade`, `clearNades`, `noclip`) |
 | Shot geometry | `trace.ts`, `weapons.py`, `trace.rs` | same fixture (`traces`, `bodies`) |
 | Operator clip selection | `models/clips.ts`, `clips.rs` | `__tests__/clip-vectors.json` |
 | Operator gait: stride, foot plants, pelvis turn and lean | `models/locomotion.ts`, `locomotion.rs` (in `f64`, to land touchdowns on the browser's frame) | `__tests__/locomotion-vectors.json` (`UPDATE_LOCOMOTION_VECTORS=1`) |
@@ -151,6 +153,7 @@ browser's to pick up when somebody wants it:
 | A 3D stage in the loadout, inventory and store: the weapon, operator or skin to turn, zoom and inspect | A static loadout page | `showcase.rs` + `showcase_gpu.rs`, on the match's own prop and character pipelines. No wire involved; the models are the ones both clients already ship |
 | A list of saved replays, auto-recording, and an export stepped at a fixed 60 fps | A file picker, a record button, and a real-time `MediaRecorder` export | `front/replays.rs`, `replay.rs`, `export.rs` (`ffmpeg` from the PATH). The files are the same format both ways — see the demo row above |
 | Armour & Helmet bar | `VitalityHud` (`armour`, `helmet`) | Both clients read `you.armour` and `you.helmet`, distinguishing Kevlar Vest ($650) from Kevlar + Helmet ($1000 / $350 upgrade) |
+| Utility Practice, Jump-Throw, Lineup Ghosts & Landing Cam PiP | `HorribleAssaultPanel.tsx` (`arcline.ts`, `lineup-overlay.ts`, PiP WebGL viewport) | Both clients support `mode="practice"`, discrete `1.0` / `0.72` / `0.42` throws, `JumpThrow [J]`, `RethrowNade [K]`, `ClearNades [L]`, authoritative `Noclip [N]`, 96-sample multi-bounce trajectory + smoke radius ring, world lineup rings & aim reticles, and a PiP Landing Cam driven by `Fx::NadeThrow` |
 | Screen shake & unarmored aim-punch | `camera-shake.ts` (`CameraShake`) | Fed by firing, incoming damage, authoritative `you.aimPunch`, and nearby detonations in both clients (`camera::Shake` + `aim_punch_trauma` natively). Applied strictly to a **render copy** of the camera at draw time — never mutating wire `yaw`/`pitch` |
 | Freeze-time spawn movement hold | `net.ts` (`Predictor`) | Both `Predictor` and `prediction::Prediction` read `you.move.frozen` during Defuse `FREEZE`, clamping horizontal movement and jump locally so reconciliation stays zero-rubberband |
 | First-person teammate spectating | `HorribleAssaultPanel.tsx` + `SpectatorHud.tsx` | Both clients follow living teammates in first person when dead online (`LMB`/`RMB`/`Space` to cycle, hiding the spectated teammate's 3P body and showing their held weapon) |
@@ -702,3 +705,29 @@ in the wrong colour — all of which stay true while every unit test passes.
 For the world, launch the native client against a running node and compare
 against the browser pane's Train on the same map. There is no automated version
 of this yet, and it is where every divergence on this page was actually found.
+
+## Recent parity updates
+
+- **Native text editing, chat, and comms:** Both the native console (`console.rs`)
+  and in-game chat (`chat.rs`, `hud.rs`) now support selection ranges, word
+  navigation/deletion, `Ctrl+A`/`C`/`X`/`V` via the async OS clipboard wrapper
+  (`ClipboardTarget`), chat scrollback with `(you)` tags, placeholder hints, and
+  grapheme counters (`count/200`). Native also draws the `Z` Callout Wheel,
+  projected/edge-clamped 3D tactical pings (`Snapshot.pings` / `Command.ping*`),
+  and the left-edge `RadioIndicator`-style voice strip, plus `draw.fps` and
+  `draw.viewmodel`.
+- **Developer console ergonomics:** Both clients smooth and throttle the header
+  ping readout (`300ms` EMA, integer ms, `--` offline). Pressing `Enter` executes
+  immediately unless actively navigating suggestions with arrow keys, and
+  `cvar = True`/`true`/`1` assignments parse cleanly before Python fallback.
+  `player.noclip` mirrors to the server in non-ranked/cheat/practice rooms.
+- **Ground pickups & arsenal:** All shipped `hd_*` maps now place Halo 3-style
+  medkits only (`health` = +50 HP, 20 s respawn, upgraded multi-part hardcase
+  mesh in both `items.ts` and `items.rs`). The weapon roster expanded from 12 to
+  18 (`ak47`, `p90`, `famas`, `galil`, `usp_s`, `m249`), each with its own
+  procedural PBR GLB, IK grip anchors, HUD silhouette, and 6-category Buy Menu
+  (`PISTOLS`, `SMGS`, `RIFLES`, `HEAVY`, `GEAR`, `GRENADES`).
+- **Grenade throws:** `THROW_SPEED = 68.0`, `SUBSTEP = 1/160`,
+  `THROW_INHERIT = 0.75`, `THROW_INHERIT_UP = 1.65`, and `THROW_JUMP_FORWARD =
+  0.55` (served on `/api/hassault/throw`), paired with a crisp `0.48s`
+  cock-to-release throw clip that blends out `pinPullT` instead of snapping.

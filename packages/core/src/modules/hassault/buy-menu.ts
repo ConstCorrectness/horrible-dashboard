@@ -12,7 +12,7 @@
 import { sideOf } from './cosmetics';
 import type { BuyItem } from './net';
 
-export type BuyCategory = 'secondary' | 'primary' | 'gear' | 'grenade';
+export type BuyCategory = 'secondary' | 'smg' | 'rifle' | 'heavy' | 'gear' | 'grenade';
 
 export interface BuyRow {
   /** The catalogue index: what goes on the wire. */
@@ -28,19 +28,28 @@ export interface BuyGroup {
 
 const ORDER: { category: BuyCategory; label: string }[] = [
   { category: 'secondary', label: 'PISTOLS' },
-  { category: 'primary', label: 'PRIMARY' },
+  { category: 'smg', label: 'SMGS' },
+  { category: 'rifle', label: 'RIFLES' },
+  { category: 'heavy', label: 'HEAVY' },
   { category: 'gear', label: 'GEAR' },
   { category: 'grenade', label: 'GRENADES' },
 ];
 
 /** A row's group: the served `category`, or (from an older server, which sent
- * none) what its `kind` implies. */
+ * none or `primary`) what its `kind` implies. */
 export function categoryOf(item: BuyItem): BuyCategory {
   const served = item.category;
-  if (served === 'secondary' || served === 'primary' || served === 'gear' || served === 'grenade') {
+  if (
+    served === 'secondary' ||
+    served === 'smg' ||
+    served === 'rifle' ||
+    served === 'heavy' ||
+    served === 'gear' ||
+    served === 'grenade'
+  ) {
     return served;
   }
-  if (item.kind === 'weapon') return 'primary';
+  if (served === 'primary' || item.kind === 'weapon') return 'rifle';
   if (item.kind === 'nade') return 'grenade';
   return 'gear';
 }

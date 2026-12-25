@@ -604,11 +604,16 @@ describe('Knife archetypes and PBR skin materials', () => {
       }
       expect(vm.pinPull).toBe(1.0);
 
-      // Release mouse button to throw (pinPulled: false)
+      // Release mouse button to throw (pinPulled: false): smoothly blends out rather than snapping
       vm.update(0.016, { ...frame, pinPulled: false });
-      expect(vm.pinPull).toBe(0.0);
+      expect(vm.pinPull).toBeLessThan(1.0);
+      expect(vm.pinPull).toBeGreaterThan(0.0);
       // Support hand must NOT pop back into view!
       expect(vm.lastGripAnchors?.support).toBeNull();
+      for (let i = 0; i < 10; i++) {
+        vm.update(0.016, { ...frame, pinPulled: false });
+      }
+      expect(vm.pinPull).toBe(0.0);
     });
   });
 });

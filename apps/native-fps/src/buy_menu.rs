@@ -10,9 +10,11 @@ use crate::cosmetics::side_of;
 use crate::protocol::BuyItem;
 
 /// The groups, in menu order, with the labels both clients show.
-pub const GROUPS: [(&str, &str); 4] = [
+pub const GROUPS: [(&str, &str); 6] = [
     ("secondary", "PISTOLS"),
-    ("primary", "PRIMARY"),
+    ("smg", "SMGS"),
+    ("rifle", "RIFLES"),
+    ("heavy", "HEAVY"),
     ("gear", "GEAR"),
     ("grenade", "GRENADES"),
 ];
@@ -26,13 +28,16 @@ pub struct BuyGroup {
 }
 
 /// A row's group: the served `category`, or (from an older server, which sent
-/// none) what its `kind` implies.
+/// none or `"primary"`) what its `kind` implies.
 pub fn category_of(item: &BuyItem) -> &'static str {
     if let Some((category, _)) = GROUPS.iter().find(|(c, _)| *c == item.category) {
         return category;
     }
+    if item.category == "primary" {
+        return "rifle";
+    }
     match item.kind.as_str() {
-        "weapon" => "primary",
+        "weapon" => "rifle",
         "nade" => "grenade",
         _ => "gear",
     }

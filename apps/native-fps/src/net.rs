@@ -338,6 +338,21 @@ impl MatchSocket {
         ))
     }
 
+    pub fn send_rethrow_nade(&self) -> Result<(), NetError> {
+        self.send(&Outbound::new("rethrow_nade", serde_json::json!({})))
+    }
+
+    pub fn send_clear_nades(&self) -> Result<(), NetError> {
+        self.send(&Outbound::new("clear_nades", serde_json::json!({})))
+    }
+
+    pub fn send_room_set(&self, key: &str, value: bool) -> Result<(), NetError> {
+        self.send(&Outbound::new(
+            "room_set",
+            serde_json::json!({ "key": key, "value": value }),
+        ))
+    }
+
     /// The loadout to carry, `{primary, secondary}` weapon ids, applied by the
     /// server at the next spawn and validated slot by slot there.
     pub fn send_loadout(&self, choice: &serde_json::Value) -> Result<(), NetError> {

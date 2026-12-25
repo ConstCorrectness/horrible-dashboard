@@ -7,8 +7,8 @@
 
 use std::path::PathBuf;
 
-use hassault_native::drills::{summarise, DrillEvent, DrillMover, DrillSegment, DrillTargetSpec};
 use hassault_native::api::MapInfo;
+use hassault_native::drills::{summarise, DrillEvent, DrillMover, DrillSegment, DrillTargetSpec};
 use hassault_native::world::{World, SOLID, SPACE};
 use serde_json::Value;
 
