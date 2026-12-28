@@ -46,6 +46,7 @@ generator wrote, so a map regenerated and not re-baked fails its test:
 
 from __future__ import annotations
 
+from collections import deque
 import hashlib
 import io
 import json
@@ -583,6 +584,11 @@ def choose(openings, spawns, ladders, sky):
             reached_cells[cell] = i
     chosen = {cell: openings[cell][i] for cell, i in reached_cells.items()}
     walked = dict(chosen)  # judged against reached floor only, never a chain of tops
+    # Seed unreached open-sky raised islands adjacent to walked ground, then
+    # flood-fill across the same flat open-sky top so wide jump platforms never
+    # leave hollow SOLID interiors. Roofed cells (`top_ceil < sky`) stay out.
+    island_queue = deque()
+    islands = set()
     for cell, spans in openings.items():
         if cell in chosen:
             continue
@@ -594,14 +600,22 @@ def choose(openings, spawns, ladders, sky):
         ]
         if not near:
             continue
-        # Its top, when that is open to the sky and above the floor beside it: a
-        # crate's top. Nothing roofed (a catwalk nobody climbs to is a cut-off
-        # island). Under a roof that makes a prop nobody reaches (a fridge in
-        # the bank's office) solid up to the roof; the server places bodies
-        # only where they fit (`physics.place_body`), so none is lifted there.
         top_floor, top_ceil = spans[-1]
         if top_ceil >= sky and top_floor > min(near):
             chosen[cell] = (top_floor, top_ceil)
+            islands.add(cell)
+            island_queue.append((cell, top_floor))
+    while island_queue:
+        (cx, cy), f = island_queue.popleft()
+        for nx, ny in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
+            ncell = (nx, ny)
+            if ncell in chosen or ncell not in openings:
+                continue
+            nf, nc = openings[ncell][-1]
+            if nc >= sky and abs(nf - f) <= 1:
+                chosen[ncell] = (nf, nc)
+                islands.add(ncell)
+                island_queue.append((ncell, nf))
     return chosen
 
 

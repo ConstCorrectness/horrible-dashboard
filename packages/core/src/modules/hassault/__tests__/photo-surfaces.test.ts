@@ -184,7 +184,8 @@ describe('photo surface kinds', () => {
             lower.includes('assault_') ||
             lower.includes('facility_') ||
             lower.includes('junkflea_') ||
-            lower.includes('aim_'),
+            lower.includes('aim_') ||
+            lower.includes('jump_'),
           row.name,
         ).toBe(true);
       }

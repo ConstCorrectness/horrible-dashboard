@@ -1001,6 +1001,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     hitboxes:
       consoleRegistry.getBool('server.show_hitboxes') || consoleRegistry.getBool('draw.hitboxes'),
     arc: consoleRegistry.getBool('server.grenade_trajectory'),
+    ceiling:
+      consoleRegistry.getBool('draw.ceiling') || consoleRegistry.getBool('draw.skybox'),
   }));
   /** How much of the served map look this pane draws. The scene is built once,
    * so it reads the choice through a ref, and a change is pushed to it below. */
@@ -1493,6 +1495,9 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     : localAids.arc || (!standalone && arcSetting);
   const showHitboxesRef = useRef(showHitboxes);
   showHitboxesRef.current = showHitboxes;
+  const showCeiling = Boolean(localAids.ceiling);
+  const showCeilingRef = useRef(showCeiling);
+  showCeilingRef.current = showCeiling;
   const grenadeArcRef = useRef(grenadeArc);
   grenadeArcRef.current = grenadeArc;
   const inPractice = roomAids?.practice === true;
@@ -2094,6 +2099,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         setLocalAids((a) => ({ ...a, hitboxes: Boolean(val) }));
       }
       if (name === 'server.grenade_trajectory') setLocalAids((a) => ({ ...a, arc: Boolean(val) }));
+      if (name === 'draw.ceiling' || name === 'draw.skybox') {
+        setLocalAids((a) => ({
+          ...a,
+          ceiling:
+            consoleRegistry.getBool('draw.ceiling') || consoleRegistry.getBool('draw.skybox'),
+        }));
+      }
     });
 
     const unsubCmd = onConsoleCommand((req) => {
@@ -3219,6 +3231,75 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           // Set before the sync rather than in an effect of its own: the pool
           // builds and frees its wireframes inside `sync`, so the flag has to be
           // in force by the time it runs or the toggle lands a frame late.
+          // Build vertical ceiling / skybox clip wireframe grid lazily when toggled on.
+          let ceilingLines = scene.getObjectByName('hd-ceiling-grid') as
+            | import('three').LineSegments
+            | undefined;
+          const curWorld = world;
+          if (showCeilingRef.current && curWorld) {
+            if (!ceilingLines) {
+              const positions: number[] = [];
+              const colors: number[] = [];
+              const stride = 2;
+              const ss = curWorld.ssize;
+              let maxCeil = -Infinity;
+              for (let y = 0; y < ss; y += stride) {
+                for (let x = 0; x < ss; x += stride) {
+                  if (!curWorld.isSolid(x, y)) {
+                    const c = curWorld.ceilAt(x, y);
+                    if (c > maxCeil) maxCeil = c;
+                  }
+                }
+              }
+              if (Number.isFinite(maxCeil)) {
+                for (let y = 0; y < ss; y += stride) {
+                  for (let x = 0; x < ss; x += stride) {
+                    if (curWorld.isSolid(x, y)) continue;
+                    const c = curWorld.ceilAt(x, y);
+                    const isSky = c >= maxCeil - 2;
+                    const r = isSky ? 0.13 : 0.97;
+                    const g = isSky ? 0.83 : 0.44;
+                    const b = isSky ? 0.93 : 0.44;
+                    const yTop = c - 0.05;
+                    if (x + stride < ss && !curWorld.isSolid(x + stride, y)) {
+                      const nc = curWorld.ceilAt(x + stride, y);
+                      if (Math.abs(nc - c) < 1) {
+                        positions.push(x, yTop, y, x + stride, yTop, y);
+                      } else {
+                        positions.push(x + stride * 0.5, c, y, x + stride * 0.5, nc, y);
+                      }
+                      colors.push(r, g, b, r, g, b);
+                    }
+                    if (y + stride < ss && !curWorld.isSolid(x, y + stride)) {
+                      const nc = curWorld.ceilAt(x, y + stride);
+                      if (Math.abs(nc - c) < 1) {
+                        positions.push(x, yTop, y, x, yTop, y + stride);
+                      } else {
+                        positions.push(x, c, y + stride * 0.5, x, nc, y + stride * 0.5);
+                      }
+                      colors.push(r, g, b, r, g, b);
+                    }
+                  }
+                }
+              }
+              const geo = new THREE.BufferGeometry();
+              geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+              geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+              const mat = new THREE.LineBasicMaterial({
+                vertexColors: true,
+                transparent: true,
+                opacity: 0.78,
+                depthWrite: false,
+              });
+              ceilingLines = new THREE.LineSegments(geo, mat);
+              ceilingLines.name = 'hd-ceiling-grid';
+              ceilingLines.frustumCulled = false;
+              scene.add(ceilingLines);
+            }
+            ceilingLines.visible = true;
+          } else if (ceilingLines) {
+            ceilingLines.visible = false;
+          }
           avatars.setHitboxes(showHitboxesRef.current);
           // Who looks like what, from the server (`cosmetics.ts`). Offline the
           // dummies have no bundle and wear the team defaults.
@@ -4282,6 +4363,14 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         gpuTimer?.dispose();
         perfProbeRef.current = null;
         benchRef.current = null;
+        const ceilingObj = scene.getObjectByName('hd-ceiling-grid') as
+          | import('three').LineSegments
+          | undefined;
+        if (ceilingObj) {
+          ceilingObj.geometry.dispose();
+          (ceilingObj.material as import('three').Material).dispose();
+          scene.remove(ceilingObj);
+        }
         avatars.dispose();
         effects.dispose();
         decals.dispose();

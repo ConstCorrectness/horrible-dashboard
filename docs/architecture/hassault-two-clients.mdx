@@ -100,6 +100,7 @@ maintenance hazard, listed so that changing one sends you to the other:
 | Specular / IBL AO | `surface-breakup.ts` (`IBL_AO_FRAGMENT`), `shader.wgsl` (`shade_physical`) | Both apply Lagarde specular AO and indirect diffuse occlusion from baked `COLOR_0` AO |
 | Operator & pickup contact shadows | `models/CharacterModel.ts` + `items.ts`, `bodies.rs` + `items.rs` | Grounded dark contact shadow discs under operators and bobbing pickups |
 | Jump course & speedometer HUD | `world3d.ts` + `HorribleAssaultPanel.tsx` + `console/executor.ts`, `app.rs` + `hud.rs` + `console.rs` | `hd_jump` map, `hud.speedometer` CVar, live `CHAIN` bhop window, last jump distance, and `cp`/`tp` checkpoints |
+| Ceiling / skybox clip overlay | `HorribleAssaultPanel.tsx` (`THREE.LineSegments`), `bodies.rs::build_ceiling_grid` + `app.rs` | `draw.ceiling` / `draw.skybox` wireframe grid (cyan skybox, coral indoor/overhang ceiling) |
 | Faction colours | `skins.ts`, `bodies.rs` + `animator.rs` | Teams read differently depending on the client |
 | Grip transform for held weapons | `CharacterModel.ts`, `held.rs` | A rifle in the wrist rather than the hand |
 | Demo recording cadence (the tick grid) and kill bookmark labels | `demo.ts` `DemoRecorder`, `demo.rs` `DemoRecorder` | A demo from one client keeps a different number of frames, or labels a frag differently |

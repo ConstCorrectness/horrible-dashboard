@@ -591,6 +591,92 @@ fn push_oriented_box(
     }
 }
 
+/// Render a wireframe ceiling / skybox clip grid around `(center_x, center_y)`
+/// so players can see the exact vertical height limit they cannot jump, shoot-jump,
+/// or throw past (`draw.ceiling` / `draw.skybox`).
+///
+/// Cyan marks open-sky skybox height (`ceil >= max_ceil - 2.0`), while coral-orange
+/// marks lower indoor / overhang ceilings.
+pub fn build_ceiling_grid(
+    world: &crate::world::World,
+    center_x: f32,
+    center_y: f32,
+) -> Vec<Vertex> {
+    let mut out = Vec::new();
+    let stride: i32 = 2;
+    let half: i32 = 44;
+    let ss = world.ssize as i32;
+    let cx = center_x as i32;
+    let cy = center_y as i32;
+    let x0 = ((cx - half) / stride * stride).max(0);
+    let x1 = (cx + half).min(ss - 1);
+    let y0 = ((cy - half) / stride * stride).max(0);
+    let y1 = (cy + half).min(ss - 1);
+
+    let mut max_ceil = f32::NEG_INFINITY;
+    let mut y = y0;
+    while y <= y1 {
+        let mut x = x0;
+        while x <= x1 {
+            if !world.is_solid(x, y) {
+                max_ceil = max_ceil.max(world.ceil_at(x, y));
+            }
+            x += stride;
+        }
+        y += stride;
+    }
+    if !max_ceil.is_finite() {
+        return out;
+    }
+
+    let sky_col = [0.15, 0.85, 1.0];
+    let roof_col = [1.0, 0.38, 0.25];
+    let t = 0.08;
+    let s = stride as f32;
+
+    y = y0;
+    while y <= y1 {
+        let mut x = x0;
+        while x <= x1 {
+            if !world.is_solid(x, y) {
+                let c = world.ceil_at(x, y);
+                let col = if c >= max_ceil - 2.0 {
+                    sky_col
+                } else {
+                    roof_col
+                };
+                let fx = x as f32;
+                let fy = y as f32;
+                let fz = c - 0.08;
+                // Horizontal grid bars at ceiling height
+                if x + stride <= x1 && !world.is_solid(x + stride, y) {
+                    let nc = world.ceil_at(x + stride, y);
+                    if (nc - c).abs() < 1.0 {
+                        push_extents(&mut out, fx, fy, fz, s, t, t, col);
+                    } else {
+                        let lo = c.min(nc);
+                        let hi = c.max(nc);
+                        push_extents(&mut out, fx + s * 0.5, fy, lo, t, t, hi - lo, col);
+                    }
+                }
+                if y + stride <= y1 && !world.is_solid(x, y + stride) {
+                    let nc = world.ceil_at(x, y + stride);
+                    if (nc - c).abs() < 1.0 {
+                        push_extents(&mut out, fx, fy, fz, t, s, t, col);
+                    } else {
+                        let lo = c.min(nc);
+                        let hi = c.max(nc);
+                        push_extents(&mut out, fx, fy + s * 0.5, lo, t, t, hi - lo, col);
+                    }
+                }
+            }
+            x += stride;
+        }
+        y += stride;
+    }
+    out
+}
+
 /// The twelve edges of a box, each as a thin bar of its own.
 fn wireframe(out: &mut Vec<Vertex>, x: f32, y: f32, z: f32, radius: f32, height: f32, c: [f32; 3]) {
     let e = EDGE;

@@ -84,6 +84,7 @@ pub const ANSWER_PATIENCE: Duration = Duration::from_secs(4);
 /// Kept sorted, and kept honest: a name belongs here when something reads it,
 /// not when someone intends to write the reader.
 pub const HONORED: &[&str] = &[
+    "draw.ceiling",
     "draw.crosshair.alpha",
     "draw.crosshair.dot",
     "draw.crosshair.gap",
@@ -95,6 +96,7 @@ pub const HONORED: &[&str] = &[
     "draw.fps",
     "draw.hitboxes",
     "draw.noise_rings",
+    "draw.skybox",
     "draw.tracers_firstperson",
     "draw.viewmodel",
     "hud.speedometer",
@@ -296,11 +298,13 @@ impl ClientCvars {
 /// demonstrably acts on.
 fn honored_def(name: &str) -> CVarDef {
     let kind = match name {
-        "draw.crosshair.dot"
+        "draw.ceiling"
+        | "draw.crosshair.dot"
         | "draw.crosshair.outline"
         | "draw.fps"
         | "draw.hitboxes"
         | "draw.noise_rings"
+        | "draw.skybox"
         | "draw.tracers_firstperson"
         | "draw.viewmodel"
         | "hud.speedometer"

@@ -374,6 +374,22 @@ class ConsoleRegistry:
             flags=["client"],
         )
         self._register_cvar(
+            "draw.ceiling",
+            "draw",
+            "boolean",
+            False,
+            "Render a wireframe grid at each column's vertical ceiling and skybox clip height",
+            flags=["client"],
+        )
+        self._register_cvar(
+            "draw.skybox",
+            "draw",
+            "boolean",
+            False,
+            "Render the vertical skybox and ceiling clip boundary (alias of draw.ceiling)",
+            flags=["client"],
+        )
+        self._register_cvar(
             "draw.trajectories",
             "draw",
             "boolean",

@@ -959,6 +959,17 @@ window indicator, and last jump distance in cubes. Console commands `cp` /
 `checkpoint` and `tp` / `gocheck` (also `F4` / `F5` on native) save and restore
 practice checkpoints with zeroed velocity.
 
+Client CVars `draw.ceiling` and `draw.skybox` (default `false`) render a
+wireframe grid at each column's vertical ceiling and skybox clip height
+(cyan for open-sky skybox height, coral-orange for lower indoor/overhang
+ceilings) so players can see exactly what they cannot vertically jump,
+shoot-jump, or throw past.
+
+Every `hd_jump` platform extends solidly to the basin floor (`BASIN_Z = -4`)
+and `bake_collision.py` flood-fills open-sky raised islands so all 36 course
+surfaces are standable in baked heightfield collision (`197` brushes, pinned by
+`test_hd_jump_every_platform_is_standable`).
+
 Existing maps `hd_mirage` (+10 interior lights) and `hd_junkflea` (+6 lights)
 received enriched lighting and re-baked `COLOR_1` indirect bounce, and five
 maps (`hd_mirage`, `hd_junkflea`, `hd_dust2`, `hd_inferno`, `hd_facility`) were

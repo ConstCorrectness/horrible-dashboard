@@ -4709,6 +4709,12 @@ impl App {
             .unwrap_or(self.settings.show_hitboxes)
     }
 
+    /// Whether the vertical ceiling / skybox clip grid is drawn (`draw.ceiling` / `draw.skybox`).
+    fn show_ceiling(&self) -> bool {
+        self.cvars.boolean("draw.ceiling").unwrap_or(false)
+            || self.cvars.boolean("draw.skybox").unwrap_or(false)
+    }
+
     /// The crosshair this frame, with any console overrides folded in.
     ///
     /// Built per frame rather than mutated in place so the saved setting is
@@ -6283,6 +6289,13 @@ impl ApplicationHandler for App {
                     // behind a wall is hidden by the wall. Drawn in their own
                     // always-on-top pass they would be a wall hack.
                     verts.extend(bodies::build_hitboxes(rows, &self.self_id, &self.hitbox));
+                }
+                if self.show_ceiling() {
+                    verts.extend(bodies::build_ceiling_grid(
+                        &self.world,
+                        self.prediction.state.x,
+                        self.prediction.state.y,
+                    ));
                 }
                 self.volume_verts.clear();
                 // **Written first, deliberately.** This pass has a fixed vertex
