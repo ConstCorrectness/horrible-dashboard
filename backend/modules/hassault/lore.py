@@ -253,6 +253,17 @@ MAP_BRIEFS: dict[str, MapBrief] = {
             "none of it is where you expect."
         ),
     ),
+    "hd_jump": MapBrief(
+        map_name="hd_jump",
+        site="Ascent Annex, Relay Training Complex",
+        tagline="Every gap here is calibrated to your momentum.",
+        brief=(
+            "A sunlit sky-courtyard built to drill movement tech: step-ups and gap "
+            "rulers, crouch-jump ledges, longjump and corner air-strafe bays, a bhop "
+            "chain-boost runway, ladder launches, shoot-jump balconies, and the Spire "
+            "summit gauntlet above a shallow catch basin."
+        ),
+    ),
 }
 
 

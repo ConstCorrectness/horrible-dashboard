@@ -111,6 +111,7 @@ ALL_MAPS = (
     "hd_dust2",
     "hd_facility",
     "hd_inferno",
+    "hd_jump",
     "hd_junkflea",
     "hd_mirage",
     "hd_nuke",

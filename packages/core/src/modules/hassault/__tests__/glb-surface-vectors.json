@@ -814,6 +814,50 @@
       "kind": "vault_steel"
     },
     {
+      "name": "Mat_Jump_Concrete_Floor",
+      "kind": "slab_concrete"
+    },
+    {
+      "name": "Mat_Jump_Concrete_Floor_Block",
+      "kind": "slab_concrete"
+    },
+    {
+      "name": "Mat_Jump_Concrete_Wall",
+      "kind": "cast_concrete"
+    },
+    {
+      "name": "Mat_Jump_Cyan_Edge",
+      "kind": "concrete"
+    },
+    {
+      "name": "Mat_Jump_Lime_Edge",
+      "kind": "concrete"
+    },
+    {
+      "name": "Mat_Jump_Orange_Edge",
+      "kind": "concrete"
+    },
+    {
+      "name": "Mat_Jump_Stage_Glow",
+      "kind": "none"
+    },
+    {
+      "name": "Mat_Jump_Steel_Catwalk",
+      "kind": "tread_plate"
+    },
+    {
+      "name": "Mat_Jump_Steel_Trim",
+      "kind": "painted_metal"
+    },
+    {
+      "name": "Mat_Jump_Summit_Glow",
+      "kind": "none"
+    },
+    {
+      "name": "Mat_Jump_Wood_Deck",
+      "kind": "polished_wood"
+    },
+    {
       "name": "Mat_Junkflea_Cast_Iron_Dark",
       "kind": "vault_steel"
     },

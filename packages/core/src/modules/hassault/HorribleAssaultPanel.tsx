@@ -318,6 +318,14 @@ interface Hud {
   stamina?: number;
   /** Recent trick-jump / bhop peak horizontal speed and vertical height gain. */
   jumpPeak?: { speed: number; gain: number } | null;
+  /** Live movement telemetry strip (`hud.speedometer` or `hd_jump`). */
+  showSpeedometer?: boolean;
+  /** Remaining bhop chain-boost window in seconds. */
+  chainWindow?: number;
+  /** Horizontal distance of the last completed jump, in cubes. */
+  lastJumpDist?: number | null;
+  /** Whether a practice checkpoint is currently saved. */
+  hasCheckpoint?: boolean;
   isSprinting?: boolean;
   isSliding?: boolean;
 }
@@ -1248,6 +1256,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
    * frame loop then never has to know which key produced a movement. */
   const keysRef = useRef<Set<GameAction>>(new Set());
   const noclipRef = useRef(false);
+  const checkpointRef = useRef<{
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    pitch: number;
+  } | null>(null);
   /** Crouch is its own ref rather than an entry in `keysRef`, because in toggle
    * mode it outlives the keypress that set it. */
   const crouchRef = useRef(false);
@@ -1294,6 +1309,55 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     };
     const w = window as unknown as { __hassaultBench?: typeof run };
     w.__hassaultBench = run;
+    const unhookCp = consoleExecutor.setCheckpointHandler((action) => {
+      const p = playerRef.current;
+      const canTp =
+        sessionRef.current?.state.status !== 'joined' ||
+        Boolean(sessionRef.current?.state.roomSettings?.practice) ||
+        mapNameRef.current === 'hd_jump';
+      if (action === 'save') {
+        checkpointRef.current = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
+        return {
+          ok: true,
+          command: 'cp',
+          output: [`saved checkpoint (${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`],
+          affected_cvars: {},
+        };
+      }
+      if (!canTp) {
+        return {
+          ok: false,
+          command: 'tp',
+          output: [],
+          error: 'tp requires offline or practice mode',
+          affected_cvars: {},
+        };
+      }
+      const cp = checkpointRef.current;
+      if (!cp) {
+        return {
+          ok: false,
+          command: 'tp',
+          output: [],
+          error: 'no checkpoint saved (type cp first)',
+          affected_cvars: {},
+        };
+      }
+      p.x = cp.x;
+      p.y = cp.y;
+      p.z = cp.z;
+      p.velX = 0;
+      p.velY = 0;
+      p.velZ = 0;
+      p.yaw = cp.yaw;
+      p.pitch = cp.pitch;
+      return {
+        ok: true,
+        command: 'tp',
+        output: ['teleported to checkpoint'],
+        affected_cvars: {},
+      };
+    });
     const unhook = consoleExecutor.setBenchHandler(async (map) => {
       try {
         const r = await run(map);
@@ -1322,6 +1386,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       }
     });
     return () => {
+      unhookCp();
       unhook();
       if (w.__hassaultBench === run) delete w.__hassaultBench;
     };
@@ -2611,6 +2676,8 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       let hudAccum = 0;
       let pendingPredictedDecals = 0;
       let jumpTakeoffZ = 0;
+      let jumpTakeoffXY: [number, number] | null = null;
+      let lastJumpDist: number | null = null;
       let jumpWasGrounded = true;
       let airPeakSpeed = 0;
       let airPeakGain = 0;
@@ -3993,17 +4060,27 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         // Track trick-jump / bhop peak horizontal airspeed and vertical apex gain.
         const curHoriz = Math.hypot(player.velX, player.velY);
         if (player.onGround) {
-          if (!jumpWasGrounded && (airPeakSpeed > 19.5 || airPeakGain > 3.6)) {
-            jumpPeakDisplay = {
-              speed: Math.round(airPeakSpeed * 10) / 10,
-              gain: Math.round(airPeakGain * 10) / 10,
-            };
-            jumpPeakTtl = 1.8;
+          if (!jumpWasGrounded) {
+            if (jumpTakeoffXY) {
+              const dist = Math.hypot(player.x - jumpTakeoffXY[0], player.y - jumpTakeoffXY[1]);
+              if (dist > 2.0) lastJumpDist = Math.round(dist * 10) / 10;
+              jumpTakeoffXY = null;
+            }
+            if (airPeakSpeed > 19.5 || airPeakGain > 3.6) {
+              jumpPeakDisplay = {
+                speed: Math.round(airPeakSpeed * 10) / 10,
+                gain: Math.round(airPeakGain * 10) / 10,
+              };
+              jumpPeakTtl = 1.8;
+            }
           }
           jumpTakeoffZ = player.z;
           airPeakSpeed = curHoriz;
           airPeakGain = 0;
         } else {
+          if (jumpWasGrounded) {
+            jumpTakeoffXY = [player.x, player.y];
+          }
           if (curHoriz > airPeakSpeed) airPeakSpeed = curHoriz;
           const gain = player.z - jumpTakeoffZ;
           if (gain > airPeakGain) airPeakGain = gain;
@@ -4037,6 +4114,13 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           const nextSprinting = player.isSprinting ?? false;
           const nextSliding = player.isSliding ?? false;
           const nextJumpPeak = jumpPeakDisplay;
+          const nextShowSpeed =
+            info?.name === 'hd_jump' || consoleRegistry.getBool('hud.speedometer');
+          const nextChainWindow = player.onGround
+            ? Math.max(0, Math.round((0.25 - (player.t - player.landedAt)) * 100) / 100)
+            : 0;
+          const nextLastJumpDist = lastJumpDist;
+          const nextHasCp = Boolean(checkpointRef.current);
           // What was drawn this frame, across every pass — not the collision
           // mesh's count, which this used to show and which never changed.
           const nextTris = renderer.info.render.triangles;
@@ -4056,7 +4140,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               h.isSprinting === nextSprinting &&
               h.isSliding === nextSliding &&
               h.jumpPeak?.speed === nextJumpPeak?.speed &&
-              h.jumpPeak?.gain === nextJumpPeak?.gain
+              h.jumpPeak?.gain === nextJumpPeak?.gain &&
+              h.showSpeedometer === nextShowSpeed &&
+              h.chainWindow === nextChainWindow &&
+              h.lastJumpDist === nextLastJumpDist &&
+              h.hasCheckpoint === nextHasCp
             ) {
               return h;
             }
@@ -4076,6 +4164,10 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
               isSprinting: nextSprinting,
               isSliding: nextSliding,
               jumpPeak: nextJumpPeak,
+              showSpeedometer: nextShowSpeed,
+              chainWindow: nextChainWindow,
+              lastJumpDist: nextLastJumpDist,
+              hasCheckpoint: nextHasCp,
             };
           });
           fpsAccum = 0;
@@ -6397,6 +6489,78 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   buyKeyLabel={keyLabel(controls.buy[0] ?? 'B')}
                   jumpPeak={hud.jumpPeak ?? null}
                 />
+                {hud.showSpeedometer && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      bottom: 58,
+                      left: '50%',
+                      transform: 'translateX(-50%)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: '4px 10px',
+                      background: 'rgba(22, 24, 29, 0.84)',
+                      border: '1px solid #262934',
+                      borderRadius: 6,
+                      fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                      fontSize: 11,
+                      fontVariantNumeric: 'tabular-nums',
+                      color: '#e2e8f0',
+                      pointerEvents: 'none',
+                      zIndex: 24,
+                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
+                    }}
+                  >
+                    <span
+                      style={{
+                        color:
+                          (hud.chainWindow ?? 0) > 0
+                            ? '#22d3ee'
+                            : hud.speed > 18.5
+                              ? '#f59e0b'
+                              : '#f8fafc',
+                        fontWeight: 700,
+                      }}
+                    >
+                      SPD {hud.speed.toFixed(1)}
+                    </span>
+                    {hud.lastJumpDist != null && (
+                      <span style={{ color: '#cbd5e1' }}>
+                        LJ {hud.lastJumpDist.toFixed(1)}c
+                      </span>
+                    )}
+                    {(hud.chainWindow ?? 0) > 0 && (
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          background: 'rgba(34, 211, 238, 0.16)',
+                          color: '#22d3ee',
+                          fontWeight: 700,
+                          fontSize: 10,
+                        }}
+                      >
+                        CHAIN
+                      </span>
+                    )}
+                    {hud.hasCheckpoint && (
+                      <span
+                        style={{
+                          padding: '1px 6px',
+                          borderRadius: 999,
+                          background: 'rgba(34, 197, 94, 0.16)',
+                          color: '#4ade80',
+                          fontWeight: 700,
+                          fontSize: 10,
+                        }}
+                      >
+                        CP
+                      </span>
+                    )}
+                    <span style={{ color: '#64748b', fontSize: 10 }}>cp / tp</span>
+                  </div>
+                )}
                 <WeaponDockHud
                   you={you ?? null}
                   weapon={you ? weapons[you.weapon] : undefined}

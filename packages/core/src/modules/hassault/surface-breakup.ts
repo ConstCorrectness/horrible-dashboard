@@ -240,7 +240,8 @@ function patchFor(three: typeof THREE, antiTile: boolean, macro: boolean, breaku
       .replace('#include <color_fragment>', BREAKUP_FRAGMENT)
       .replace('#include <normal_fragment_maps>', normalMaps)
       .replace('#include <roughnessmap_fragment>', roughnessMap)
-      .replace('#include <lights_fragment_maps>', BOUNCE_FRAGMENT);
+      .replace('#include <lights_fragment_maps>', BOUNCE_FRAGMENT)
+      .replace('#include <lights_fragment_end>', IBL_AO_FRAGMENT);
   };
 }
 
@@ -261,5 +262,25 @@ varying vec3 vHdBounce;
 const BOUNCE_FRAGMENT = /* glsl */ `#include <lights_fragment_maps>
 #if defined( RE_IndirectDiffuse )
   irradiance += vHdBounce;
+#endif
+`;
+
+/**
+ * Lagarde's specular AO + indirect diffuse occlusion from baked vertex AO
+ * (matching native `shade_physical` in `shader.wgsl`).
+ */
+const IBL_AO_FRAGMENT = /* glsl */ `#include <lights_fragment_end>
+#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )
+  {
+    float hdAo = clamp(vColor.r, 0.0, 1.0);
+    #if defined( RE_IndirectDiffuse )
+      reflectedLight.indirectDiffuse *= mix(1.0, hdAo, 0.55);
+    #endif
+    #if defined( RE_IndirectSpecular )
+      float hdNv = saturate(dot(geometryNormal, geometryViewDir));
+      float hdSpecAo = clamp(pow(hdNv + hdAo, exp2(-16.0 * material.roughness - 1.0)) - 1.0 + hdAo, 0.0, 1.0);
+      reflectedLight.indirectSpecular *= hdSpecAo;
+    #endif
+  }
 #endif
 `;

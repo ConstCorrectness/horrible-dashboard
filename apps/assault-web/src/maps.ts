@@ -79,6 +79,13 @@ export const MAPS: MapEntry[] = [
     modes: ['dm', 'aim', 'awp'],
     range: true,
   },
+  {
+    id: 'hd_jump',
+    title: 'Jump Course',
+    blurb: 'Seven-stage movement gauntlet: crouch-jumps, air-strafes, bhops, ladders, and shoot-jumps.',
+    sites: false,
+    modes: ['practice', 'dm', 'tdm'],
+  },
 ];
 
 /** The modes Create match offers, in order. Duel is not one: it is a queue. */

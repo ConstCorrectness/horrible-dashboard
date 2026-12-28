@@ -3,6 +3,23 @@ use hassault_native::physics_rapier::RapierPhysicsWorld;
 use hassault_native::world3d::create_procedural_facility_3d;
 
 #[test]
+fn test_jump_glb_generation() {
+    let info = MapInfo {
+        name: "hd_jump".into(),
+        title: "Jump Course".into(),
+        ssize: 256,
+        ..Default::default()
+    };
+
+    let world = hassault_native::world3d::create_world_3d(info);
+    assert!(world.triangles > 0, "should produce triangles");
+    assert_eq!(world.render_positions.len(), world.triangles * 9);
+    assert_eq!(world.render_normals.len(), world.triangles * 9);
+    assert_eq!(world.render_colors.len(), world.triangles * 9);
+    assert!(!world.col_vertices.is_empty(), "must have collision vertices");
+}
+
+#[test]
 fn test_facility_3d_generation() {
     let info = MapInfo {
         name: "hd_facility".into(),

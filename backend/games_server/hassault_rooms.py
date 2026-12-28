@@ -185,7 +185,9 @@ def _declared_modes(path: str, _mtime_ns: int) -> tuple[str, ...]:
         if mode in declared or (
             mode in ("retake", "practice") and "defuse" in declared
         ):
-            if mode in ("defuse", "retake", "practice") and not sites:
+            if mode in ("defuse", "retake") and not sites:
+                continue
+            if mode == "practice" and not sites and mode not in declared:
                 continue
             out.append(mode)
     return tuple(out)

@@ -29,6 +29,7 @@ class FakeSocket:
 def test_each_map_offers_what_it_is_built_for():
     modes = HassaultReferee.map_modes
     assert modes("hd_aim") == ["dm", "aim", "awp"]
+    assert modes("hd_jump") == ["dm", "tdm", "practice"]
     assert modes("hd_dust2") == ["dm", "tdm", "defuse", "retake", "practice"]
     # No modes listed and no sites: deathmatch, either kind.
     assert modes("hd_facility") == ["dm", "tdm"]

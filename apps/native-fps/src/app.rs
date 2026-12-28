@@ -519,6 +519,9 @@ pub struct App {
     jump_peak_gain: f32,
     jump_peak_display: Option<(f32, f32)>,
     jump_peak_ttl: f32,
+    jump_takeoff_xy: Option<[f32; 2]>,
+    last_jump_dist: Option<f32>,
+    checkpoint: Option<([f32; 3], f32, f32)>,
     /// Whether we were on the ground last frame, so a takeoff and a landing can
     /// be told apart from being in either state.
     was_grounded: bool,
@@ -835,6 +838,9 @@ impl App {
             jump_peak_gain: 0.0,
             jump_peak_display: None,
             jump_peak_ttl: 0.0,
+            jump_takeoff_xy: None,
+            last_jump_dist: None,
+            checkpoint: None,
             was_grounded: true,
             // Corrected on the first frame before anything can hear it:
             // `footsteps` writes this outside its `audible` guard, so a body that
@@ -1593,14 +1599,25 @@ impl App {
         let p = &self.prediction.state;
         let cur_horiz = p.vel_x.hypot(p.vel_y);
         if p.on_ground {
-            if !self.was_grounded && (self.jump_peak_speed > 19.5 || self.jump_peak_gain > 3.6) {
-                self.jump_peak_display = Some((self.jump_peak_speed, self.jump_peak_gain));
-                self.jump_peak_ttl = 1.8;
+            if !self.was_grounded {
+                if let Some([tx, ty]) = self.jump_takeoff_xy.take() {
+                    let dist = (p.x - tx).hypot(p.y - ty);
+                    if dist > 2.0 {
+                        self.last_jump_dist = Some(dist);
+                    }
+                }
+                if self.jump_peak_speed > 19.5 || self.jump_peak_gain > 3.6 {
+                    self.jump_peak_display = Some((self.jump_peak_speed, self.jump_peak_gain));
+                    self.jump_peak_ttl = 1.8;
+                }
             }
             self.jump_takeoff_z = p.z;
             self.jump_peak_speed = cur_horiz;
             self.jump_peak_gain = 0.0;
         } else {
+            if self.was_grounded {
+                self.jump_takeoff_xy = Some([p.x, p.y]);
+            }
             if cur_horiz > self.jump_peak_speed {
                 self.jump_peak_speed = cur_horiz;
             }
@@ -4247,6 +4264,29 @@ impl App {
                     .set("net.graph", serde_json::json!(self.net_graph_default));
                 return;
             }
+            KeyCode::F4 if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") => {
+                let p = &self.prediction.state;
+                self.checkpoint = Some(([p.x, p.y, p.z], self.camera.yaw, self.camera.pitch));
+                self.console.note(format!(
+                    "saved checkpoint ({:.1}, {:.1}, {:.1})",
+                    p.x, p.y, p.z
+                ));
+                return;
+            }
+            KeyCode::F5 if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") => {
+                if let Some(([x, y, z], yaw, pitch)) = self.checkpoint {
+                    let p = &mut self.prediction.state;
+                    p.x = x;
+                    p.y = y;
+                    p.z = z;
+                    p.vel_x = 0.0;
+                    p.vel_y = 0.0;
+                    p.vel_z = 0.0;
+                    self.camera.yaw = yaw;
+                    self.camera.pitch = pitch;
+                }
+                return;
+            }
             KeyCode::F6 if down => return self.toggle_freecam(),
             KeyCode::F7 if down => return self.toggle_auto_director(),
             KeyCode::Backquote if down => return self.toggle_console(),
@@ -5024,6 +5064,36 @@ impl App {
         }
         if trimmed == "director" || trimmed == "autodirector" {
             self.toggle_auto_director();
+            return;
+        }
+        if matches!(trimmed, "cp" | "checkpoint") {
+            let p = &self.prediction.state;
+            self.checkpoint = Some(([p.x, p.y, p.z], self.camera.yaw, self.camera.pitch));
+            self.console.note(format!(
+                "saved checkpoint ({:.1}, {:.1}, {:.1})",
+                p.x, p.y, p.z
+            ));
+            return;
+        }
+        if matches!(trimmed, "tp" | "gocheck") {
+            if self.socket.is_some() && !self.in_practice() && self.map_name != "hd_jump" {
+                self.console.error("tp requires offline or practice mode");
+                return;
+            }
+            if let Some(([x, y, z], yaw, pitch)) = self.checkpoint {
+                let p = &mut self.prediction.state;
+                p.x = x;
+                p.y = y;
+                p.z = z;
+                p.vel_x = 0.0;
+                p.vel_y = 0.0;
+                p.vel_z = 0.0;
+                self.camera.yaw = yaw;
+                self.camera.pitch = pitch;
+                self.console.note("teleported to checkpoint");
+            } else {
+                self.console.error("no checkpoint saved (use cp or F4)");
+            }
             return;
         }
         let online = self.socket.is_some();
@@ -6558,6 +6628,17 @@ impl ApplicationHandler for App {
                     callout_wheel: self.callout_wheel,
                     elapsed: self.elapsed,
                     in_practice: self.in_practice(),
+                    show_speedometer: self.cvars.boolean("hud.speedometer").unwrap_or(false)
+                        || self.map_name == "hd_jump",
+                    chain_window: if self.prediction.state.on_ground {
+                        (physics::JUMP_CHAIN_WINDOW
+                            - (self.prediction.state.t - self.prediction.state.landed_at))
+                            .max(0.0)
+                    } else {
+                        0.0
+                    },
+                    last_jump_dist: self.last_jump_dist,
+                    has_checkpoint: self.checkpoint.is_some(),
                     noclip: self.noclip,
                     active_lineup: matched_lineup,
                     pip_rect,

@@ -193,6 +193,10 @@ export function footstepKindForMap(
     if (z > 2.5) return 'step_metal'; // Shipping container roofs & steel bridges
     return 'step_sand';
   }
+  if (mapName === 'hd_jump') {
+    if (z > 5.0) return 'step_metal';
+    return 'step_concrete';
+  }
   if (mapName === 'hd_inferno') {
     if (z > 2.8) return 'step_wood'; // Apartments & balcony wood floors
     return 'step_tile';

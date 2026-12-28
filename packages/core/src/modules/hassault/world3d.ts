@@ -1514,6 +1514,58 @@ export interface MapConfig {
 }
 
 export const MAP_CONFIGS: Record<string, MapConfig> = {
+  // The Jump Course (`tools/blender/generate_jump.py`): sunlit 7-stage sky courtyard.
+  hd_jump: {
+    bounds: {
+      min: [16, 16, -4],
+      max: [240, 240, 54],
+      center: [128, 128, 18],
+      extent: 224,
+    },
+    spawns: {
+      cla: [
+        { x: 112, y: 112, z: 4, yaw: 45, team: 0 },
+        { x: 144, y: 112, z: 4, yaw: 135, team: 0 },
+        { x: 112, y: 144, z: 4, yaw: 315, team: 0 },
+        { x: 144, y: 144, z: 4, yaw: 225, team: 0 },
+        { x: 128, y: 106, z: 4, yaw: 90, team: 0 },
+        { x: 128, y: 150, z: 4, yaw: 270, team: 0 },
+      ],
+      rvsf: [
+        { x: 106, y: 128, z: 4, yaw: 0, team: 1 },
+        { x: 150, y: 128, z: 4, yaw: 180, team: 1 },
+        { x: 47, y: 42, z: 4, yaw: 0, team: 1 },
+        { x: 182, y: 42, z: 4, yaw: 0, team: 1 },
+        { x: 182, y: 102, z: 8, yaw: 0, team: 1 },
+        { x: 42, y: 82, z: 4, yaw: 0, team: 1 },
+      ],
+      all: [
+        { x: 112, y: 112, z: 4, yaw: 45, team: 0 },
+        { x: 144, y: 112, z: 4, yaw: 135, team: 0 },
+        { x: 112, y: 144, z: 4, yaw: 315, team: 0 },
+        { x: 144, y: 144, z: 4, yaw: 225, team: 0 },
+        { x: 128, y: 106, z: 4, yaw: 90, team: 0 },
+        { x: 128, y: 150, z: 4, yaw: 270, team: 0 },
+        { x: 106, y: 128, z: 4, yaw: 0, team: 1 },
+        { x: 150, y: 128, z: 4, yaw: 180, team: 1 },
+        { x: 47, y: 42, z: 4, yaw: 0, team: 1 },
+        { x: 182, y: 42, z: 4, yaw: 0, team: 1 },
+        { x: 182, y: 102, z: 8, yaw: 0, team: 1 },
+        { x: 42, y: 82, z: 4, yaw: 0, team: 1 },
+      ],
+    },
+    items: [
+      { id: 1, kind: 'health', x: 114, y: 128, z: 4 },
+      { id: 2, kind: 'health', x: 142, y: 128, z: 4 },
+      { id: 3, kind: 'health', x: 36, y: 48, z: 4 },
+      { id: 4, kind: 'health', x: 184, y: 48, z: 4 },
+    ],
+    ladders: [
+      { x: 44, y: 129, base: -4, top: 24 },
+      { x: 47, y: 156, base: -4, top: 16 },
+      { x: 121, y: 128, base: 9, top: 24 },
+    ],
+  },
   // The aim range (`tools/blender/generate_aim.py`), modelled around the drills'
   // rails: the same cube coordinates as the brush map it replaced.
   hd_aim: {

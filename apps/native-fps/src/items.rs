@@ -173,6 +173,12 @@ impl ItemField {
             if item.presence <= 0.02 {
                 continue;
             }
+            // Grounded contact shadow disc directly beneath the floating item.
+            push_contact_shadow(
+                out,
+                [item.at[0], item.at[1], item.at[2] + 0.02],
+                0.44 * (0.65 + item.presence * 0.35),
+            );
             // Sinks into the floor as it goes rather than shrinking in place: an
             // item being *taken off the floor* is the thing being depicted.
             let z = item.at[2] + HOVER + bob - (1.0 - item.presence) * (HOVER + BOB);
@@ -467,6 +473,23 @@ fn push_ring(out: &mut Vec<Vertex>, centre: [f32; 3], colour: [f32; 3]) {
         for idx in [0usize, 2, 1, 0, 3, 2] {
             out.push(Vertex::new(quad[idx], up, colour));
         }
+    }
+}
+
+/// A soft dark disc beneath a floating pickup so it reads as anchored to the floor.
+fn push_contact_shadow(out: &mut Vec<Vertex>, centre: [f32; 3], radius: f32) {
+    let up = [0.0, 1.0, 0.0];
+    let c = [centre[0], centre[2], centre[1]];
+    let col = [0.04, 0.05, 0.07];
+    let segs = 12usize;
+    for i in 0..segs {
+        let a0 = (i as f32 / segs as f32) * std::f32::consts::TAU;
+        let a1 = ((i + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+        let p0 = [centre[0] + a0.cos() * radius, centre[2], centre[1] + a0.sin() * radius];
+        let p1 = [centre[0] + a1.cos() * radius, centre[2], centre[1] + a1.sin() * radius];
+        out.push(Vertex::new(c, up, col));
+        out.push(Vertex::new(p1, up, col));
+        out.push(Vertex::new(p0, up, col));
     }
 }
 

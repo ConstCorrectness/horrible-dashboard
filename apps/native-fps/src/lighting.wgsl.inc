@@ -391,6 +391,33 @@ fn apply_fog(color: vec3<f32>, view_depth: f32, density: f32) -> vec3<f32> {
 // and a sun disc with a soft halo where the map is open enough to see one.
 //
 // Returned **before** tone mapping, like any other radiance.
+fn sky_hash(p: vec2<f32>) -> f32 {
+    var p3 = fract(vec3<f32>(p.x, p.y, p.x) * 0.1031);
+    p3 = p3 + dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+fn sky_noise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = p - i;
+    let w = f * f * (3.0 - 2.0 * f);
+    let a = sky_hash(i);
+    let b = sky_hash(i + vec2<f32>(1.0, 0.0));
+    let c = sky_hash(i + vec2<f32>(0.0, 1.0));
+    let d = sky_hash(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+}
+
+fn sky_fbm(p: vec2<f32>) -> f32 {
+    var v = 0.0;
+    var amp = 0.5;
+    var q = p;
+    v = v + sky_noise(q) * amp; q = q * 2.03 + vec2<f32>(17.1, 31.7); amp = amp * 0.5;
+    v = v + sky_noise(q) * amp; q = q * 2.07 + vec2<f32>(11.3, 47.9); amp = amp * 0.5;
+    v = v + sky_noise(q) * amp;
+    return v / 0.875;
+}
+
 fn sky_radiance(direction: vec3<f32>) -> vec3<f32> {
     let d = normalize(direction);
     let up = clamp(d.y, 0.0, 1.0);
@@ -400,7 +427,19 @@ fn sky_radiance(direction: vec3<f32>) -> vec3<f32> {
     if (lights.sky_zenith.w > 0.5) {
         let s = max(dot(d, lights.sun_dir.xyz), 0.0);
         let sun = lights.sun_color.rgb * lights.sun_color.w;
-        color = color + sun * (pow(s, 1800.0) * 6.0 + pow(s, 24.0) * 0.12);
+        // Subtle atmospheric horizon haze band.
+        color = color + lights.sky_horizon.rgb * (exp(-up * 11.0) * 0.14);
+        // Deterministic wispy high-altitude clouds faded gently toward the horizon.
+        let cloud_uv = d.xz / (max(d.y, 0.06) + 0.14) * 0.55;
+        let cloud_density = smoothstep(0.46, 0.78, sky_fbm(cloud_uv)) * smoothstep(0.03, 0.22, up);
+        let cloud_tint = mix(
+            lights.sky_horizon.rgb * 1.08,
+            sun * 0.55 + lights.sky_horizon.rgb * 0.45,
+            0.3 + 0.45 * pow(s, 4.0),
+        );
+        color = mix(color, cloud_tint, cloud_density * 0.40);
+        // Mie solar aureole + crisp solar disc.
+        color = color + sun * (pow(s, 1800.0) * 6.0 + pow(s, 24.0) * 0.14 + pow(s, 6.0) * 0.05);
     }
     return color;
 }

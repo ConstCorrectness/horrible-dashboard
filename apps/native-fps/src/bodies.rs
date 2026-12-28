@@ -98,6 +98,9 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
     let pitch = p.pitch;
     let crouch = p.crouch.clamp(0.0, 1.0);
 
+    // Grounded contact shadow disc under the operator's feet (matching browser CharacterModel.ts).
+    push_contact_shadow(out, origin, 0.92 + crouch * 0.10, 12);
+
     // Crouch height offset
     let crouch_drop = (hitbox.standing_height - hitbox.crouch_height) * crouch;
     let hip_z = 2.80 - crouch_drop * 0.85;
@@ -488,6 +491,23 @@ fn push_operator_body(out: &mut Vec<Vertex>, p: &PlayerRow, hitbox: &HitboxSpec)
                 GUN_METAL,
             );
         }
+    }
+}
+
+/// Emits a flat dark contact-shadow disc slightly above the operator's floor plane.
+fn push_contact_shadow(out: &mut Vec<Vertex>, origin: [f32; 3], radius: f32, segments: usize) {
+    let up = [0.0, 1.0, 0.0];
+    let y = origin[2] + 0.04;
+    let center = [origin[0], y, origin[1]];
+    let col = [0.04, 0.05, 0.07];
+    for i in 0..segments {
+        let a0 = (i as f32 / segments as f32) * std::f32::consts::TAU;
+        let a1 = ((i + 1) as f32 / segments as f32) * std::f32::consts::TAU;
+        let p0 = [origin[0] + a0.cos() * radius, y, origin[1] + a0.sin() * radius];
+        let p1 = [origin[0] + a1.cos() * radius, y, origin[1] + a1.sin() * radius];
+        out.push(Vertex::new(center, up, col));
+        out.push(Vertex::new(p1, up, col));
+        out.push(Vertex::new(p0, up, col));
     }
 }
 

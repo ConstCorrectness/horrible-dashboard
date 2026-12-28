@@ -735,6 +735,152 @@
     "spin": 0
    }
   ],
+  "hd_jump": [
+   {
+    "label": "centre lo",
+    "eye": [
+     112.5,
+     112.5,
+     8.5
+    ],
+    "yaw": 268.26,
+    "pitch": -25.86,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "centre turn",
+    "eye": [
+     112.0,
+     96.0,
+     0.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0,
+    "seconds": 4.0,
+    "spin": 90.0
+   },
+   {
+    "label": "centre hi",
+    "eye": [
+     106.5,
+     128.5,
+     20.5
+    ],
+    "yaw": 279.61,
+    "pitch": -31.25,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "corner 1 lo",
+    "eye": [
+     106.5,
+     128.5,
+     8.5
+    ],
+    "yaw": 235.48,
+    "pitch": 0.0,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "corner 1 turn",
+    "eye": [
+     47.0,
+     42.0,
+     8.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0,
+    "seconds": 4.0,
+    "spin": 90.0
+   },
+   {
+    "label": "corner 1 hi",
+    "eye": [
+     112.5,
+     112.5,
+     20.5
+    ],
+    "yaw": 227.11,
+    "pitch": -7.11,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "corner 2 lo",
+    "eye": [
+     112.5,
+     112.5,
+     8.5
+    ],
+    "yaw": 351.41,
+    "pitch": 3.26,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "corner 2 turn",
+    "eye": [
+     182.0,
+     102.0,
+     12.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0,
+    "seconds": 4.0,
+    "spin": 90.0
+   },
+   {
+    "label": "corner 2 hi",
+    "eye": [
+     106.5,
+     128.5,
+     20.5
+    ],
+    "yaw": 340.66,
+    "pitch": -5.71,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "mid lo",
+    "eye": [
+     106.5,
+     128.5,
+     8.5
+    ],
+    "yaw": 286.39,
+    "pitch": 0.0,
+    "seconds": 2.0,
+    "spin": 0
+   },
+   {
+    "label": "mid turn",
+    "eye": [
+     109.0,
+     120.0,
+     8.5
+    ],
+    "yaw": 0.0,
+    "pitch": 0.0,
+    "seconds": 4.0,
+    "spin": 90.0
+   },
+   {
+    "label": "mid hi",
+    "eye": [
+     112.5,
+     112.5,
+     20.5
+    ],
+    "yaw": 115.02,
+    "pitch": -55.41,
+    "seconds": 2.0,
+    "spin": 0
+   }
+  ],
   "hd_junkflea": [
    {
     "label": "centre lo",

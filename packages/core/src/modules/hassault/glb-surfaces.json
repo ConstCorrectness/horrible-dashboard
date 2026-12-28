@@ -114,6 +114,7 @@
         "assault_concrete",
         "aim_block_wall",
         "aim_divider_concrete",
+        "jump_concrete_wall",
         "facility_concrete_bunker",
         "junkflea_concrete_wall",
         "bank_perimeter_concrete"
@@ -126,6 +127,7 @@
         "assault_warehouse_floor",
         "bank_concrete_sidewalk",
         "aim_concrete_floor",
+        "jump_concrete_floor",
         "facility_concrete_floor",
         "facility_concrete_pit",
         "junkflea_concrete_stained"
@@ -154,6 +156,7 @@
         "assault_drum_",
         "assault_rack_",
         "aim_steel_",
+        "jump_steel_trim",
         "facility_steel_structural",
         "facility_pipe_industrial",
         "facility_steel_cast_iron",
@@ -174,6 +177,7 @@
         "assault_diamond_plate",
         "assault_steel_catwalk",
         "aim_booth_plate",
+        "jump_steel_catwalk",
         "facility_steel_diamond_plate",
         "facility_steel_grate",
         "junkflea_diamond_plate"
@@ -223,7 +227,7 @@
     },
     {
       "kind": "polished_wood",
-      "match": ["office_mahogany", "bank_mahogany_"]
+      "match": ["office_mahogany", "bank_mahogany_", "jump_wood_deck"]
     },
     {
       "kind": "wet_mud",

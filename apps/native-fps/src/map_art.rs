@@ -43,6 +43,10 @@ const ART: &[(&str, &[u8])] = &[
         include_bytes!("../../assault-web/src/assets/maps/hd_inferno.webp"),
     ),
     (
+        "hd_jump",
+        include_bytes!("../../assault-web/src/assets/maps/hd_jump.webp"),
+    ),
+    (
         "hd_junkflea",
         include_bytes!("../../assault-web/src/assets/maps/hd_junkflea.webp"),
     ),

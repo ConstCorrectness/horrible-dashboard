@@ -57,6 +57,7 @@ interface LiveItem {
   group: THREE.Group;
   body: THREE.Object3D;
   ring: THREE.Mesh;
+  shadow: THREE.Mesh;
   kind: string;
   z: number;
   /** 1 = fully present, 0 = taken. Eased toward `wanted`, never snapped: the
@@ -68,6 +69,8 @@ interface LiveItem {
 export class ItemPool {
   private items = new Map<number, LiveItem>();
   private readonly ringGeo: THREE.RingGeometry;
+  private readonly shadowGeo: THREE.CircleGeometry;
+  private readonly shadowMat: THREE.MeshBasicMaterial;
   private readonly geos: THREE.BufferGeometry[] = [];
   private readonly extraMats: THREE.MeshLambertMaterial[] = [];
   private readonly mats = new Map<string, THREE.MeshLambertMaterial>();
@@ -79,6 +82,13 @@ export class ItemPool {
     private readonly scene: THREE.Scene,
   ) {
     this.ringGeo = new three.RingGeometry(0.55, 0.78, 20);
+    this.shadowGeo = new three.CircleGeometry(0.46, 16);
+    this.shadowMat = new three.MeshBasicMaterial({
+      color: 0x05070b,
+      transparent: true,
+      opacity: 0.32,
+      depthWrite: false,
+    });
     for (const [kind, color] of Object.entries(TINT)) {
       this.mats.set(kind, new three.MeshLambertMaterial({ color }));
       this.ringMats.set(
@@ -112,6 +122,13 @@ export class ItemPool {
       ring.position.y = 0.03;
       group.add(ring);
 
+      // Grounded contact shadow beneath the bobbing pickup.
+      const shadow = new this.three.Mesh(this.shadowGeo, this.shadowMat);
+      shadow.frustumCulled = true;
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.02;
+      group.add(shadow);
+
       // Map coordinates are z-up and the scene is y-up: `(x, z, y)`, the
       // mapping every other placement uses (`kits.ts`, `drops.ts`,
       // `avatars.ts`). This set `(x, y, z)` and put every item a map's
@@ -122,6 +139,7 @@ export class ItemPool {
         group,
         body,
         ring,
+        shadow,
         kind: row.kind,
         z: row.z,
         presence: 1,
@@ -158,6 +176,9 @@ export class ItemPool {
       live.body.position.y = HOVER + bob - (1 - present) * (HOVER + BOB);
       live.body.scale.setScalar(0.35 + present * 0.65);
       live.body.rotation.y = spin;
+      live.shadow.visible = present > 0.02;
+      const bobScale = 1 - (bob / Math.max(BOB, 1e-4)) * 0.1;
+      live.shadow.scale.setScalar((0.45 + present * 0.55) * bobScale);
       const ringMat = live.ring.material as THREE.MeshBasicMaterial;
       // The ring never disappears: it is the timer players read the map from.
       ringMat.opacity = 0.12 + present * 0.23;
@@ -167,6 +188,8 @@ export class ItemPool {
   dispose(): void {
     this.clear();
     this.ringGeo.dispose();
+    this.shadowGeo.dispose();
+    this.shadowMat.dispose();
     for (const geo of this.geos) geo.dispose();
     this.geos.length = 0;
     for (const mat of this.extraMats) mat.dispose();

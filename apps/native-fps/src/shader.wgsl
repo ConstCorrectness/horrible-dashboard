@@ -366,7 +366,8 @@ fn multiscatter_ms(f0: vec3<f32>, fab: vec2<f32>) -> vec3<f32> {
 
 /// A physical surface under the map's rig and environment: what the browser's
 /// `MeshStandardMaterial` returns before tone mapping. `detail` gates the fill
-/// as `shade` does; `shadow` attenuates only the sun.
+/// as `shade` does; `shadow` attenuates only the sun; `ao` occludes indirect
+/// IBL diffuse and specular (Lagarde's specular AO).
 fn shade_physical(
     albedo: vec3<f32>,
     metalness: f32,
@@ -375,6 +376,7 @@ fn shade_physical(
     world_position: vec3<f32>,
     detail: f32,
     shadow: f32,
+    ao: f32,
 ) -> vec3<f32> {
     let n = normalize(normal);
     let v = normalize(lights.eye.xyz - world_position);
@@ -436,7 +438,11 @@ fn shade_physical(
     let multi = mix(dielectric_ms, multiscatter_ms(s.diffuse, s.dfg_v), s.metalness);
     let diffuse_ibl = s.contribution * (1.0 - (dielectric_ss + dielectric_ms));
     let cosine_weighted = irradiance * RECIPROCAL_PI;
-    color = color + radiance * single + multi * cosine_weighted + diffuse_ibl * cosine_weighted;
+    // Lagarde's specular ambient occlusion: dark corners and overhangs should
+    // not catch full-strength sky reflections.
+    let spec_ao = clamp(pow(s.dot_nv + ao, exp2(-16.0 * s.roughness - 1.0)) - 1.0 + ao, 0.0, 1.0);
+    let diff_ao = mix(1.0, ao, 0.55);
+    color = color + radiance * single * spec_ao + (multi * spec_ao + diffuse_ibl * diff_ao) * cosine_weighted;
     return color;
 }
 
@@ -691,7 +697,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     bounce_irradiance = in.bounce;
     var radiance: vec3<f32>;
     if (mat_id > 0u && detail >= 1.0) {
-        radiance = shade_physical(albedo, metalness, roughness, shade_normal, in.world_position, detail, occlusion);
+        radiance = shade_physical(albedo, metalness, roughness, shade_normal, in.world_position, detail, occlusion, ao);
     } else {
         radiance = shade(albedo, shade_normal, in.world_position, detail, occlusion);
     }

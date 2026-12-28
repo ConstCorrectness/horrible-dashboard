@@ -7,6 +7,11 @@ describe('the modes Create match offers per map', () => {
     expect(modesFor('hd_aim')).toEqual(['dm', 'aim', 'awp']);
   });
 
+  it('lists the jump course with practice, dm, and tdm modes', () => {
+    expect(MAPS.map((m) => m.id)).toContain('hd_jump');
+    expect(modesFor('hd_jump')).toEqual(['practice', 'dm', 'tdm']);
+  });
+
   it('offers defuse, retake, and practice only where there are bomb sites', () => {
     expect(modesFor('hd_dust2')).toEqual(['dm', 'tdm', 'defuse', 'retake', 'practice']);
     expect(modesFor('hd_facility')).toEqual(['dm', 'tdm']);

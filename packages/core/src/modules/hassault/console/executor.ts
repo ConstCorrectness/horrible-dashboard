@@ -27,6 +27,7 @@ export type RoomCvarHandler = (
  * completes and shows in `help`, but nothing about it reaches the server.
  */
 export type BenchHandler = (map: string | undefined) => Promise<ConsoleExecResult>;
+export type CheckpointHandler = (action: 'save' | 'load') => ConsoleExecResult;
 
 const HISTORY_STORAGE_KEY = 'hassault.console.history';
 const BINDS_STORAGE_KEY = 'hassault.console.binds';
@@ -41,6 +42,7 @@ export class ConsoleExecutor {
 
   private roomHandler: RoomCvarHandler | null = null;
   private benchHandler: BenchHandler | null = null;
+  private checkpointHandler: CheckpointHandler | null = null;
 
   constructor() {
     this.loadPersistedData();
@@ -51,6 +53,14 @@ export class ConsoleExecutor {
     this.benchHandler = handler;
     return () => {
       if (this.benchHandler === handler) this.benchHandler = null;
+    };
+  }
+
+  /** Install the `cp`/`tp` practice checkpoint handler; returns its removal. */
+  setCheckpointHandler(handler: CheckpointHandler): () => void {
+    this.checkpointHandler = handler;
+    return () => {
+      if (this.checkpointHandler === handler) this.checkpointHandler = null;
     };
   }
 
@@ -202,6 +212,32 @@ export class ConsoleExecutor {
     } else if (tokens[0]?.toLowerCase() === 'god') {
       tokens[0] = 'player.god';
       if (tokens.length === 1) tokens.push('1');
+    }
+
+    const lowerHead = tokens[0]?.toLowerCase();
+    if (lowerHead === 'cp' || lowerHead === 'checkpoint') {
+      if (!this.checkpointHandler) {
+        return {
+          ok: false,
+          command: line,
+          output: [],
+          error: 'No active match for checkpoints.',
+          affected_cvars: {},
+        };
+      }
+      return this.checkpointHandler('save');
+    }
+    if (lowerHead === 'tp' || lowerHead === 'gocheck') {
+      if (!this.checkpointHandler) {
+        return {
+          ok: false,
+          command: line,
+          output: [],
+          error: 'No active match for checkpoints.',
+          affected_cvars: {},
+        };
+      }
+      return this.checkpointHandler('load');
     }
     const cmd = tokens[0].toLowerCase();
 

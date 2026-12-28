@@ -558,6 +558,14 @@ pub struct HudView<'a> {
     pub elapsed: f32,
     /// Authoritative Practice mode / infinite utility strip & lineup guides.
     pub in_practice: bool,
+    /// Show the movement telemetry speedometer strip (`hud.speedometer` or `hd_jump`).
+    pub show_speedometer: bool,
+    /// Remaining bhop chain-boost window in seconds (0.0 outside window).
+    pub chain_window: f32,
+    /// Horizontal distance of the last completed jump, in cubes.
+    pub last_jump_dist: Option<f32>,
+    /// Whether a practice checkpoint is currently saved.
+    pub has_checkpoint: bool,
     pub noclip: bool,
     pub active_lineup: Option<(&'a crate::api::LineupSpec, bool)>,
     /// Screen pixel rect `[x, y, w, h]` of the Grenade Landing Cam PiP inset, when visible.
@@ -1220,6 +1228,19 @@ impl Hud {
         // Standalone corner FPS readout (`draw.fps`) when NetGraph is off
         if view.show_fps && view.net_graph == 0 {
             paint_fps_corner(&mut p, view.fps, u);
+        }
+
+        // Movement practice speedometer strip (`hud.speedometer` or `hd_jump`)
+        if view.show_speedometer {
+            paint_speedometer(
+                &mut p,
+                view.speed,
+                view.move_speed,
+                view.chain_window,
+                view.last_jump_dist,
+                view.has_checkpoint,
+                u,
+            );
         }
 
         // Over absolutely everything, in or out of a world.
@@ -3203,6 +3224,59 @@ fn paint_voice_indicator(
         draw_row(p, y, &speaker.to_ascii_uppercase(), None, GREEN);
         y += row_h + u * 1.2;
     }
+}
+
+/// Compact movement telemetry strip (`hud.speedometer` or `hd_jump`).
+fn paint_speedometer(
+    p: &mut Painter,
+    speed: f32,
+    move_speed: f32,
+    chain_window: f32,
+    last_jump_dist: Option<f32>,
+    has_checkpoint: bool,
+    u: f32,
+) {
+    let scale = u * 0.72;
+    let pad_x = u * 2.5;
+    let pad_y = u * 1.4;
+    let spd_text = format!("SPD {:>4.1}", speed);
+    let mut extra = String::new();
+    if let Some(d) = last_jump_dist {
+        extra.push_str(&format!("  LJ {d:.1}C"));
+    }
+    if chain_window > 0.0 {
+        extra.push_str("  CHAIN");
+    }
+    if has_checkpoint {
+        extra.push_str("  CP");
+    }
+    let hint = "  F4/F5";
+    let full = format!("{spd_text}{extra}{hint}");
+    let w = p.num_width(&full, scale) + pad_x * 2.0;
+    let h = 7.0 * scale + pad_y * 2.0;
+    let x = (p.width - w) * 0.5;
+    let y = p.height - h - u * 18.0;
+    p.rect(x, y, w, h, theme::panel(0.76));
+    let bar_col = if chain_window > 0.0 {
+        [0.13, 0.83, 0.93, 1.0]
+    } else if speed > move_speed + 0.5 {
+        AMBER
+    } else {
+        theme::ACCENT
+    };
+    p.rect(x, y, w, (u * 0.35).max(1.5), bar_col);
+    p.num(x + pad_x, y + pad_y, scale, bar_col, &spd_text);
+    let mut cx = x + pad_x + p.num_width(&spd_text, scale);
+    if !extra.is_empty() {
+        let extra_col = if chain_window > 0.0 {
+            [0.13, 0.83, 0.93, 1.0]
+        } else {
+            theme::TEXT
+        };
+        p.num(cx, y + pad_y, scale, extra_col, &extra);
+        cx += p.num_width(&extra, scale);
+    }
+    p.num(cx, y + pad_y, scale, [0.55, 0.60, 0.68, 1.0], hint);
 }
 
 /// Standalone corner FPS readout for `draw.fps = 1` when NetGraph is off.
@@ -7123,6 +7197,10 @@ mod tests {
             callout_wheel: None,
             elapsed: 0.0,
             in_practice: false,
+            show_speedometer: false,
+            chain_window: 0.0,
+            last_jump_dist: None,
+            has_checkpoint: false,
             noclip: false,
             active_lineup: None,
             pip_rect: None,

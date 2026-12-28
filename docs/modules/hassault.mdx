@@ -936,7 +936,33 @@ also recesses mortar joints (`140` vs `185` brick face) so Sobel normals carve
 mortar inward rather than raising it. The flatter indoor/overcast map
 atmospheres (`hd_assault`, `hd_nuke`, `hd_office`, `hd_aim`, `hd_facility`,
 `hd_junkflea`) use lower `hemiIntensity` and stronger directional sun contrast
-so oblique lights read crisply across normal-mapped walls.
+so oblique lights read crisply across normal-mapped walls. Both clients also
+apply Lagarde specular AO and indirect diffuse occlusion from baked `COLOR_0`
+vertex AO, render deterministic wispy sky clouds with Mie solar forward
+scattering and horizon haze (when `sunDisc` is enabled), and draw grounded
+contact shadow discs under operators and bobbing pickups.
+
+### Jump Course (`hd_jump`) & Movement Practice HUD
+
+`hd_jump` (`tools/blender/generate_jump.py`, `backend/modules/hassault/maps/hd_jump.{glb,json}`)
+is a sunlit seven-stage sky-courtyard movement training map (`modes: ["practice", "dm", "tdm"]`)
+with a shallow water catch basin (`waterlevel: 2.0`), 12 spawns, 4 health packs,
+3 ladders, baked collision (`244` brushes), and baked `COLOR_1` indirect bounce.
+Stages cover fundamentals (step-ups and gap rulers), crouch-jump ledges and duck
+tunnels, longjumps and air-strafe pillars, a bhop chain-boost runway, ladder
+launches and drop-catches, recoil shoot-jump balconies, and "The Spire" summit
+ascent.
+
+The `hud.speedometer` client CVar (auto-enabled on `hd_jump`) displays a compact
+bottom-center telemetry strip with horizontal speed, the `CHAIN` bhop boost
+window indicator, and last jump distance in cubes. Console commands `cp` /
+`checkpoint` and `tp` / `gocheck` (also `F4` / `F5` on native) save and restore
+practice checkpoints with zeroed velocity.
+
+Existing maps `hd_mirage` (+10 interior lights) and `hd_junkflea` (+6 lights)
+received enriched lighting and re-baked `COLOR_1` indirect bounce, and five
+maps (`hd_mirage`, `hd_junkflea`, `hd_dust2`, `hd_inferno`, `hd_facility`) were
+expanded from 8 to 12 well-separated spawns.
 
 The browser (`photo-surfaces.ts`) keeps the generated tile on a material at build
 time and swaps in the images when they arrive, with roughness taken from the map

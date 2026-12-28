@@ -97,6 +97,7 @@ pub const HONORED: &[&str] = &[
     "draw.noise_rings",
     "draw.tracers_firstperson",
     "draw.viewmodel",
+    "hud.speedometer",
     "net.graph",
     "player.god",
     "player.noclip",
@@ -302,6 +303,7 @@ fn honored_def(name: &str) -> CVarDef {
         | "draw.noise_rings"
         | "draw.tracers_firstperson"
         | "draw.viewmodel"
+        | "hud.speedometer"
         | "player.god"
         | "player.noclip" => "boolean",
         "draw.crosshair.style" => "string",

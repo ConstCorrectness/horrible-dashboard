@@ -144,13 +144,45 @@ export function createSky(three: typeof THREE, atmosphere: Atmosphere): THREE.Me
       uniform vec3 sunDir;
       uniform float sunDisc;
       varying vec3 vDirection;
+      float skyHash(vec2 p) {
+        vec3 p3 = fract(vec3(p.x, p.y, p.x) * 0.1031);
+        p3 += dot(p3, p3.yzx + 33.33);
+        return fract((p3.x + p3.y) * p3.z);
+      }
+      float skyNoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = p - i;
+        vec2 w = f * f * (3.0 - 2.0 * f);
+        float a = skyHash(i);
+        float b = skyHash(i + vec2(1.0, 0.0));
+        float c = skyHash(i + vec2(0.0, 1.0));
+        float d = skyHash(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);
+      }
+      float skyFbm(vec2 p) {
+        float v = 0.0;
+        float amp = 0.5;
+        vec2 q = p;
+        v += skyNoise(q) * amp; q = q * 2.03 + vec2(17.1, 31.7); amp *= 0.5;
+        v += skyNoise(q) * amp; q = q * 2.07 + vec2(11.3, 47.9); amp *= 0.5;
+        v += skyNoise(q) * amp;
+        return v / 0.875;
+      }
       void main() {
         vec3 d = normalize(vDirection);
         float up = clamp(d.y, 0.0, 1.0);
         vec3 color = mix(horizon, zenith, sqrt(up));
         if (sunDisc > 0.5) {
           float s = max(dot(d, sunDir), 0.0);
-          color += sunColor * (pow(s, 1800.0) * 6.0 + pow(s, 24.0) * 0.12);
+          // Subtle atmospheric horizon haze band.
+          color += horizon * (exp(-up * 11.0) * 0.14);
+          // Deterministic wispy high-altitude clouds faded gently toward the horizon.
+          vec2 cloudUv = d.xz / (max(d.y, 0.06) + 0.14) * 0.55;
+          float cloudDensity = smoothstep(0.46, 0.78, skyFbm(cloudUv)) * smoothstep(0.03, 0.22, up);
+          vec3 cloudTint = mix(horizon * 1.08, sunColor * 0.55 + horizon * 0.45, 0.3 + 0.45 * pow(s, 4.0));
+          color = mix(color, cloudTint, cloudDensity * 0.40);
+          // Mie solar aureole + crisp solar disc.
+          color += sunColor * (pow(s, 1800.0) * 6.0 + pow(s, 24.0) * 0.14 + pow(s, 6.0) * 0.05);
         }
         gl_FragColor = vec4(color, 1.0);
         #include <tonemapping_fragment>

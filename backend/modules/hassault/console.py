@@ -406,6 +406,14 @@ class ConsoleRegistry:
             flags=["client"],
         )
         self._register_cvar(
+            "hud.speedometer",
+            "draw",
+            "boolean",
+            False,
+            "Display live horizontal speed, bhop chain window, and last jump distance",
+            flags=["client"],
+        )
+        self._register_cvar(
             "draw.noise_rings",
             "draw",
             "boolean",
