@@ -258,10 +258,10 @@ MAP_BRIEFS: dict[str, MapBrief] = {
         site="Ascent Annex, Relay Training Complex",
         tagline="Every gap here is calibrated to your momentum.",
         brief=(
-            "A sunlit sky-courtyard built to drill movement tech: step-ups and gap "
-            "rulers, crouch-jump ledges, longjump and corner air-strafe bays, a bhop "
-            "chain-boost runway, ladder launches, shoot-jump balconies, and the Spire "
-            "summit gauntlet above a shallow catch basin."
+            "A sunlit sky-courtyard built with color-coded, physics-gated stages: "
+            "lime fundamentals, orange crouch-jump ledges, cyan corner air-strafe "
+            "and bhop-only gaps, magenta vertical and horizontal shoot-jump launches, "
+            "and a gold Spire crown and bhop+shotgun Master Combo Vault."
         ),
     ),
 }

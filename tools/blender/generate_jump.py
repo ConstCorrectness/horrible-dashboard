@@ -13,14 +13,15 @@ A shallow water catch basin (`floor = -4 cubes`, `waterlevel = 2.0 cubes`) spans
 the outer courtyard so missed jumps splash down harmlessly with zero fall damage,
 with wide steel recovery stairs climbing from the water edge up to each start deck.
 
-Seven physics-calibrated stages ring the central Hub (`z = 4 cubes`):
-  01. Fundamentals: 1.5/3.0/4.0-cube step-ups & 6/8/10-cube horizontal gaps.
-  02. Crouch-Jump & Duck Tunnels: 4.8-cube ledges (CROUCH_KNEE_TUCK) + duck beams.
-  03. Longjump & Air-Strafe Bay: 11c & 12.5c longjumps + 90-deg corner strafe.
-  04. Bhop / Chain-Boost Runway: 10/11/12/13c pads + 14.5c trophy gap.
-  05. Ladder Launch & Drop-Catch Tower: climbable ladders + stepped drop ledges.
-  06. Shoot-Jump / Recoil Launch Arena: +6.5c & +7.5c recoil launch balconies.
-  07. The Spire: solid stepped ascent from z=4 -> 7.5 (stand jump!) -> 25.5.
+Eight physics-calibrated, color-coded skill-gated stages ring the Hub (`z = 4`):
+  01. Fundamentals (lime): 2/3/4-cube step-ups & 6/8/10-cube horizontal gaps.
+  02. Crouch-Jump Exclusive (orange): exact +5-cube ledges (CROUCH_KNEE_TUCK) + duck beams.
+  03. Longjump & Strict Corner Air-Strafe (cyan): 12c & 14c longjumps + 4c divider wall wrap.
+  04. Bhop-Only Runway (cyan): 42c runway -> three 15c/+1c gaps -> 16c/+0c trophy deck.
+  05. Ladder Launch & Drop-Catch (lime): climbable ladders + stepped drop ledges.
+  06. Shoot-Jump / Recoil Launch (magenta): +7/+9/+10c vertical tower + 22c horizontal gap.
+  07. The Spire (mixed -> gold crown): +4/+4 (lime), +5/+5 (orange), +8 crown (gold shoot-jump).
+  08. Master Combo Vault (gold): 26c flat gap from S4_Bhop_Trophy (bhop + shotgun shoot-jump!).
 
 Run headless on Blender 5.3:
 
@@ -89,8 +90,8 @@ def span_c(col, name, x0, y0, z0, x1, y1, z1, material):
     return obj
 
 
-def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True):
-    """Solid jump block anchored to `BASIN_Z` with a crisp safety-orange edge strip."""
+def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True, rim="orange"):
+    """Solid jump block anchored to `BASIN_Z` with a color-coded skill edge strip."""
     span_c(col, name, x0, y0, BASIN_Z, x1, y1, z_top, mats["concrete"])
     if accent:
         # Inset slightly inside the platform edges and float cleanly above the
@@ -99,6 +100,7 @@ def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True
         inset = 0.06
         rz0 = z_top + 0.02
         rz1 = z_top + 0.06
+        rim_mat = mats[rim]
         span_c(
             col,
             f"{name}_RimS_NonCol",
@@ -108,7 +110,7 @@ def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True
             x1 - inset,
             y0 + inset + t,
             rz1,
-            mats["orange"],
+            rim_mat,
         )
         span_c(
             col,
@@ -119,7 +121,7 @@ def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True
             x1 - inset,
             y1 - inset,
             rz1,
-            mats["orange"],
+            rim_mat,
         )
         span_c(
             col,
@@ -130,7 +132,7 @@ def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True
             x0 + inset + t,
             y1 - inset - t,
             rz1,
-            mats["orange"],
+            rim_mat,
         )
         span_c(
             col,
@@ -141,7 +143,7 @@ def add_platform(col, name, x0, y0, x1, y1, z_top, _thickness, mats, accent=True
             x1 - inset,
             y1 - inset - t,
             rz1,
-            mats["orange"],
+            rim_mat,
         )
 
 
@@ -278,6 +280,8 @@ def materials():
         "orange": m("Mat_Jump_Orange_Edge", (0.94, 0.38, 0.08), roughness=0.42),
         "cyan": m("Mat_Jump_Cyan_Edge", (0.10, 0.72, 0.90), roughness=0.38),
         "lime": m("Mat_Jump_Lime_Edge", (0.22, 0.80, 0.34), roughness=0.42),
+        "magenta": m("Mat_Jump_Magenta_Edge", (0.92, 0.16, 0.62), roughness=0.38),
+        "gold": m("Mat_Jump_Gold_Edge", (0.98, 0.78, 0.16), metallic=0.55, roughness=0.30),
         "glow": m(
             "Mat_Jump_Stage_Glow",
             (1.0, 0.85, 0.55),
@@ -318,91 +322,107 @@ def build_shell_and_hub(col, mats):
 
 
 def build_stage_01_fundamentals(col, mats):
-    """South lane: 1.5/3.0/4.0-cube step-ups & 6/8/10-cube horizontal gaps."""
-    add_platform(col, "S1_Start", 28, 30, 46, 56, HUB_Z, 0, mats)
+    """South lane (lime): 2/3/4-cube step-ups & 6/8/10-cube horizontal gaps."""
+    add_platform(col, "S1_Start", 28, 30, 46, 56, HUB_Z, 0, mats, rim="lime")
     add_portal_arch(col, "S1_Portal", 44, 30, 45.2, 56, HUB_Z, 9.0, mats, "lime")
     # Climb FROM y=68 (water) UP TO y=56 (S1_Start)
     add_stairs_y(col, "S1_Start_Stairs", 34, 42, 68, BASIN_Z, HUB_Z, -6, mats)
-    # Step-ups & standing vertical jumps (1.5, 3.0, 4.0 cubes)
-    add_platform(col, "S1_Step1", 50, 36, 62, 50, HUB_Z + 1.5, 0, mats)   # z = 5.5
-    add_platform(col, "S1_Step2", 66, 36, 78, 50, HUB_Z + 4.5, 0, mats)   # z = 8.5
-    add_platform(col, "S1_Step3", 82, 36, 94, 50, HUB_Z + 8.5, 0, mats)   # z = 12.5
+    # Exact integer step-ups & standing vertical jumps (2, 3, 4 cubes)
+    add_platform(col, "S1_Step1", 50, 36, 62, 50, 6, 0, mats, rim="lime")   # +2c
+    add_platform(col, "S1_Step2", 66, 36, 78, 50, 9, 0, mats, rim="lime")   # +3c
+    add_platform(col, "S1_Step3", 82, 36, 94, 50, 13, 0, mats, rim="lime")  # +4c
     # Horizontal gap blocks: 6, 8, 10 cube gaps (all solidly grounded!)
-    add_platform(col, "S1_Gap_6", 100, 36, 112, 50, HUB_Z + 8.5, 0, mats)  # gap = 6
-    add_platform(col, "S1_Gap_8", 120, 36, 132, 50, HUB_Z + 8.5, 0, mats)  # gap = 8
-    add_platform(col, "S1_Gap_10", 142, 36, 158, 50, HUB_Z + 8.5, 0, mats)  # gap = 10
+    add_platform(col, "S1_Gap_6", 100, 36, 112, 50, 13, 0, mats, rim="lime")   # gap = 6
+    add_platform(col, "S1_Gap_8", 120, 36, 132, 50, 13, 0, mats, rim="lime")   # gap = 8
+    add_platform(col, "S1_Gap_10", 142, 36, 158, 50, 13, 0, mats, rim="lime")  # gap = 10
 
 
 def build_stage_02_crouch(col, mats):
-    """Southeast: three 4.8-cube crouch-jump ledges + low duck beams."""
-    add_platform(col, "S2_Start", 174, 30, 190, 56, HUB_Z, 0, mats)
+    """Southeast (orange): exact +5-cube crouch-jump exclusive ledges + duck beams."""
+    add_platform(col, "S2_Start", 174, 30, 190, 52, HUB_Z, 0, mats, rim="orange")
+    add_portal_arch(col, "S2_Portal", 188, 30, 189.2, 52, HUB_Z, 9.0, mats, "orange")
     # Climb FROM x=162 (water) UP TO x=174 (S2_Start)
     add_stairs_x(col, "S2_Start_Stairs", 162, 38, 48, BASIN_Z, HUB_Z, 6, mats)
-    add_platform(col, "S2_CJ_1", 192, 34, 208, 52, HUB_Z + 4.8, 0, mats)   # z = 8.8
-    add_platform(col, "S2_CJ_2", 210, 34, 226, 52, HUB_Z + 9.6, 0, mats)   # z = 13.6
-    add_platform(col, "S2_CJ_3", 210, 54, 226, 72, HUB_Z + 14.4, 0, mats)  # z = 18.4
-    add_platform(col, "S2_Duck_Deck", 180, 54, 206, 72, HUB_Z + 14.4, 0, mats)
+    # Exact +5c integer steps (standing jump caps at +4c; crouch-jump reaches +5c)
+    add_platform(col, "S2_CJ_1", 192, 34, 208, 52, 9, 0, mats, rim="orange")   # +5c
+    add_platform(col, "S2_CJ_2", 210, 34, 226, 52, 14, 0, mats, rim="orange")  # +5c
+    add_platform(col, "S2_CJ_3", 210, 54, 226, 72, 19, 0, mats, rim="orange")  # +5c
+    add_platform(col, "S2_Duck_Deck", 180, 54, 206, 72, 19, 0, mats, rim="orange")
     # Non-colliding visual duck frames (4.4c crouch clearance above deck)
-    span_c(col, "S2_Duck_Beam_1_NonCol", 196, 54, HUB_Z + 18.8, 200, 72, HUB_Z + 24.0, mats["orange"])
-    span_c(col, "S2_Duck_Beam_2_NonCol", 186, 54, HUB_Z + 18.8, 190, 72, HUB_Z + 24.0, mats["orange"])
+    span_c(col, "S2_Duck_Beam_1_NonCol", 196, 54, 23.4, 200, 72, 28.0, mats["orange"])
+    span_c(col, "S2_Duck_Beam_2_NonCol", 186, 54, 23.4, 190, 72, 28.0, mats["orange"])
 
 
 def build_stage_03_longjump_strafe(col, mats):
-    """East lane: 11c & 12.5c longjumps + 90-deg corner air-strafe pillar."""
-    add_platform(col, "S3_Runway", 174, 92, 192, 114, HUB_Z + 2.0, 0, mats)  # z = 6.0
+    """East lane (cyan): 12c & 14c longjumps + strict 90-deg corner air-strafe wall wrap."""
+    add_platform(col, "S3_Runway", 174, 84, 192, 102, 6, 0, mats, rim="cyan")
+    add_portal_arch(col, "S3_Portal", 190, 84, 191.2, 102, 6, 9.0, mats, "cyan")
     # Climb FROM x=162 (water) UP TO x=174 (S3_Runway)
-    add_stairs_x(col, "S3_Stairs", 162, 98, 108, BASIN_Z, HUB_Z + 2.0, 6, mats)
-    add_platform(col, "S3_LJ_11", 203, 94, 221, 112, HUB_Z + 2.0, 0, mats)    # gap = 11.0
-    add_platform(col, "S3_LJ_12", 203, 124.5, 221, 143, HUB_Z + 2.0, 0, mats) # gap = 12.5
-    # Corner air-strafe wrap-around pillar between two ledges (8c gap)
-    span_c(col, "S3_Strafe_Pillar", 194, 130, BASIN_Z, 200, 148, HUB_Z + 20.0, mats["trim"])
-    add_platform(col, "S3_Strafe_Land", 176, 126, 192, 144, HUB_Z + 2.0, 0, mats)
+    add_stairs_x(col, "S3_Stairs", 162, 88, 98, BASIN_Z, 6, 6, mats)
+    add_platform(col, "S3_LJ_12", 204, 84, 222, 106, 6, 0, mats, rim="cyan")   # gap = 12
+    add_platform(col, "S3_LJ_14", 204, 120, 222, 140, 6, 0, mats, rim="cyan")  # gap = 14
+    # Strict 90-deg corner air-strafe wrap-around: 4c solid wall blocks any straight jump
+    span_c(col, "S3_Strafe_Wall", 200, 120, BASIN_Z, 204, 140, 26, mats["trim"])
+    add_platform(col, "S3_Strafe_Land", 182, 120, 200, 140, 5, 0, mats, rim="cyan")
+    span_c(col, "S3_Strafe_Beacon_NonCol", 189, 128, 5.02, 193, 132, 10, mats["cyan"])
 
 
 def build_stage_04_bhop(col, mats):
-    """North runway: 10/11/12/13c bhop chain pads + 14.5c trophy gap."""
-    add_platform(col, "S4_Start", 198, 186, 222, 214, HUB_Z + 2.0, 0, mats)  # z = 6.0
-    # Climb FROM y=174 (water) UP TO y=186 (S4_Start)
-    add_stairs_y(col, "S4_Stairs", 206, 216, 174, BASIN_Z, HUB_Z + 2.0, 6, mats)
-    # Five rhythmic bhop pads (8x12) with gaps 10, 10, 11, 12, 13
-    pads = [(180, 188), (162, 170), (143, 151), (123, 131), (102, 110)]
-    for i, (xa, xb) in enumerate(pads):
-        add_platform(col, f"S4_Pad_{i}", xa, 194, xb, 206, HUB_Z + 2.0, 0, mats)
-    # 14.5-cube trophy landing deck (x: 61.5..87.5 -> gap = 14.5 from 102)
-    add_platform(col, "S4_Finish", 62, 188, 88, 212, HUB_Z + 2.0, 0, mats)
-    span_c(col, "S4_Finish_Beacon_NonCol", 72, 197, HUB_Z + 2.0, 78, 203, HUB_Z + 8.0, mats["cyan"])
+    """North runway (cyan bhop-only) + Stage 08 Master Combo Vault (gold)."""
+    # 42c flat acceleration runway to build 22.5 c/s CHAIN speed
+    add_platform(col, "S4_Runway", 186, 192, 228, 214, 6, 0, mats, rim="cyan")
+    add_portal_arch(col, "S4_Portal", 188, 192, 189.2, 214, 6, 9.0, mats, "cyan")
+    # Climb FROM y=180 (water) UP TO y=192 (S4_Runway)
+    add_stairs_y(col, "S4_Stairs", 204, 216, 180, BASIN_Z, 6, 6, mats)
+    # Three consecutive bhop-only 15c gaps rising +1c each (knife CJ max = 14c!)
+    add_platform(col, "S4_Bhop_1", 163, 194, 171, 212, 7, 0, mats, rim="cyan")  # gap=15, dz=+1
+    add_platform(col, "S4_Bhop_2", 140, 194, 148, 212, 8, 0, mats, rim="cyan")  # gap=15, dz=+1
+    add_platform(col, "S4_Bhop_3", 117, 194, 125, 212, 9, 0, mats, rim="cyan")  # gap=15, dz=+1
+    # Bhop-only trophy deck: 16c flat gap (knife CJ max = 15c; bhop clears 16c!)
+    add_platform(col, "S4_Bhop_Trophy", 84, 190, 101, 216, 9, 0, mats, rim="cyan")
+    span_c(col, "S4_Finish_Beacon_NonCol", 90, 200, 9.02, 95, 206, 15, mats["cyan"])
+    # Stage 08 Master Combo Vault: 26c flat gap (bhop=16c max, SG-only=25c max; bhop+SG=27c!)
+    add_platform(col, "S8_Combo_Vault", 34, 190, 58, 216, 9, 0, mats, rim="gold")
+    span_c(col, "S8_Vault_Plinth_NonCol", 41, 198, 9.02, 51, 208, 9.4, mats["gold"])
+    span_c(col, "S8_Vault_Beacon_NonCol", 43, 200, 9.4, 49, 206, 18, mats["beacon"])
 
 
 def build_stage_05_ladders(col, mats):
-    """West tower: twin climbable ladders + stepped drop-catch ledges."""
-    add_platform(col, "S5_Tower", 26, 118, 44, 140, 22.0, 0, mats)
-    add_platform(col, "S5_MidDeck", 48, 148, 66, 166, 14.0, 0, mats)
-    add_platform(col, "S5_Drop1", 48, 120, 60, 134, 12.0, 0, mats)
-    add_platform(col, "S5_Drop2", 68, 120, 80, 134, 8.0, 0, mats)
-    add_ladder_prop(col, "S5_Ladder_A", 44.5, 129.0, BASIN_Z, 22.0, "+x", mats)
-    add_ladder_prop(col, "S5_Ladder_B", 47.5, 156.0, BASIN_Z, 14.0, "-x", mats)
+    """West tower (lime): twin climbable ladders + stepped drop-catch ledges."""
+    add_platform(col, "S5_Tower", 26, 114, 44, 134, 22, 0, mats, rim="lime")
+    add_platform(col, "S5_MidDeck", 48, 138, 66, 156, 14, 0, mats, rim="lime")
+    add_platform(col, "S5_Drop1", 48, 116, 60, 130, 12, 0, mats, rim="lime")
+    add_platform(col, "S5_Drop2", 68, 116, 80, 130, 8, 0, mats, rim="lime")
+    add_ladder_prop(col, "S5_Ladder_A", 44.5, 124.0, BASIN_Z, 22, "+x", mats)
+    add_ladder_prop(col, "S5_Ladder_B", 47.5, 147.0, BASIN_Z, 14, "-x", mats)
 
 
 def build_stage_06_shootjump(col, mats):
-    """Southwest arena: +6.5c & +7.5c recoil launch balconies."""
-    add_platform(col, "S6_Pad", 32, 72, 52, 92, HUB_Z, 0, mats)
-    # Climb FROM y=60 (water) UP TO y=72 (S6_Pad)
-    add_stairs_y(col, "S6_Stairs", 38, 48, 60, BASIN_Z, HUB_Z, 6, mats)
-    add_platform(col, "S6_Recoil_7", 56, 72, 74, 92, HUB_Z + 6.5, 0, mats)   # z = 10.5
-    add_platform(col, "S6_Recoil_14", 78, 72, 96, 92, HUB_Z + 14.0, 0, mats) # z = 18.0
-    span_c(col, "S6_Badge_NonCol", 85, 80, HUB_Z + 14.0, 89, 84, HUB_Z + 17.0, mats["glow"])
+    """Southwest arena (magenta): vertical recoil tower (+7/+9/+10c) + 22c horiz mega-gap."""
+    add_platform(col, "S6_Pad", 26, 72, 44, 92, HUB_Z, 0, mats, rim="magenta")
+    add_portal_arch(col, "S6_Portal", 42, 72, 43.2, 92, HUB_Z, 9.0, mats, "magenta")
+    # Climb FROM y=104 (water) UP TO y=92 (S6_Pad North edge — clear of S1_Start_Stairs)
+    add_stairs_y(col, "S6_Stairs", 28, 38, 104, BASIN_Z, HUB_Z, -6, mats)
+    # Vertical shoot-jump exclusive tiers (crouch-jump caps at +5c!)
+    add_platform(col, "S6_Vert_7", 48, 72, 64, 92, 11, 0, mats, rim="magenta")   # +7c
+    add_platform(col, "S6_Vert_16", 68, 72, 84, 92, 20, 0, mats, rim="magenta")  # +9c
+    add_platform(col, "S6_Vert_26", 86, 72, 100, 92, 30, 0, mats, rim="magenta") # +10c
+    span_c(col, "S6_Vert_Beacon_NonCol", 91, 80, 30.02, 95, 84, 35, mats["glow"])
+    # Horizontal diagonal shoot-jump mega-gap: 22c flat (bhop max = 16c; sniper/SG clear 22-24c!)
+    add_platform(col, "S6_Horiz_Launch", 108, 68, 122, 86, 16, 0, mats, rim="magenta")
+    add_ladder_prop(col, "S6_Horiz_Ladder", 115.0, 86.5, BASIN_Z, 16, "+y", mats)
+    add_platform(col, "S6_Horiz_Land", 144, 68, 160, 86, 16, 0, mats, rim="magenta")
+    span_c(col, "S6_Horiz_Beacon_NonCol", 150, 75, 16.02, 154, 79, 22, mats["glow"])
 
 
 def build_stage_07_spire(col, mats):
-    """Central Spire rising above Hub Deck (z=4 -> 7.5 stand jump -> 25.5)."""
-    # Solid central pillar up to Summit (z = 25.5)
-    add_platform(col, "Spire_Core", 122, 122, 134, 134, 25.5, 0, mats, accent=False)
-    add_platform(col, "Spire_L1", 108, 122, 121, 134, 7.5, 0, mats)   # +3.5c standing jump!
-    add_platform(col, "Spire_L2", 122, 135, 134, 148, 11.5, 0, mats)  # +4.0c standing jump
-    add_platform(col, "Spire_L3", 135, 122, 148, 134, 16.0, 0, mats)  # +4.5c crouch-jump
-    add_platform(col, "Spire_L4", 122, 108, 134, 121, 20.8, 0, mats)  # +4.8c crouch-jump
-    add_ladder_prop(col, "Spire_Ladder", 121.0, 128.0, 7.5, 20.8, "+x", mats)
-    span_c(col, "Spire_Beacon_NonCol", 126, 126, 25.5, 130, 130, 32.0, mats["beacon"])
+    """Central Spire: lime (+4/+4) -> orange (+5/+5 crouch-jump) -> gold crown (+8 shoot-jump!)."""
+    add_platform(col, "Spire_Core", 122, 122, 134, 134, 30, 0, mats, rim="gold")  # +8c crown
+    add_platform(col, "Spire_L1", 108, 122, 121, 134, 8, 0, mats, rim="lime")     # +4c stand
+    add_platform(col, "Spire_L2", 122, 135, 134, 148, 12, 0, mats, rim="lime")    # +4c stand
+    add_platform(col, "Spire_L3", 135, 122, 148, 134, 17, 0, mats, rim="orange")  # +5c crouch
+    add_platform(col, "Spire_L4", 122, 108, 134, 121, 22, 0, mats, rim="orange")  # +5c crouch
+    span_c(col, "Spire_Beacon_NonCol", 126, 126, 30.02, 130, 130, 36, mats["beacon"])
 
 
 def build_lights(col, mats):
@@ -413,8 +433,10 @@ def build_lights(col, mats):
         (196, 46, 26),
         (206, 120, 24),
         (140, 200, 24),
+        (46, 203, 28),
         (44, 140, 32),
-        (60, 82, 28),
+        (60, 82, 34),
+        (133, 77, 30),
     ]
     for i, (x, y, z) in enumerate(positions):
         span_c(col, f"Lamp_{i}_NonCol", x - 1.5, y - 1.5, z, x + 1.5, y + 1.5, z + 0.6, mats["glow"])

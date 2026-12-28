@@ -80,51 +80,212 @@ def test_bake_is_of_the_current_model(name):
 
 
 def test_hd_jump_every_platform_is_standable():
-    """Every course block on `hd_jump` must be open-sky and standable in baked collision."""
+    """Every course block on `hd_jump` must be open-sky and standable at exact integer height."""
     cmap = mapsource.load_bundled("hd_jump")
     assert cmap is not None
     w = physics.World.from_map(cmap)
     platforms = [
         ("Hub_Deck", 112, 112, 4.0),
-        ("Spire_L1", 114, 128, 7.5),
-        ("Spire_L2", 128, 141, 11.5),
-        ("Spire_L3", 141, 128, 16.0),
-        ("Spire_L4", 128, 114, 20.8),
-        ("Spire_Core", 128, 128, 25.5),
+        ("Spire_L1", 114, 128, 8.0),
+        ("Spire_L2", 128, 141, 12.0),
+        ("Spire_L3", 141, 128, 17.0),
+        ("Spire_L4", 128, 114, 22.0),
+        ("Spire_Core", 128, 128, 30.0),
         ("S1_Start", 37, 43, 4.0),
-        ("S1_Step1", 56, 43, 5.5),
-        ("S1_Step2", 72, 43, 8.5),
-        ("S1_Step3", 88, 43, 12.5),
-        ("S1_Gap_6", 106, 43, 12.5),
-        ("S1_Gap_8", 126, 43, 12.5),
-        ("S1_Gap_10", 150, 43, 12.5),
-        ("S2_Start", 182, 43, 4.0),
-        ("S2_CJ_1", 200, 43, 8.8),
-        ("S2_CJ_2", 218, 43, 13.6),
-        ("S2_CJ_3", 218, 63, 18.4),
-        ("S2_Duck_Deck", 193, 63, 18.4),
-        ("S3_Runway", 183, 103, 6.0),
-        ("S3_LJ_11", 212, 103, 6.0),
-        ("S3_LJ_12", 212, 133, 6.0),
-        ("S3_Strafe_Land", 184, 135, 6.0),
-        ("S4_Start", 210, 200, 6.0),
-        ("S4_Pad_0", 184, 200, 6.0),
-        ("S4_Pad_1", 166, 200, 6.0),
-        ("S4_Pad_2", 147, 200, 6.0),
-        ("S4_Pad_3", 127, 200, 6.0),
-        ("S4_Pad_4", 106, 200, 6.0),
-        ("S4_Finish", 75, 200, 6.0),
-        ("S5_Tower", 35, 129, 22.0),
-        ("S5_MidDeck", 57, 157, 14.0),
-        ("S5_Drop1", 54, 127, 12.0),
-        ("S5_Drop2", 74, 127, 8.0),
-        ("S6_Pad", 42, 82, 4.0),
-        ("S6_Recoil_7", 65, 82, 10.5),
-        ("S6_Recoil_14", 87, 82, 18.0),
+        ("S1_Step1", 56, 43, 6.0),
+        ("S1_Step2", 72, 43, 9.0),
+        ("S1_Step3", 88, 43, 13.0),
+        ("S1_Gap_6", 106, 43, 13.0),
+        ("S1_Gap_8", 126, 43, 13.0),
+        ("S1_Gap_10", 150, 43, 13.0),
+        ("S2_Start", 182, 42, 4.0),
+        ("S2_CJ_1", 200, 43, 9.0),
+        ("S2_CJ_2", 218, 43, 14.0),
+        ("S2_CJ_3", 218, 63, 19.0),
+        ("S2_Duck_Deck", 193, 63, 19.0),
+        ("S3_Runway", 183, 93, 6.0),
+        ("S3_LJ_12", 213, 95, 6.0),
+        ("S3_LJ_14", 213, 130, 6.0),
+        ("S3_Strafe_Land", 191, 130, 5.0),
+        ("S4_Runway", 210, 203, 6.0),
+        ("S4_Bhop_1", 167, 203, 7.0),
+        ("S4_Bhop_2", 144, 203, 8.0),
+        ("S4_Bhop_3", 121, 203, 9.0),
+        ("S4_Bhop_Trophy", 92, 203, 9.0),
+        ("S8_Combo_Vault", 46, 203, 9.0),
+        ("S5_Tower", 35, 124, 22.0),
+        ("S5_MidDeck", 57, 147, 14.0),
+        ("S5_Drop1", 54, 123, 12.0),
+        ("S5_Drop2", 74, 123, 8.0),
+        ("S6_Pad", 35, 82, 4.0),
+        ("S6_Vert_7", 56, 82, 11.0),
+        ("S6_Vert_16", 76, 82, 20.0),
+        ("S6_Vert_26", 93, 82, 30.0),
+        ("S6_Horiz_Launch", 115, 77, 16.0),
+        ("S6_Horiz_Land", 152, 77, 16.0),
     ]
     for name, x, y, want_z in platforms:
         assert not w.is_solid(x, y), f"{name} ({x}, {y}) is SOLID"
         fl = w.floor_at(x, y)
         cl = w.ceil_at(x, y)
-        assert abs(fl - want_z) <= 1.0, f"{name} floor={fl}, want={want_z}"
+        assert abs(fl - want_z) <= 0.5, f"{name} floor={fl}, want={want_z}"
         assert cl - fl >= 6.0, f"{name} headroom={cl - fl} < 6.0"
+
+
+def test_hd_jump_skill_gates_are_strict():
+    """Verify every skill-gated platform on the REAL baked `hd_jump` grid rejects
+    basic jumps and accepts its intended movement technique."""
+    import math
+
+    from backend.modules.hassault import weapons
+
+    cmap = mapsource.load_bundled("hd_jump")
+    assert cmap is not None
+    w = physics.World.from_map(cmap)
+    wby_id = {wpn.id: wpn for wpn in weapons.WEAPONS}
+    dt = 1.0 / 120.0
+
+    def sim(x0, y0, z0, vx, vy, yaw_deg, target_rect, *, knife=False, crouch=False, shots=(), turn=None):
+        tx0, ty0, tx1, ty1, tz = target_rect
+        rad = math.radians(yaw_deg)
+        p = physics.PlayerState(
+            x=x0, y=y0, z=z0, vel_x=vx, vel_y=vy, vel_z=0.0, yaw=rad, on_ground=True
+        )
+        physics.step(
+            w,
+            p,
+            physics.MoveInput(forward=1.0, jump=True, crouch=False, knife=knife),
+            dt,
+        )
+        fired = set()
+        t = 0.0
+        for _ in range(480):
+            t += dt
+            if turn is not None and t >= turn[0]:
+                p.yaw = math.radians(turn[1])
+            for idx, (tf, wid, yd, pd) in enumerate(shots):
+                if idx not in fired and t >= tf:
+                    fired.add(idx)
+                    wpn = wby_id[wid]
+                    kx, ky, kz = weapons.kick_vector(
+                        wpn,
+                        math.radians(yd),
+                        math.radians(pd),
+                        crouching=(p.crouch > 0.5),
+                        airborne=True,
+                    )
+                    p.vel_x += kx
+                    p.vel_y += ky
+                    p.vel_z += kz
+            physics.step(
+                w,
+                p,
+                physics.MoveInput(forward=1.0, jump=False, crouch=crouch, knife=knife),
+                dt,
+            )
+            if p.on_ground:
+                return tx0 <= p.x <= tx1 and ty0 <= p.y <= ty1 and p.z >= tz - 0.1
+        return False
+
+    # 1. Crouch-jump gate: S2_Start -> S2_CJ_1 (z=4 -> 9, +5c)
+    s2_cj1 = (190.8, 34.0, 208.0, 52.0, 9.0)
+    assert not sim(188.5, 43.0, 4.0, 18.0, 0.0, 0.0, s2_cj1, crouch=False)
+    assert sim(188.5, 43.0, 4.0, 18.0, 0.0, 0.0, s2_cj1, crouch=True)
+
+    # 2. Corner air-strafe gate: S3_LJ_14 -> S3_Strafe_Land around S3_Strafe_Wall (4c thick)
+    s3_land = (182.0, 120.0, 201.0, 140.5, 5.0)
+    straight_ok = any(
+        sim(
+            sx,
+            sy,
+            6.0,
+            -19.8 * math.cos(math.radians(deg)),
+            19.8 * math.sin(math.radians(deg)),
+            180.0 - deg,
+            s3_land,
+            knife=True,
+            crouch=True,
+        )
+        for sx in (205.5, 206.5)
+        for sy in (138.5, 139.5)
+        for deg in range(0, 75, 5)
+    )
+    assert not straight_ok, "S3 corner air-strafe wall was bypassed by a straight jump"
+    strafe_ok = any(
+        sim(
+            sx,
+            140.8,
+            6.0,
+            -19.8 * math.cos(math.radians(sd)),
+            19.8 * math.sin(math.radians(sd)),
+            180.0 - sd,
+            s3_land,
+            knife=True,
+            crouch=True,
+            turn=(sw, 180.0 + td),
+        )
+        for sx in (205.5, 206.5, 207.5)
+        for sd in (20, 35, 50)
+        for td in (45, 60, 75, 90)
+        for sw in (0.10, 0.16, 0.22)
+    )
+    assert strafe_ok, "S3 corner air-strafe should be clearable with a curved strafe"
+
+    # 3. Bhop-only gate: S4_Runway (x=186..228, z=6) -> S4_Bhop_1 (x=163..171, z=7, gap=15c dz=+1c)
+    s4_b1 = (162.0, 194.0, 172.0, 212.0, 7.0)
+    assert not sim(185.0, 203.0, 6.0, -19.8, 0.0, 180.0, s4_b1, knife=True, crouch=True)
+    assert sim(185.6, 203.0, 6.0, -22.5, 0.0, 180.0, s4_b1, knife=False, crouch=True)
+
+    # 4. Vertical shoot-jump gates: S6_Pad -> S6_Vert_7 (+7c) & S6_Vert_16 -> S6_Vert_26 (+10c)
+    s6_v7 = (47.0, 72.0, 64.0, 92.0, 11.0)
+    assert not sim(43.0, 82.0, 4.0, 18.0, 0.0, 0.0, s6_v7, crouch=True)
+    assert sim(
+        43.0, 82.0, 4.0, 18.0, 0.0, 0.0, s6_v7, crouch=True, shots=[(0.02, "shotgun", 0.0, -89.0)]
+    )
+    s6_v26 = (84.8, 72.0, 100.0, 92.0, 30.0)
+    assert not sim(83.0, 82.0, 20.0, 18.0, 0.0, 0.0, s6_v26, crouch=True)
+    assert sim(
+        83.0, 82.0, 20.0, 18.0, 0.0, 0.0, s6_v26, crouch=True, shots=[(0.02, "shotgun", 0.0, -89.0)]
+    )
+
+    # 5. Horizontal shoot-jump gate: S6_Horiz_Launch -> S6_Horiz_Land (22c flat at z=16)
+    s6_hl = (143.0, 68.0, 160.0, 86.0, 16.0)
+    assert not sim(122.9, 77.0, 16.0, 22.5, 0.0, 0.0, s6_hl, knife=True, crouch=True)
+    assert sim(
+        122.4,
+        77.0,
+        16.0,
+        18.0,
+        0.0,
+        0.0,
+        s6_hl,
+        crouch=True,
+        shots=[(0.03, "shotgun", 180.0, -35.0)],
+    )
+
+    # 6. Master Combo Vault: S4_Bhop_Trophy -> S8_Combo_Vault (26c flat at z=9)
+    # Bhop alone fails AND normal-run shotgun shoot-jump alone fails; bhop + shotgun succeeds!
+    s8_vault = (34.0, 190.0, 59.0, 216.0, 9.0)
+    assert not sim(83.0, 203.0, 9.0, -22.5, 0.0, 180.0, s8_vault, knife=True, crouch=True)
+    assert not sim(
+        83.0,
+        203.0,
+        9.0,
+        -18.0,
+        0.0,
+        180.0,
+        s8_vault,
+        crouch=True,
+        shots=[(0.03, "shotgun", 0.0, -35.0)],
+    )
+    assert sim(
+        83.6,
+        203.0,
+        9.0,
+        -22.5,
+        0.0,
+        180.0,
+        s8_vault,
+        crouch=True,
+        shots=[(0.03, "shotgun", 0.0, -35.0)],
+    )

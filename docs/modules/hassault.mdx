@@ -945,13 +945,17 @@ contact shadow discs under operators and bobbing pickups.
 ### Jump Course (`hd_jump`) & Movement Practice HUD
 
 `hd_jump` (`tools/blender/generate_jump.py`, `backend/modules/hassault/maps/hd_jump.{glb,json}`)
-is a sunlit seven-stage sky-courtyard movement training map (`modes: ["practice", "dm", "tdm"]`)
-with a shallow water catch basin (`waterlevel: 2.0`), 12 spawns, 4 health packs,
-3 ladders, baked collision (`244` brushes), and baked `COLOR_1` indirect bounce.
-Stages cover fundamentals (step-ups and gap rulers), crouch-jump ledges and duck
-tunnels, longjumps and air-strafe pillars, a bhop chain-boost runway, ladder
-launches and drop-catches, recoil shoot-jump balconies, and "The Spire" summit
-ascent.
+is a sunlit eight-stage sky-courtyard movement training map (`modes: ["practice", "dm", "tdm"]`)
+with a shallow water catch basin (`waterlevel: 2.0`), 13 spawns, 4 health packs,
+3 ladders, baked collision (`194` brushes), and baked `COLOR_1` indirect bounce.
+Platforms are color-coded by the **strict movement technique** required to reach them
+(pinned against the real baked collision grid by `test_hd_jump_skill_gates_are_strict`):
+
+- **Lime (Fundamentals & Ladders):** Step-ups (`+2`/`+3`/`+4c`), gap rulers (`6`/`8`/`10c`), twin ladders, and drop-catch ledges.
+- **Orange (Crouch-Jump Exclusive):** Exact `+5c` ledges (`S2_CJ_1..3` and `Spire_L3..4`) that fail standing jumps (`+4c` cap) and require `CROUCH_KNEE_TUCK`, plus low duck beams.
+- **Cyan (Air-Strafe & Bunnyhop Exclusive):** `12c`/`14c` longjumps, a 4c-thick corner wall wrap (`S3_Strafe_Land`) that blocks straight jumps, a 42c bhop runway into three `15c` gaps at `dz=+1c`, and the `16c` flat `S4_Bhop_Trophy` deck (all strictly past the single knife crouch-jump cap).
+- **Magenta (Jump-Shoot / Recoil-Launch Exclusive):** Vertical recoil tower (`+7c`, `+9c`, `+10c`) and a `22c` flat horizontal mega-gap (`S6_Horiz_Land`, strictly past the `16c` bhop cap) cleared by mid-air shotgun/sniper kickback.
+- **Gold (Master Combo & Spire Crown):** `Spire_Core` (`+8c` shoot-jump summit above `Spire_L4`) and `S8_Combo_Vault` (`26c` flat gap from `S4_Bhop_Trophy`, requiring a **chained bhop + diagonal shotgun shoot-jump**).
 
 The `hud.speedometer` client CVar (auto-enabled on `hd_jump`) displays a compact
 bottom-center telemetry strip with horizontal speed, the `CHAIN` bhop boost
@@ -966,9 +970,9 @@ ceilings) so players can see exactly what they cannot vertically jump,
 shoot-jump, or throw past.
 
 Every `hd_jump` platform extends solidly to the basin floor (`BASIN_Z = -4`)
-and `bake_collision.py` flood-fills open-sky raised islands so all 36 course
-surfaces are standable in baked heightfield collision (`197` brushes, pinned by
-`test_hd_jump_every_platform_is_standable`).
+with exact integer coordinates, and `bake_collision.py` flood-fills open-sky
+raised islands so all 38 course surfaces are standable in baked heightfield
+collision (`test_hd_jump_every_platform_is_standable`).
 
 Existing maps `hd_mirage` (+10 interior lights) and `hd_junkflea` (+6 lights)
 received enriched lighting and re-baked `COLOR_1` indirect bounce, and five

@@ -830,7 +830,15 @@
       "kind": "concrete"
     },
     {
+      "name": "Mat_Jump_Gold_Edge",
+      "kind": "gold"
+    },
+    {
       "name": "Mat_Jump_Lime_Edge",
+      "kind": "concrete"
+    },
+    {
+      "name": "Mat_Jump_Magenta_Edge",
       "kind": "concrete"
     },
     {
