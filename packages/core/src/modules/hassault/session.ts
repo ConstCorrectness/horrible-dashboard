@@ -583,6 +583,12 @@ export class MatchSession {
     sendChannel('hassault', 'chat', { text, team });
   }
 
+  /** Ask the server to run a console command in the active match room. */
+  sendConsole(command: string): void {
+    if (this.state.status !== 'joined') return;
+    sendChannel('hassault', 'console_exec', { command });
+  }
+
   /** Ask the server to re-throw our last recorded nade in Practice mode. */
   rethrowNade(): void {
     if (this.state.status !== 'joined') return;

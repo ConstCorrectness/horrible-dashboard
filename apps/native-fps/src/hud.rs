@@ -566,12 +566,32 @@ pub struct HudView<'a> {
     pub last_jump_dist: Option<f32>,
     /// Whether a practice checkpoint is currently saved.
     pub has_checkpoint: bool,
+    /// Peak vertical apex gain of the current/last jump, in cubes.
+    pub jump_gain: f32,
+    /// Live key-press flags `[W, A, S, D, JMP, CTL]` for the input visualizer.
+    pub jump_keys: [bool; 6],
+    /// Optional zone-aware Jump Coach card (`hd_jump` only).
+    pub jump_coach: Option<JumpCoachView>,
     pub noclip: bool,
     pub active_lineup: Option<(&'a crate::api::LineupSpec, bool)>,
     /// Screen pixel rect `[x, y, w, h]` of the Grenade Landing Cam PiP inset, when visible.
     pub pip_rect: Option<[f32; 4]>,
     /// Real fonts for the HUD's text, or `None` for the 5×7 bitmap font.
     pub text: Option<&'a TextKit>,
+}
+
+/// Zone-aware Jump Course HUD state rendered on `hd_jump`.
+#[derive(Clone, Copy, Debug)]
+pub struct JumpCoachView {
+    pub stage_num: Option<u8>,
+    pub stage_name: &'static str,
+    pub technique: &'static str,
+    pub hint: &'static str,
+    pub weapon: &'static str,
+    pub color: [f32; 4],
+    pub cleared: u8,
+    pub total: u8,
+    pub toast: Option<(&'static str, [f32; 4])>,
 }
 
 /// The HUD's own memory: things that persist across frames because they are
@@ -1238,9 +1258,14 @@ impl Hud {
                 view.move_speed,
                 view.chain_window,
                 view.last_jump_dist,
+                view.jump_gain,
+                view.jump_keys,
                 view.has_checkpoint,
                 u,
             );
+        }
+        if let Some(coach) = view.jump_coach {
+            paint_jump_coach(&mut p, coach, u);
         }
 
         // Over absolutely everything, in or out of a world.
@@ -3226,13 +3251,17 @@ fn paint_voice_indicator(
     }
 }
 
-/// Compact movement telemetry strip (`hud.speedometer` or `hd_jump`).
+/// Compact movement telemetry strip (`hud.speedometer` or `hd_jump`) with
+/// live 250ms `CHAIN` bar, `+ΔZ` apex readout, and `W A S D · JMP · CTL` input strip.
+#[allow(clippy::too_many_arguments)]
 fn paint_speedometer(
     p: &mut Painter,
     speed: f32,
     move_speed: f32,
     chain_window: f32,
     last_jump_dist: Option<f32>,
+    jump_gain: f32,
+    keys: [bool; 6],
     has_checkpoint: bool,
     u: f32,
 ) {
@@ -3244,19 +3273,22 @@ fn paint_speedometer(
     if let Some(d) = last_jump_dist {
         extra.push_str(&format!("  LJ {d:.1}C"));
     }
+    if jump_gain > 0.2 {
+        extra.push_str(&format!("  +{jump_gain:.1}Z"));
+    }
     if chain_window > 0.0 {
         extra.push_str("  CHAIN");
     }
     if has_checkpoint {
         extra.push_str("  CP");
     }
-    let hint = "  F4/F5";
+    let hint = "  [/]";
     let full = format!("{spd_text}{extra}{hint}");
     let w = p.num_width(&full, scale) + pad_x * 2.0;
     let h = 7.0 * scale + pad_y * 2.0;
     let x = (p.width - w) * 0.5;
     let y = p.height - h - u * 18.0;
-    p.rect(x, y, w, h, theme::panel(0.76));
+    p.rect(x, y, w, h, theme::panel(0.80));
     let bar_col = if chain_window > 0.0 {
         [0.13, 0.83, 0.93, 1.0]
     } else if speed > move_speed + 0.5 {
@@ -3277,6 +3309,95 @@ fn paint_speedometer(
         cx += p.num_width(&extra, scale);
     }
     p.num(cx, y + pad_y, scale, [0.55, 0.60, 0.68, 1.0], hint);
+
+    // Live 250ms CHAIN bhop timing bar underneath
+    let bar_w = w.max(u * 42.0);
+    let bar_h = (u * 0.9).max(2.5);
+    let bar_x = (p.width - bar_w) * 0.5;
+    let bar_y = y + h + u * 0.9;
+    p.rect(bar_x, bar_y, bar_w, bar_h, [0.15, 0.16, 0.20, 0.85]);
+    let frac = (chain_window / 0.25).clamp(0.0, 1.0);
+    if frac > 0.0 {
+        p.rect(bar_x, bar_y, bar_w * frac, bar_h, [0.13, 0.83, 0.93, 1.0]);
+    }
+
+    // Compact WASD · JMP · CTL key visualizer above the strip
+    let labels = ["W", "A", "S", "D", "JMP", "CTL"];
+    let ks = u * 0.52;
+    let kpad = u * 1.4;
+    let kgap = u * 0.9;
+    let total_kw: f32 = labels
+        .iter()
+        .map(|l| p.num_width(l, ks) + kpad * 2.0)
+        .sum::<f32>()
+        + kgap * (labels.len() as f32 - 1.0);
+    let mut kx = (p.width - total_kw) * 0.5;
+    let kh = 7.0 * ks + u * 1.6;
+    let ky = y - kh - u * 1.2;
+    for (label, active) in labels.iter().zip(keys.iter()) {
+        let kw = p.num_width(label, ks) + kpad * 2.0;
+        let bg = if *active {
+            [0.08, 0.55, 0.65, 0.45]
+        } else {
+            [0.086, 0.094, 0.114, 0.68]
+        };
+        let fg = if *active {
+            [0.13, 0.83, 0.93, 1.0]
+        } else {
+            [0.45, 0.50, 0.58, 1.0]
+        };
+        p.rect(kx, ky, kw, kh, bg);
+        p.rect(kx, ky + kh - 1.5, kw, 1.5, if *active { fg } else { [0.15, 0.16, 0.20, 0.9] });
+        p.num(kx + kpad, ky + u * 0.8, ks, fg, label);
+        kx += kw + kgap;
+    }
+}
+
+/// Zone-aware Jump Coach card in the top-right on `hd_jump`.
+fn paint_jump_coach(p: &mut Painter, coach: JumpCoachView, u: f32) {
+    let w = u * 86.0;
+    let x = p.width - w - u * 6.0;
+    let y = u * 20.0;
+    let pad = u * 3.0;
+    let h = u * 26.0;
+    p.rect(x, y, w, h, theme::panel(0.84));
+    p.rect(x, y, w, (u * 0.5).max(2.0), coach.color);
+
+    let badge = match coach.stage_num {
+        Some(n) => format!("STAGE {n}  {}/{}", coach.cleared, coach.total),
+        None => format!("HUB  {}/{}", coach.cleared, coach.total),
+    };
+    p.num(x + pad, y + pad, u * 0.62, coach.color, &badge);
+    p.num(
+        x + pad,
+        y + pad + u * 6.0,
+        u * 0.72,
+        theme::TEXT,
+        &coach.stage_name.to_uppercase(),
+    );
+    p.num(
+        x + pad,
+        y + pad + u * 12.2,
+        u * 0.50,
+        coach.color,
+        &coach.technique.to_uppercase(),
+    );
+    p.num(
+        x + pad,
+        y + pad + u * 18.0,
+        u * 0.46,
+        [0.65, 0.70, 0.78, 1.0],
+        &format!("{}  [/] CP  STAGE 1-8", coach.weapon.to_uppercase()),
+    );
+
+    if let Some((toast, col)) = coach.toast {
+        let tw = p.num_width(toast, u * 0.72) + pad * 2.0;
+        let tx = (p.width - tw) * 0.5;
+        let ty = u * 26.0;
+        p.rect(tx, ty, tw, u * 9.0, theme::panel(0.92));
+        p.rect(tx, ty, tw, 2.0, col);
+        p.num(tx + pad, ty + u * 2.0, u * 0.72, col, toast);
+    }
 }
 
 /// Standalone corner FPS readout for `draw.fps = 1` when NetGraph is off.
@@ -7201,6 +7322,9 @@ mod tests {
             chain_window: 0.0,
             last_jump_dist: None,
             has_checkpoint: false,
+            jump_gain: 0.0,
+            jump_keys: [false; 6],
+            jump_coach: None,
             noclip: false,
             active_lineup: None,
             pip_rect: None,

@@ -30,14 +30,18 @@ describe('the modes Create match offers per map', () => {
     expect(MODE_OPTIONS).not.toContain('duel');
   });
 
-  it('opens the aim range as offline training, not an empty room', () => {
+  it('opens the aim range and jump course as offline training, not an empty room', () => {
     // A room on hd_aim is a deathmatch with nobody in it: lanes, no targets.
     expect(defaultMode('hd_aim')).toBe(TRAIN_MODE);
     expect(menuModes('hd_aim')[0]).toBe(TRAIN_MODE);
+    // Jump Course defaults to instant zero-ping solo training (practice/dm/tdm remain selectable).
+    expect(defaultMode('hd_jump')).toBe(TRAIN_MODE);
+    expect(menuModes('hd_jump')[0]).toBe(TRAIN_MODE);
     expect(defaultMode('hd_dust2')).toBe('dm');
     expect(menuModes('hd_dust2')).not.toContain(TRAIN_MODE);
     // Never asked of the server, which has no such room mode.
     expect(modesFor('hd_aim')).not.toContain(TRAIN_MODE);
+    expect(modesFor('hd_jump')).not.toContain(TRAIN_MODE);
     expect(MODE_OPTIONS).not.toContain(TRAIN_MODE);
   });
 });

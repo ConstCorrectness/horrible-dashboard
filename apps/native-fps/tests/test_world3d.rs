@@ -17,6 +17,9 @@ fn test_jump_glb_generation() {
     assert_eq!(world.render_normals.len(), world.triangles * 9);
     assert_eq!(world.render_colors.len(), world.triangles * 9);
     assert!(!world.col_vertices.is_empty(), "must have collision vertices");
+    assert_eq!(world.waterlevel, 2.0, "must load real hd_jump waterlevel");
+    assert_eq!(world.bounds.extent, 224.0, "must load real hd_jump bounds");
+    assert!(world.spawns.len() >= 14, "must load all hd_jump spawns");
 }
 
 #[test]

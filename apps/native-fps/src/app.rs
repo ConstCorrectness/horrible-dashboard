@@ -91,6 +91,113 @@ use hassault_native::viewmodel::{self, Skin, WeaponViewModel};
 use hassault_native::world::World;
 use hassault_native::world3d::{self, World3D};
 
+struct JumpStageDef {
+    num: u8,
+    name: &'static str,
+    technique: &'static str,
+    weapon: &'static str,
+    toast: &'static str,
+    color: [f32; 4],
+    warp: [f32; 4],
+    bounds: [f32; 4],
+    goal: [f32; 5],
+}
+
+/// Authoritative Jump Course (`hd_jump`) stages matching `hd_jump.json`.
+const HD_JUMP_STAGES: &[JumpStageDef] = &[
+    JumpStageDef {
+        num: 1,
+        name: "Fundamentals",
+        technique: "+1C STEP / +2..+4C / GAPS",
+        weapon: "Rifle",
+        toast: "CLEARED STAGE 1 - FUNDAMENTALS",
+        color: [0.29, 0.87, 0.50, 1.0],
+        warp: [33.0, 41.0, 4.0, 0.0],
+        bounds: [22.0, 18.0, 172.0, 68.0],
+        goal: [158.0, 34.0, 170.0, 48.0, 13.5],
+    },
+    JumpStageDef {
+        num: 2,
+        name: "Crouch-Jump & Duck",
+        technique: "+5C KNEE-TUCK / 5C CEIL",
+        weapon: "Knife",
+        toast: "CLEARED STAGE 2 - CROUCH-JUMP",
+        color: [0.98, 0.57, 0.24, 1.0],
+        warp: [182.0, 32.0, 4.0, 0.0],
+        bounds: [162.0, 18.0, 228.0, 68.0],
+        goal: [174.0, 46.0, 179.0, 66.0, 22.5],
+    },
+    JumpStageDef {
+        num: 3,
+        name: "Knife & Air-Strafe",
+        technique: "15C LJ / 90 & 180 WRAPS",
+        weapon: "Knife",
+        toast: "CLEARED STAGE 3 - AIR-STRAFE",
+        color: [0.13, 0.83, 0.93, 1.0],
+        warp: [183.0, 91.0, 6.0, 0.0],
+        bounds: [162.0, 80.0, 226.0, 170.0],
+        goal: [197.0, 144.0, 212.0, 162.0, 3.5],
+    },
+    JumpStageDef {
+        num: 4,
+        name: "Bhop Chain Runway",
+        technique: "3X 15C(+1) -> 16C TROPHY",
+        weapon: "Knife",
+        toast: "CLEARED STAGE 4 - BHOP RUNWAY",
+        color: [0.13, 0.83, 0.93, 1.0],
+        warp: [216.0, 203.0, 6.0, 180.0],
+        bounds: [82.0, 180.0, 230.0, 220.0],
+        goal: [84.0, 190.0, 101.0, 216.0, 8.5],
+    },
+    JumpStageDef {
+        num: 5,
+        name: "Ladders & Safe-Fall",
+        technique: "LAUNCH / CATCH / PLUNGE",
+        weapon: "Knife",
+        toast: "CLEARED STAGE 5 - LADDERS",
+        color: [0.29, 0.87, 0.50, 1.0],
+        warp: [57.0, 147.0, 14.0, 180.0],
+        bounds: [24.0, 112.0, 88.0, 160.0],
+        goal: [26.0, 114.0, 44.0, 134.0, 21.5],
+    },
+    JumpStageDef {
+        num: 6,
+        name: "Shoot-Jump / Recoil",
+        technique: "+7/+9/+10C & 22C GAP",
+        weapon: "Shotgun / Sniper",
+        toast: "CLEARED STAGE 6 - SHOOT-JUMP",
+        color: [0.96, 0.45, 0.71, 1.0],
+        warp: [35.0, 82.0, 4.0, 0.0],
+        bounds: [24.0, 66.0, 162.0, 106.0],
+        goal: [86.0, 72.0, 100.0, 92.0, 29.5],
+    },
+    JumpStageDef {
+        num: 7,
+        name: "The Spire",
+        technique: "+4/+4 -> +5/+5 -> +8C",
+        weapon: "Shotgun",
+        toast: "CLEARED STAGE 7 - THE SPIRE",
+        color: [0.98, 0.80, 0.08, 1.0],
+        warp: [106.0, 128.0, 4.0, 0.0],
+        bounds: [104.0, 104.0, 152.0, 152.0],
+        goal: [122.0, 122.0, 134.0, 134.0, 29.5],
+    },
+    JumpStageDef {
+        num: 8,
+        name: "Master Combo Vault",
+        technique: "26C BHOP + SHOTGUN",
+        weapon: "Shotgun",
+        toast: "CLEARED STAGE 8 - MASTER VAULT",
+        color: [0.98, 0.80, 0.08, 1.0],
+        warp: [92.0, 203.0, 9.0, 180.0],
+        bounds: [32.0, 188.0, 84.0, 218.0],
+        goal: [34.0, 190.0, 58.0, 216.0, 8.5],
+    },
+];
+
+/// Stage 8 checked before Stage 4 so the takeoff lip reports the Master Vault.
+const HD_JUMP_STAGE_ORDER: [usize; 8] = [7, 6, 0, 1, 2, 3, 4, 5];
+
 /// Degrees of view rotation per unit of raw mouse movement, before the user's own
 /// multiplier. Calibrated to match Counter-Strike 1.6 / GoldSrc standard (m_yaw = 0.022 deg/pixel).
 const LOOK_SCALE: f32 = 0.022;
@@ -522,6 +629,8 @@ pub struct App {
     jump_takeoff_xy: Option<[f32; 2]>,
     last_jump_dist: Option<f32>,
     checkpoint: Option<([f32; 3], f32, f32)>,
+    jump_cleared_mask: u8,
+    jump_toast: Option<(&'static str, [f32; 4], f32)>,
     /// Whether we were on the ground last frame, so a takeoff and a landing can
     /// be told apart from being in either state.
     was_grounded: bool,
@@ -841,6 +950,8 @@ impl App {
             jump_takeoff_xy: None,
             last_jump_dist: None,
             checkpoint: None,
+            jump_cleared_mask: 0,
+            jump_toast: None,
             was_grounded: true,
             // Corrected on the first frame before anything can hear it:
             // `footsteps` writes this outside its `audible` guard, so a body that
@@ -2654,14 +2765,23 @@ impl App {
         // slot 0 (the knife), matching the browser's Train: the mode is for
         // learning the movement and the shoot-jump, and neither is reachable
         // with a blade.
+        // On hd_jump, default to Shotgun (mouse wheel still cycles all weapons)
+        // and leave the course free of aim-range dummies.
+        let default_gun = if self.map_name == "hd_jump" {
+            "shotgun"
+        } else {
+            "assault"
+        };
         let slot = self
             .weapons
             .iter()
-            .position(|w| w.id == "assault")
+            .position(|w| w.id == default_gun)
             .unwrap_or(0);
         let weapons = self.weapons.clone();
         self.range.set_weapons(&weapons, slot);
-        self.range.place(&self.world, placed.x, placed.y);
+        if self.map_name != "hd_jump" {
+            self.range.place(&self.world, placed.x, placed.y);
+        }
         // The map's own items, exactly where a match would put them: the server
         // resolved these heights, so the range never has to. An empty table is a
         // node too old to serve one — the items still *draw*, they just give
@@ -4264,7 +4384,9 @@ impl App {
                     .set("net.graph", serde_json::json!(self.net_graph_default));
                 return;
             }
-            KeyCode::F4 if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") => {
+            KeyCode::F4 | KeyCode::BracketLeft
+                if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") =>
+            {
                 let p = &self.prediction.state;
                 self.checkpoint = Some(([p.x, p.y, p.z], self.camera.yaw, self.camera.pitch));
                 self.console.note(format!(
@@ -4273,7 +4395,9 @@ impl App {
                 ));
                 return;
             }
-            KeyCode::F5 if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") => {
+            KeyCode::F5 | KeyCode::BracketRight
+                if down && (self.socket.is_none() || self.in_practice() || self.map_name == "hd_jump") =>
+            {
                 if let Some(([x, y, z], yaw, pitch)) = self.checkpoint {
                     let p = &mut self.prediction.state;
                     p.x = x;
@@ -4284,6 +4408,10 @@ impl App {
                     p.vel_z = 0.0;
                     self.camera.yaw = yaw;
                     self.camera.pitch = pitch;
+                    if self.socket.is_some() && self.in_practice() {
+                        let cmd = format!("player.teleport({x:.2}, {y:.2}, {z:.2})");
+                        self.send_console(&cmd, 0);
+                    }
                 }
                 return;
             }
@@ -5096,9 +5224,54 @@ impl App {
                 p.vel_z = 0.0;
                 self.camera.yaw = yaw;
                 self.camera.pitch = pitch;
+                if self.socket.is_some() && self.in_practice() {
+                    let cmd = format!("player.teleport({x:.2}, {y:.2}, {z:.2})");
+                    self.send_console(&cmd, 0);
+                }
                 self.console.note("teleported to checkpoint");
             } else {
-                self.console.error("no checkpoint saved (use cp or F4)");
+                self.console.error("no checkpoint saved (press [ or use cp / F4)");
+            }
+            return;
+        }
+        if let Some(rest) = trimmed
+            .strip_prefix("stage ")
+            .or_else(|| trimmed.strip_prefix("warp "))
+        {
+            if self.map_name != "hd_jump" {
+                self.console.error("stage warps are only available on hd_jump");
+                return;
+            }
+            if self.socket.is_some() && !self.in_practice() {
+                self.console.error("stage warps require offline or practice mode");
+                return;
+            }
+            let q = rest.trim().to_ascii_lowercase();
+            let target = match q.as_str() {
+                "" | "hub" | "0" | "spawn" => Some(("Hub", 112.0_f32, 112.0_f32, 4.0_f32, 45.0_f32)),
+                _ => q
+                    .parse::<u8>()
+                    .ok()
+                    .and_then(|n| HD_JUMP_STAGES.iter().find(|s| s.num == n))
+                    .map(|s| (s.name, s.warp[0], s.warp[1], s.warp[2], s.warp[3])),
+            };
+            if let Some((label, x, y, z, yaw)) = target {
+                let p = &mut self.prediction.state;
+                p.x = x;
+                p.y = y;
+                p.z = z;
+                p.vel_x = 0.0;
+                p.vel_y = 0.0;
+                p.vel_z = 0.0;
+                self.camera.yaw = yaw;
+                self.camera.pitch = 0.0;
+                if self.socket.is_some() && self.in_practice() {
+                    let cmd = format!("player.teleport({x:.2}, {y:.2}, {z:.2})");
+                    self.send_console(&cmd, 0);
+                }
+                self.console.note(format!("warped to {label}"));
+            } else {
+                self.console.error(format!("unknown stage '{rest}' (try: hub, 1..8)"));
             }
             return;
         }
@@ -6546,6 +6719,69 @@ impl ApplicationHandler for App {
                     [px, py, pw, ph]
                 });
                 self.hud.noise_rings = self.cvars.boolean("draw.noise_rings").unwrap_or(true);
+                let jump_coach = if self.map_name == "hd_jump" {
+                    let px = self.prediction.state.x;
+                    let py = self.prediction.state.y;
+                    let pz = self.prediction.state.z;
+                    if self.prediction.state.on_ground {
+                        for s in HD_JUMP_STAGES {
+                            let bit = 1u8 << (s.num - 1);
+                            if (self.jump_cleared_mask & bit) == 0
+                                && px >= s.goal[0]
+                                && px <= s.goal[2]
+                                && py >= s.goal[1]
+                                && py <= s.goal[3]
+                                && pz >= s.goal[4]
+                            {
+                                self.jump_cleared_mask |= bit;
+                                self.jump_toast = Some((s.toast, s.color, 2.8));
+                            }
+                        }
+                    }
+                    if let Some((_, _, ttl)) = &mut self.jump_toast {
+                        *ttl -= 1.0 / 60.0;
+                        if *ttl <= 0.0 {
+                            self.jump_toast = None;
+                        }
+                    }
+                    let active = HD_JUMP_STAGE_ORDER
+                        .iter()
+                        .map(|&i| &HD_JUMP_STAGES[i])
+                        .find(|s| {
+                            px >= s.bounds[0]
+                                && px <= s.bounds[2]
+                                && py >= s.bounds[1]
+                                && py <= s.bounds[3]
+                        });
+                    let cleared = self.jump_cleared_mask.count_ones() as u8;
+                    let toast = self.jump_toast.map(|(t, c, _)| (t, c));
+                    Some(match active {
+                        Some(s) => hud::JumpCoachView {
+                            stage_num: Some(s.num),
+                            stage_name: s.name,
+                            technique: s.technique,
+                            hint: "",
+                            weapon: s.weapon,
+                            color: s.color,
+                            cleared,
+                            total: HD_JUMP_STAGES.len() as u8,
+                            toast,
+                        },
+                        None => hud::JumpCoachView {
+                            stage_num: None,
+                            stage_name: "Hub Courtyard",
+                            technique: "Follow Colored Lanes",
+                            hint: "",
+                            weapon: "Any",
+                            color: [0.58, 0.64, 0.72, 1.0],
+                            cleared,
+                            total: HD_JUMP_STAGES.len() as u8,
+                            toast,
+                        },
+                    })
+                } else {
+                    None
+                };
                 let matched_lineup = self.active_lineup();
                 let view = HudView {
                     hud_scale: self.settings.video.hud_scale,
@@ -6652,6 +6888,16 @@ impl ApplicationHandler for App {
                     },
                     last_jump_dist: self.last_jump_dist,
                     has_checkpoint: self.checkpoint.is_some(),
+                    jump_gain: self.jump_peak_gain,
+                    jump_keys: [
+                        self.keys.forward,
+                        self.keys.left,
+                        self.keys.back,
+                        self.keys.right,
+                        self.keys.jump,
+                        self.keys.crouch,
+                    ],
+                    jump_coach,
                     noclip: self.noclip,
                     active_lineup: matched_lineup,
                     pip_rect,

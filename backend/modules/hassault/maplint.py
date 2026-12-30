@@ -134,7 +134,8 @@ def _reachable(
     With a `climb` above the step height (a jump), a ledge is also crossed *two*
     cells at a time: a 2.2-wide body cannot stand in the cell hugging a ledge it
     cannot step onto, so that cell is never standable and a one-cell fill would
-    never see the ledge at all — in either direction.
+    never see the ledge at all — in either direction. Crouch-passable cells
+    (real 5c duck beams/vents) act as pass-through edges when jumping is on.
     """
     reach = (1, 2) if climb > physics.STEP_HEIGHT else (1,)
     # With jumping on, a ladder is a way up too: its foot and its top are joined.
@@ -157,6 +158,7 @@ def _reachable(
                 links.setdefault(a, []).extend(heads)
             for b in heads:
                 links.setdefault(b, []).extend(feet)
+    crouch_h = physics.CROUCH_HEIGHT
     seen = {start}
     queue = deque([start])
     while queue:
@@ -171,13 +173,28 @@ def _reachable(
                 neighbour = (cx + dx * k, cy + dy * k)
                 if k == 2 and world.is_solid(cx + dx, cy + dy):
                     continue
-                if neighbour in seen or neighbour not in cells:
+                if neighbour in seen:
+                    continue
+                if neighbour not in cells:
+                    if climb <= physics.STEP_HEIGHT or not world.in_bounds(*neighbour):
+                        continue
+                    if world.is_solid(*neighbour):
+                        continue
+                    nf = world.floor_at(*neighbour)
+                    if nf - here > climb:
+                        continue
+                    if not physics.can_stand(
+                        world, neighbour[0] + 0.5, neighbour[1] + 0.5, nf, crouch_h
+                    ):
+                        continue
+                    seen.add(neighbour)
+                    queue.append(neighbour)
                     continue
                 if world.floor_at(*neighbour) - here > climb:
                     continue
                 seen.add(neighbour)
                 queue.append(neighbour)
-    return seen
+    return seen & cells
 
 
 def _raised_islands(

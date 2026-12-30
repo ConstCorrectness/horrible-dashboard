@@ -39,7 +39,7 @@
     },
     {
       "op": "room",
-      "rect": [16, 16, 224, 14],
+      "rect": [16, 16, 224, 4],
       "floor": -4,
       "ceil": 62
     },
@@ -51,325 +51,373 @@
     },
     {
       "op": "room",
-      "rect": [16, 30, 12, 42],
+      "rect": [16, 20, 64, 8],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [28, 30, 18, 26],
+      "rect": [80, 20, 12, 10],
+      "floor": 19,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [92, 20, 82, 2],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [174, 20, 16, 24],
       "floor": 4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [46, 30, 128, 6],
+      "rect": [190, 20, 50, 4],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [174, 30, 16, 22],
+      "rect": [92, 22, 70, 12],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [162, 22, 2, 8],
+      "floor": -3,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [164, 22, 2, 8],
+      "floor": -1,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [166, 22, 2, 8],
+      "floor": 0,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [168, 22, 2, 8],
+      "floor": 1,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [170, 22, 2, 8],
+      "floor": 3,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [172, 22, 2, 8],
       "floor": 4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [190, 30, 50, 4],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [190, 34, 2, 20],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [192, 34, 16, 18],
+      "rect": [190, 24, 18, 20],
       "floor": 9,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [208, 34, 2, 50],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [210, 34, 16, 18],
+      "rect": [208, 24, 18, 20],
       "floor": 14,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [226, 34, 14, 158],
+      "rect": [226, 24, 14, 168],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [46, 36, 4, 36],
+      "rect": [16, 28, 8, 212],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [50, 36, 12, 14],
-      "floor": 6,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [62, 36, 4, 36],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [66, 36, 12, 14],
-      "floor": 9,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [78, 36, 4, 36],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [82, 36, 12, 14],
-      "floor": 13,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [94, 36, 6, 36],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [100, 36, 12, 14],
-      "floor": 13,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [112, 36, 8, 32],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [120, 36, 12, 14],
-      "floor": 13,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [132, 36, 10, 56],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [142, 36, 16, 14],
-      "floor": 13,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [158, 36, 16, 2],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [158, 38, 4, 30],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [162, 38, 2, 10],
-      "floor": -3,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [164, 38, 2, 10],
-      "floor": -1,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [166, 38, 2, 10],
-      "floor": 0,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [168, 38, 2, 10],
-      "floor": 1,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [170, 38, 2, 10],
-      "floor": 3,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [172, 38, 2, 10],
+      "rect": [24, 28, 18, 26],
       "floor": 4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [162, 48, 12, 40],
+      "rect": [42, 28, 38, 6],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [50, 50, 12, 22],
+      "rect": [80, 30, 12, 4],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [66, 50, 12, 22],
+      "rect": [162, 30, 12, 4],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [82, 50, 12, 22],
+      "rect": [42, 34, 6, 14],
+      "floor": 5,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [48, 34, 4, 38],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [100, 50, 12, 18],
+      "rect": [52, 34, 10, 14],
+      "floor": 7,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [62, 34, 4, 38],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [120, 50, 12, 18],
+      "rect": [66, 34, 10, 14],
+      "floor": 10,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [76, 34, 4, 38],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [142, 50, 16, 18],
+      "rect": [80, 34, 12, 14],
+      "floor": 14,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [92, 34, 6, 38],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [174, 52, 16, 2],
+      "rect": [98, 34, 10, 14],
+      "floor": 14,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [108, 34, 8, 34],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [192, 52, 16, 2],
+      "rect": [116, 34, 10, 14],
+      "floor": 14,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [126, 34, 10, 58],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [210, 52, 16, 2],
+      "rect": [136, 34, 10, 14],
+      "floor": 14,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [146, 34, 12, 34],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [174, 54, 6, 30],
+      "rect": [158, 34, 12, 14],
+      "floor": 14,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [170, 34, 4, 52],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [180, 54, 26, 18],
+      "rect": [174, 44, 34, 2],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [208, 44, 18, 22],
       "floor": 19,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [206, 54, 2, 30],
-      "floor": -4,
-      "ceil": 62
+      "rect": [174, 46, 6, 20],
+      "floor": 23,
+      "ceil": 28
     },
     {
       "op": "room",
-      "rect": [210, 54, 16, 18],
+      "rect": [180, 46, 8, 20],
       "floor": 19,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [28, 56, 6, 16],
+      "rect": [188, 46, 4, 20],
+      "floor": 19,
+      "ceil": 24
+    },
+    {
+      "op": "room",
+      "rect": [192, 46, 6, 20],
+      "floor": 19,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [198, 46, 4, 20],
+      "floor": 19,
+      "ceil": 24
+    },
+    {
+      "op": "room",
+      "rect": [202, 46, 6, 20],
+      "floor": 19,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [42, 48, 6, 24],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 56, 8, 2],
+      "rect": [52, 48, 10, 24],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [66, 48, 10, 24],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [80, 48, 12, 24],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [98, 48, 10, 24],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [116, 48, 10, 20],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [136, 48, 10, 20],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [158, 48, 12, 20],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [24, 54, 6, 18],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [30, 54, 8, 2],
       "floor": 4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [42, 56, 4, 16],
+      "rect": [38, 54, 4, 18],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 58, 8, 2],
+      "rect": [30, 56, 8, 2],
       "floor": 3,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 60, 8, 2],
+      "rect": [30, 58, 8, 2],
       "floor": 1,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 62, 8, 2],
+      "rect": [30, 60, 8, 2],
       "floor": 0,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 64, 8, 2],
+      "rect": [30, 62, 8, 2],
       "floor": -1,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 66, 8, 2],
+      "rect": [30, 64, 8, 2],
       "floor": -3,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [34, 68, 8, 4],
+      "rect": [30, 66, 8, 6],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [100, 68, 8, 36],
+      "rect": [174, 66, 52, 16],
       "floor": -4,
       "ceil": 62
     },
@@ -381,13 +429,13 @@
     },
     {
       "op": "room",
-      "rect": [122, 68, 10, 24],
+      "rect": [122, 68, 4, 24],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [142, 68, 2, 36],
+      "rect": [136, 68, 8, 36],
       "floor": -4,
       "ceil": 62
     },
@@ -399,13 +447,13 @@
     },
     {
       "op": "room",
-      "rect": [160, 68, 2, 54],
+      "rect": [160, 68, 10, 18],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [16, 72, 10, 168],
+      "rect": [24, 72, 2, 168],
       "floor": -4,
       "ceil": 62
     },
@@ -429,7 +477,7 @@
     },
     {
       "op": "room",
-      "rect": [64, 72, 4, 66],
+      "rect": [64, 72, 4, 45],
       "floor": -4,
       "ceil": 62
     },
@@ -441,7 +489,7 @@
     },
     {
       "op": "room",
-      "rect": [84, 72, 2, 118],
+      "rect": [84, 72, 2, 45],
       "floor": -4,
       "ceil": 62
     },
@@ -453,37 +501,31 @@
     },
     {
       "op": "room",
-      "rect": [180, 72, 26, 12],
+      "rect": [100, 72, 8, 32],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [210, 72, 16, 12],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [174, 84, 18, 18],
+      "rect": [174, 82, 18, 18],
       "floor": 6,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [192, 84, 12, 36],
+      "rect": [192, 82, 12, 35],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [204, 84, 18, 22],
+      "rect": [204, 82, 18, 20],
       "floor": 6,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [222, 84, 4, 108],
+      "rect": [222, 82, 4, 110],
       "floor": -4,
       "ceil": 62
     },
@@ -495,43 +537,43 @@
     },
     {
       "op": "room",
-      "rect": [144, 86, 16, 18],
+      "rect": [144, 86, 18, 18],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [162, 88, 2, 10],
+      "rect": [162, 86, 2, 10],
       "floor": -2,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [164, 88, 2, 10],
+      "rect": [164, 86, 2, 10],
       "floor": -1,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [166, 88, 2, 10],
+      "rect": [166, 86, 2, 10],
       "floor": 1,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [168, 88, 2, 10],
+      "rect": [168, 86, 2, 10],
       "floor": 3,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [170, 88, 2, 10],
+      "rect": [170, 86, 2, 10],
       "floor": 4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [172, 88, 2, 10],
+      "rect": [172, 86, 2, 10],
       "floor": 6,
       "ceil": 62
     },
@@ -555,19 +597,19 @@
     },
     {
       "op": "room",
-      "rect": [48, 92, 16, 24],
+      "rect": [48, 92, 16, 25],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [68, 92, 16, 24],
+      "rect": [68, 92, 16, 25],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [86, 92, 14, 30],
+      "rect": [86, 92, 14, 25],
       "floor": -4,
       "ceil": 62
     },
@@ -579,7 +621,7 @@
     },
     {
       "op": "room",
-      "rect": [134, 92, 8, 12],
+      "rect": [134, 92, 2, 12],
       "floor": -4,
       "ceil": 62
     },
@@ -609,6 +651,12 @@
     },
     {
       "op": "room",
+      "rect": [162, 96, 12, 26],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
       "rect": [28, 98, 10, 2],
       "floor": 0,
       "ceil": 62
@@ -617,12 +665,6 @@
       "op": "room",
       "rect": [122, 98, 12, 2],
       "floor": 1,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [162, 98, 12, 24],
-      "floor": -4,
       "ceil": 62
     },
     {
@@ -639,6 +681,12 @@
     },
     {
       "op": "room",
+      "rect": [174, 100, 18, 17],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
       "rect": [28, 102, 10, 2],
       "floor": -3,
       "ceil": 62
@@ -651,7 +699,7 @@
     },
     {
       "op": "room",
-      "rect": [174, 102, 18, 18],
+      "rect": [204, 102, 18, 15],
       "floor": -4,
       "ceil": 62
     },
@@ -681,13 +729,7 @@
     },
     {
       "op": "room",
-      "rect": [152, 104, 8, 18],
-      "floor": -4,
-      "ceil": 62
-    },
-    {
-      "op": "room",
-      "rect": [204, 106, 18, 14],
+      "rect": [152, 104, 10, 18],
       "floor": -4,
       "ceil": 62
     },
@@ -705,49 +747,67 @@
     },
     {
       "op": "room",
-      "rect": [48, 116, 12, 14],
+      "rect": [48, 117, 1, 21],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [49, 117, 10, 12],
+      "floor": 15,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [59, 117, 4, 21],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [63, 117, 10, 12],
       "floor": 12,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [60, 116, 4, 22],
+      "rect": [73, 117, 4, 123],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [68, 116, 12, 14],
-      "floor": 8,
+      "rect": [77, 117, 10, 12],
+      "floor": 6,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [80, 116, 4, 124],
+      "rect": [87, 117, 13, 5],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [174, 120, 8, 120],
+      "rect": [174, 117, 8, 123],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [182, 120, 18, 20],
+      "rect": [182, 117, 18, 17],
       "floor": 5,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [200, 120, 4, 20],
+      "rect": [200, 117, 4, 17],
       "floor": 26,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [204, 120, 18, 20],
+      "rect": [204, 117, 18, 17],
       "floor": 6,
       "ceil": 62
     },
@@ -759,7 +819,7 @@
     },
     {
       "op": "room",
-      "rect": [86, 122, 6, 68],
+      "rect": [87, 122, 5, 68],
       "floor": -4,
       "ceil": 62
     },
@@ -873,13 +933,19 @@
     },
     {
       "op": "room",
-      "rect": [48, 130, 12, 8],
+      "rect": [49, 129, 10, 9],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [68, 130, 12, 110],
+      "rect": [63, 129, 10, 9],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [77, 129, 10, 61],
       "floor": -4,
       "ceil": 62
     },
@@ -921,6 +987,12 @@
     },
     {
       "op": "room",
+      "rect": [182, 134, 40, 10],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
       "rect": [122, 135, 12, 13],
       "floor": 12,
       "ceil": 62
@@ -933,13 +1005,31 @@
     },
     {
       "op": "room",
-      "rect": [66, 138, 2, 102],
+      "rect": [66, 138, 7, 102],
       "floor": -4,
       "ceil": 62
     },
     {
       "op": "room",
-      "rect": [182, 140, 40, 40],
+      "rect": [182, 144, 13, 18],
+      "floor": 6,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [195, 144, 2, 18],
+      "floor": 24,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [197, 144, 15, 18],
+      "floor": 4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [212, 144, 10, 36],
       "floor": -4,
       "ceil": 62
     },
@@ -995,6 +1085,12 @@
       "op": "room",
       "rect": [122, 162, 12, 2],
       "floor": -3,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [182, 162, 30, 18],
+      "floor": -4,
       "ceil": 62
     },
     {
@@ -1060,6 +1156,12 @@
     {
       "op": "room",
       "rect": [58, 190, 8, 50],
+      "floor": -4,
+      "ceil": 62
+    },
+    {
+      "op": "room",
+      "rect": [77, 190, 7, 50],
       "floor": -4,
       "ceil": 62
     },
@@ -1197,12 +1299,13 @@
     {"x": 144, "y": 144, "z": 4, "yaw": 225, "team": 0},
     {"x": 128, "y": 106, "z": 4, "yaw": 90, "team": 0},
     {"x": 128, "y": 150, "z": 4, "yaw": 270, "team": 0},
-    {"x": 106, "y": 128, "z": 4, "yaw": 0, "team": 1},
+    {"x": 106, "y": 128, "z": 4, "yaw": 0, "team": 0},
     {"x": 150, "y": 128, "z": 4, "yaw": 180, "team": 1},
-    {"x": 37, "y": 43, "z": 4, "yaw": 0, "team": 1},
-    {"x": 182, "y": 42, "z": 4, "yaw": 0, "team": 1},
-    {"x": 183, "y": 93, "z": 6, "yaw": 0, "team": 1},
+    {"x": 33, "y": 41, "z": 4, "yaw": 0, "team": 1},
+    {"x": 182, "y": 32, "z": 4, "yaw": 0, "team": 1},
+    {"x": 183, "y": 91, "z": 6, "yaw": 0, "team": 1},
     {"x": 216, "y": 203, "z": 6, "yaw": 180, "team": 1},
+    {"x": 57, "y": 147, "z": 14, "yaw": 180, "team": 1},
     {"x": 35, "y": 82, "z": 4, "yaw": 0, "team": 1}
   ],
   "entities": [
@@ -1212,17 +1315,18 @@
     {"type": "playerstart", "x": 144, "y": 144, "z": 4, "yaw": 225, "team": 0},
     {"type": "playerstart", "x": 128, "y": 106, "z": 4, "yaw": 90, "team": 0},
     {"type": "playerstart", "x": 128, "y": 150, "z": 4, "yaw": 270, "team": 0},
-    {"type": "playerstart", "x": 106, "y": 128, "z": 4, "yaw": 0, "team": 1},
+    {"type": "playerstart", "x": 106, "y": 128, "z": 4, "yaw": 0, "team": 0},
     {"type": "playerstart", "x": 150, "y": 128, "z": 4, "yaw": 180, "team": 1},
-    {"type": "playerstart", "x": 37, "y": 43, "z": 4, "yaw": 0, "team": 1},
-    {"type": "playerstart", "x": 182, "y": 42, "z": 4, "yaw": 0, "team": 1},
-    {"type": "playerstart", "x": 183, "y": 93, "z": 6, "yaw": 0, "team": 1},
+    {"type": "playerstart", "x": 33, "y": 41, "z": 4, "yaw": 0, "team": 1},
+    {"type": "playerstart", "x": 182, "y": 32, "z": 4, "yaw": 0, "team": 1},
+    {"type": "playerstart", "x": 183, "y": 91, "z": 6, "yaw": 0, "team": 1},
     {"type": "playerstart", "x": 216, "y": 203, "z": 6, "yaw": 180, "team": 1},
+    {"type": "playerstart", "x": 57, "y": 147, "z": 14, "yaw": 180, "team": 1},
     {"type": "playerstart", "x": 35, "y": 82, "z": 4, "yaw": 0, "team": 1},
     {"type": "health", "x": 114, "y": 128, "z": 4},
     {"type": "health", "x": 142, "y": 135, "z": 4},
     {"type": "health", "x": 26, "y": 48, "z": -4},
-    {"type": "health", "x": 184, "y": 48, "z": 4},
+    {"type": "health", "x": 184, "y": 38, "z": 4},
     {
       "type": "ladder",
       "x": 44,
@@ -1246,27 +1350,27 @@
     },
     {
       "type": "light",
-      "x": 120,
+      "x": 128,
       "y": 128,
-      "z": 8,
+      "z": 44,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
     },
     {
       "type": "light",
-      "x": 63,
+      "x": 60,
       "y": 44,
-      "z": -4,
+      "z": 22,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
     },
     {
       "type": "light",
-      "x": 189,
+      "x": 196,
       "y": 46,
-      "z": 4,
+      "z": 24,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
@@ -1274,26 +1378,26 @@
     {
       "type": "light",
       "x": 206,
-      "y": 118,
-      "z": -4,
+      "y": 120,
+      "z": 22,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
     },
     {
       "type": "light",
-      "x": 138,
+      "x": 140,
       "y": 200,
-      "z": -4,
+      "z": 22,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
     },
     {
       "type": "light",
-      "x": 59,
+      "x": 46,
       "y": 203,
-      "z": -4,
+      "z": 26,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
@@ -1309,9 +1413,9 @@
     },
     {
       "type": "light",
-      "x": 65,
+      "x": 60,
       "y": 82,
-      "z": -4,
+      "z": 32,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
@@ -1327,15 +1431,113 @@
     },
     {
       "type": "light",
-      "x": 101,
+      "x": 93,
       "y": 82,
-      "z": -4,
+      "z": 28,
       "radius": 120,
       "color": [255, 224, 180],
       "intensity": 1.6
     }
   ],
-  "collisionSource": "a0a1e64ee0b608e0",
+  "collisionSource": "4d479316ab3113b4",
   "collision": "baked",
-  "collisionBaked": "a0a1e64ee0b608e0"
+  "collisionBaked": "4d479316ab3113b4",
+  "jumpStages": [
+    {
+      "id": "s1_fundamentals",
+      "number": 1,
+      "name": "Fundamentals",
+      "color": "lime",
+      "technique": "+1c Step / +2..+4c Jump / 6..12c Gaps",
+      "hint": "Walk straight over +1c. Standing jumps cap at +4c (orange +5c needs Ctrl).",
+      "recommendedWeapon": "Rifle",
+      "warp": {"x": 33, "y": 41, "z": 4, "yaw": 0},
+      "bounds": [22, 18, 172, 68],
+      "goal": {"x0": 158, "y0": 34, "x1": 170, "y1": 48, "minZ": 13.5}
+    },
+    {
+      "id": "s2_crouch",
+      "number": 2,
+      "name": "Crouch-Jump & Duck",
+      "color": "orange",
+      "technique": "+5c Knee-Tuck / Real 5c Ceilings",
+      "hint": "Jump, then hold Ctrl in mid-air to tuck +1c onto orange ledges and through real 5c beams.",
+      "recommendedWeapon": "Knife",
+      "warp": {"x": 182, "y": 32, "z": 4, "yaw": 0},
+      "bounds": [162, 18, 228, 68],
+      "goal": {"x0": 174, "y0": 46, "x1": 179, "y1": 66, "minZ": 22.5}
+    },
+    {
+      "id": "s3_airstrafe",
+      "number": 3,
+      "name": "Knife Boost & Air-Strafe",
+      "color": "cyan",
+      "technique": "15c Knife LJ / 90\u00b0 & 180\u00b0 Wraps",
+      "hint": "Hold Knife (1.10x) for 15c LJ. Release W and steer A/D with smooth mouse yaw around walls.",
+      "recommendedWeapon": "Knife",
+      "warp": {"x": 183, "y": 91, "z": 6, "yaw": 0},
+      "bounds": [162, 80, 226, 170],
+      "goal": {"x0": 197, "y0": 144, "x1": 212, "y1": 162, "minZ": 3.5}
+    },
+    {
+      "id": "s4_bhop",
+      "number": 4,
+      "name": "Bhop Chain Runway",
+      "color": "cyan",
+      "technique": "3x 15c (+1c) -> 16c Flat Trophy",
+      "hint": "Hold A or D and jump within 250ms of landing to trigger CHAIN (22.5 c/s overspeed).",
+      "recommendedWeapon": "Knife",
+      "warp": {"x": 216, "y": 203, "z": 6, "yaw": 180},
+      "bounds": [82, 180, 230, 220],
+      "goal": {"x0": 84, "y0": 190, "x1": 101, "y1": 216, "minZ": 8.5}
+    },
+    {
+      "id": "s5_ladders",
+      "number": 5,
+      "name": "Ladders & Safe-Fall",
+      "color": "lime",
+      "technique": "Ladder Catch / Launch / Water Plunge",
+      "hint": "Press Space on a ladder to launch. Plunge from z=22 into the cyan basin ring for 0 damage.",
+      "recommendedWeapon": "Knife",
+      "warp": {"x": 57, "y": 147, "z": 14, "yaw": 180},
+      "bounds": [24, 112, 88, 160],
+      "goal": {"x0": 26, "y0": 114, "x1": 44, "y1": 134, "minZ": 21.5}
+    },
+    {
+      "id": "s6_shootjump",
+      "number": 6,
+      "name": "Shoot-Jump / Recoil Lab",
+      "color": "magenta",
+      "technique": "+7 Scout / +9 Sniper / +10 SG / 22c",
+      "hint": "Look straight down (-89\u00b0), jump, fire UNCROUTCHED first, then hold Ctrl for max kickback.",
+      "recommendedWeapon": "Shotgun / Sniper",
+      "warp": {"x": 35, "y": 82, "z": 4, "yaw": 0},
+      "bounds": [24, 66, 162, 106],
+      "goal": {"x0": 86, "y0": 72, "x1": 100, "y1": 92, "minZ": 29.5}
+    },
+    {
+      "id": "s7_spire",
+      "number": 7,
+      "name": "The Spire",
+      "color": "gold",
+      "technique": "+4/+4 Lime -> +5/+5 Orange -> +8c",
+      "hint": "Climb standing steps, crouch-jump the orange ledges, then shoot-jump up to the gold crown.",
+      "recommendedWeapon": "Shotgun",
+      "warp": {"x": 106, "y": 128, "z": 4, "yaw": 0},
+      "bounds": [104, 104, 152, 152],
+      "goal": {"x0": 122, "y0": 122, "x1": 134, "y1": 134, "minZ": 29.5}
+    },
+    {
+      "id": "s8_combo",
+      "number": 8,
+      "name": "Master Combo Vault",
+      "color": "gold",
+      "technique": "26c Flat: Bhop + Diagonal Shotgun",
+      "hint": "Chain a 22.5 c/s bhop off the trophy deck, whip 180\u00b0 / -35\u00b0, fire Shotgun, tuck Ctrl.",
+      "recommendedWeapon": "Shotgun",
+      "warp": {"x": 92, "y": 203, "z": 9, "yaw": 180},
+      "bounds": [32, 188, 84, 218],
+      "goal": {"x0": 34, "y0": 190, "x1": 58, "y1": 216, "minZ": 8.5}
+    }
+  ]
 }

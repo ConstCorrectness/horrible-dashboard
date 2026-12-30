@@ -830,3 +830,39 @@ def test_defuse_rooms_auto_backfill_5v5_tactical_bots_and_retire_for_humans(
         assert room.empty_since is not None
 
     asyncio.run(go())
+
+
+def test_practice_guest_can_self_teleport_on_hd_jump_only(referee: HassaultReferee):
+    """Guests on Fly can teleport themselves in Practice rooms (checkpoints & stage warps),
+    and are refused in DM / non-practice modes."""
+    from backend.games_server import hassault_console
+
+    async def go():
+        orig_ref = hassault_console.referee
+        hassault_console.referee = referee
+        try:
+            guest = seat("guest-1")
+            guest.is_guest = True
+            w_prac = await referee.join(guest, "hd_jump", mode="practice")
+            res = await hassault_console.socket_console(
+                guest, {"reqId": 1, "command": "player.teleport(183, 91, 6)"}
+            )
+            assert res["ok"] is True, res
+            room = referee.server.rooms[w_prac["room"]]
+            p = room.players[w_prac["playerId"]]
+            assert abs(p.state.x - 183.0) < 2.0 and abs(p.state.y - 91.0) < 2.0
+            await referee.leave(guest)
+
+            # In DM mode, player.teleport is strictly refused.
+            guest2 = seat("guest-2")
+            guest2.is_guest = True
+            await referee.join(guest2, "hd_jump", mode="dm")
+            refused = await hassault_console.socket_console(
+                guest2, {"reqId": 2, "command": "player.teleport(183, 91, 6)"}
+            )
+            assert refused["ok"] is False
+            await referee.leave(guest2)
+        finally:
+            hassault_console.referee = orig_ref
+
+    asyncio.run(go())

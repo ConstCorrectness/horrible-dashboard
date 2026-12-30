@@ -945,23 +945,32 @@ contact shadow discs under operators and bobbing pickups.
 ### Jump Course (`hd_jump`) & Movement Practice HUD
 
 `hd_jump` (`tools/blender/generate_jump.py`, `backend/modules/hassault/maps/hd_jump.{glb,json}`)
-is a sunlit eight-stage sky-courtyard movement training map (`modes: ["practice", "dm", "tdm"]`)
-with a shallow water catch basin (`waterlevel: 2.0`), 13 spawns, 4 health packs,
-3 ladders, baked collision (`194` brushes), and baked `COLOR_1` indirect bounce.
+is a sunlit eight-stage sky-courtyard movement training map (`modes: ["practice", "dm", "tdm"]`,
+defaulting to instant offline `train` mode on `apps/assault-web` / `horrible-games.fly.dev`
+with zero room-slot usage and Shotgun pre-equipped) with a shallow water catch basin
+(`waterlevel: 2.0`), 14 balanced spawns (7/7), 4 health packs, 3 ladders, baked collision
+(`211` brushes including real `5c` crouch-only ceilings), and baked `COLOR_1` indirect bounce.
+Hub floor guide strips, a color legend plinth, portal stage pips (1–8), vertical cube-height
+tick bars, takeoff lip stripes, bhop cadence markers, and landing bullseyes teach each jump in-world.
 Platforms are color-coded by the **strict movement technique** required to reach them
 (pinned against the real baked collision grid by `test_hd_jump_skill_gates_are_strict`):
 
-- **Lime (Fundamentals & Ladders):** Step-ups (`+2`/`+3`/`+4c`), gap rulers (`6`/`8`/`10c`), twin ladders, and drop-catch ledges.
-- **Orange (Crouch-Jump Exclusive):** Exact `+5c` ledges (`S2_CJ_1..3` and `Spire_L3..4`) that fail standing jumps (`+4c` cap) and require `CROUCH_KNEE_TUCK`, plus low duck beams.
-- **Cyan (Air-Strafe & Bunnyhop Exclusive):** `12c`/`14c` longjumps, a 4c-thick corner wall wrap (`S3_Strafe_Land`) that blocks straight jumps, a 42c bhop runway into three `15c` gaps at `dz=+1c`, and the `16c` flat `S4_Bhop_Trophy` deck (all strictly past the single knife crouch-jump cap).
-- **Magenta (Jump-Shoot / Recoil-Launch Exclusive):** Vertical recoil tower (`+7c`, `+9c`, `+10c`) and a `22c` flat horizontal mega-gap (`S6_Horiz_Land`, strictly past the `16c` bhop cap) cleared by mid-air shotgun/sniper kickback.
+- **Lime (Fundamentals & Ladders):** `+1c` auto step-up (`STEP_HEIGHT`), `+2/+3/+4c` standing jumps (beside an orange `+5c` standing-cap marker), gap rulers (`6`/`8`/`10`/`12c`), twin ladders, mid-ladder jump-launch ledge, stepped drop-catches, and a marked deep-water safe-fall plunge (`0` fall damage).
+- **Orange (Crouch-Jump & Real Duck):** Exact `+5c` ledges (`S2_CJ_1..3` and `Spire_L3..4`) requiring `CROUCH_KNEE_TUCK`, plus real colliding `5c` duck beams and a crouch-jump vent (`_CrouchCeiling`, preserved by `bake_collision.py`'s opt-in `CROUCH_OPENING = 5` and traversed by `maplint._reachable` while blocking `STANDING_HEIGHT = 5.2`).
+- **Cyan (Knife Boost, Air-Strafe & Bunnyhop):** `12c` warmup, `15c` knife-boost longjump (fails normal rifle crouch-jump), a `4c`-thick `90°` corner wall wrap, a `180°` curved U-wrap wall, a `42c` cadence-striped bhop runway into three `15c` gaps at `dz=+1c`, and the `16c` flat `S4_Bhop_Trophy` deck.
+- **Magenta (Jump-Shoot / Recoil-Launch Lab):** Vertical recoil tiers (`+7c` Scout, `+9c` Sniper where Scout fails, `+10c` Shotgun uncrouched) and a `22c` flat horizontal mega-gap (`S6_Horiz_Land`, strictly past the `16c` bhop cap) cleared by mid-air shotgun/sniper kickback.
 - **Gold (Master Combo & Spire Crown):** `Spire_Core` (`+8c` shoot-jump summit above `Spire_L4`) and `S8_Combo_Vault` (`26c` flat gap from `S4_Bhop_Trophy`, requiring a **chained bhop + diagonal shotgun shoot-jump**).
 
-The `hud.speedometer` client CVar (auto-enabled on `hd_jump`) displays a compact
-bottom-center telemetry strip with horizontal speed, the `CHAIN` bhop boost
-window indicator, and last jump distance in cubes. Console commands `cp` /
-`checkpoint` and `tp` / `gocheck` (also `F4` / `F5` on native) save and restore
-practice checkpoints with zeroed velocity.
+Authoritative `jumpStages` metadata in `hd_jump.json` drives both clients' **Jump Coach HUD**
+(active stage pill, exact height/gap spec, 1-line technique hint, recommended weapon, `X / 8 CLEARED`,
+and completion toast). The `hud.speedometer` client CVar (auto-enabled on `hd_jump`, refreshed at
+20 Hz on the web) displays horizontal speed, a live `250 ms` `CHAIN` bhop timing bar, last jump
+distance, apex `+ΔZ`, active technique pill, and a compact `W A S D · JMP · CTL` input visualizer.
+Checkpoints save/load with `[` / `]` (plus `F4` / `F5` on native, and `cp` / `tp` console commands)
+and `stage <1..8|hub>` warps directly to any stage; in hosted Practice rooms (including guest
+players on `horrible-games.fly.dev`), `backend/games_server/hassault_console.py` permits
+self-only `player.teleport` strictly when `room.settings.practice` is true so checkpoints never
+rubber-band (refused with `403` in DM, TDM, Defuse, Retake, and Duel).
 
 Client CVars `draw.ceiling` and `draw.skybox` (default `false`) render a
 wireframe grid at each column's vertical ceiling and skybox clip height
@@ -971,8 +980,9 @@ shoot-jump, or throw past.
 
 Every `hd_jump` platform extends solidly to the basin floor (`BASIN_Z = -4`)
 with exact integer coordinates, and `bake_collision.py` flood-fills open-sky
-raised islands so all 38 course surfaces are standable in baked heightfield
-collision (`test_hd_jump_every_platform_is_standable`).
+raised islands while preserving opt-in `CrouchCeiling` `5c` duck openings so all
+course surfaces and crouch tunnels match the baked heightfield collision
+(`test_hd_jump_every_platform_is_standable`).
 
 Existing maps `hd_mirage` (+10 interior lights) and `hd_junkflea` (+6 lights)
 received enriched lighting and re-baked `COLOR_1` indirect bounce, and five

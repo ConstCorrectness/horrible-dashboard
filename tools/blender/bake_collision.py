@@ -75,6 +75,9 @@ SAMPLES = 4  # per cell edge
 # A standing body is 5.2 tall (`physics.STANDING_HEIGHT`); an opening must hold
 # it after the floor rounds up and the ceiling rounds down.
 MIN_OPENING = 6
+# Opt-in crouch-only headroom (`physics.CROUCH_HEIGHT` = 4.075) preserved ONLY
+# when the overhead solid is tagged with `CrouchCeiling` in its mesh name.
+CROUCH_OPENING = 5
 # Thickness given to a one-sided plane (a floor or roof with no other face).
 OPEN_SURFACE = 0.5
 # A crouch-jump lands on a ledge this high (`maplint.JUMP_CLIMB`, measured).
@@ -450,6 +453,21 @@ def _sliver_floor(cell, bottom: float, floors, majority, below: float) -> float:
     return bottom
 
 
+def _has_crouch_ceiling(index, cx: int, cy: int, top: float) -> bool:
+    """Whether a `CrouchCeiling`-tagged part forms the ceiling near `top`."""
+    if top == math.inf:
+        return False
+    for part in index.get((cx // TILE, cy // TILE), ()):
+        if "CrouchCeiling" not in part[4]:
+            continue
+        lo, hi = part[2], part[3]
+        if hi[0] <= cx or lo[0] >= cx + 1 or hi[1] <= cy or lo[1] >= cy + 1:
+            continue
+        if abs(lo[2] - top) <= 0.6:
+            return True
+    return False
+
+
 def bake(name: str, from_shipped: bool = False) -> list[dict]:
     index, zlo, zhi = load_colliders(name, from_shipped)
     sky = min(127, math.ceil(zhi) + 8)
@@ -473,6 +491,7 @@ def bake(name: str, from_shipped: bool = False) -> list[dict]:
         return not any(b - 0.25 <= height <= t for b, t, _ in spans)
 
     openings: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    crouch_openings: set[tuple[tuple[int, int], int]] = set()
     for cell, spans in sampled.items():
         out = []
         # The top of the last opening below this one a body could be in; the
@@ -482,27 +501,33 @@ def bake(name: str, from_shipped: bool = False) -> list[dict]:
             if bottom == -math.inf:
                 below = top
                 continue  # nothing underfoot
+            is_crouch_ceil = _has_crouch_ceiling(index, cell[0], cell[1], top)
+            min_h = CROUCH_OPENING if is_crouch_ceil else MIN_OPENING
             # Only a real opening is trimmed: a float-noise sliver of "open"
             # between two touching slabs, dropped, became a ten-cube opening
             # that closed Nuke's vent.
             stand = (
                 bottom
-                if top - bottom < MIN_OPENING
+                if top - bottom < min_h
                 else _sliver_floor(cell, bottom, floors, majority, below)
             )
-            if top - bottom >= MIN_OPENING:
+            if top - bottom >= min_h:
                 below = top
             floor = math.floor(stand + 0.5)
             # The trees are float32: a roof modelled at exactly 12 comes back as
             # 11.99999 or 12.00001 by triangle, and rounding down must not turn
             # that noise into a whole cube.
             ceil = sky if top == math.inf else min(sky, math.floor(top + EPS))
-            if ceil - floor >= MIN_OPENING and -128 <= floor <= 127:
+            if ceil - floor >= min_h and -128 <= floor <= 127:
+                if is_crouch_ceil and ceil - floor < MIN_OPENING:
+                    crouch_openings.add((cell, len(out)))
                 out.append((floor, ceil))
         if out:
             openings[cell] = out
     source = read_source(name)
-    return merge(choose(openings, spawns_of(source), ladders_of(source), sky))
+    return merge(
+        choose(openings, spawns_of(source), ladders_of(source), sky, crouch_openings)
+    )
 
 
 def read_source(name: str) -> dict:
@@ -526,7 +551,7 @@ def ladders_of(source: dict) -> list[tuple[int, int, float]]:
     ]
 
 
-def choose(openings, spawns, ladders, sky):
+def choose(openings, spawns, ladders, sky, crouch_openings=None):
     """Pick one opening per column: the one players can actually get to.
 
     Every opening of every column is a node. From the spawns, a body moves to a
@@ -538,6 +563,7 @@ def choose(openings, spawns, ladders, sky):
     to the sky, i.e. a crate or wall top you can shoot and throw over. Anything
     else (the space under a floor slab, the dunes outside the perimeter) closes.
     """
+    crouch_openings = crouch_openings or set()
     seen = set()
     queue = []
     for x, y, z in spawns:
@@ -569,7 +595,12 @@ def choose(openings, spawns, ladders, sky):
         nexts = list(ladder_links.get(node, []))
         for n in ((cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)):
             for j, (nf, nc) in enumerate(openings.get(n, [])):
-                if nf - f <= JUMP_CLIMB and min(c, nc) - max(f, nf) >= MIN_OPENING:
+                req = (
+                    CROUCH_OPENING
+                    if (node in crouch_openings or (n, j) in crouch_openings)
+                    else MIN_OPENING
+                )
+                if nf - f <= JUMP_CLIMB and min(c, nc) - max(f, nf) >= req:
                     nexts.append((n, j))
         for nxt in nexts:
             if nxt not in seen:

@@ -258,10 +258,12 @@ MAP_BRIEFS: dict[str, MapBrief] = {
         site="Ascent Annex, Relay Training Complex",
         tagline="Every gap here is calibrated to your momentum.",
         brief=(
-            "A sunlit sky-courtyard built with color-coded, physics-gated stages: "
-            "lime fundamentals, orange crouch-jump ledges, cyan corner air-strafe "
-            "and bhop-only gaps, magenta vertical and horizontal shoot-jump launches, "
-            "and a gold Spire crown and bhop+shotgun Master Combo Vault."
+            "A sunlit eight-stage sky-courtyard training map with color-coded, "
+            "physics-gated stages: lime fundamentals (+1c step-up, +4c cap, gaps) "
+            "and ladders/safe-fall, orange +5c crouch-jumps and real 5c duck tunnels, "
+            "cyan 15c knife-boost LJ, 90°/180° air-strafes and bhop-only runway, "
+            "magenta Scout/Sniper/Shotgun recoil tiers and 22c diagonal launch, "
+            "and the gold Spire crown and 26c bhop+shotgun Master Combo Vault."
         ),
     ),
 }

@@ -27,7 +27,9 @@ export type RoomCvarHandler = (
  * completes and shows in `help`, but nothing about it reaches the server.
  */
 export type BenchHandler = (map: string | undefined) => Promise<ConsoleExecResult>;
-export type CheckpointHandler = (action: 'save' | 'load') => ConsoleExecResult;
+export type CheckpointHandler = (
+  action: 'save' | 'load' | { warp: string },
+) => ConsoleExecResult;
 
 const HISTORY_STORAGE_KEY = 'hassault.console.history';
 const BINDS_STORAGE_KEY = 'hassault.console.binds';
@@ -238,6 +240,18 @@ export class ConsoleExecutor {
         };
       }
       return this.checkpointHandler('load');
+    }
+    if (lowerHead === 'stage' || lowerHead === 'warp') {
+      if (!this.checkpointHandler) {
+        return {
+          ok: false,
+          command: line,
+          output: [],
+          error: 'No active match for stage warps.',
+          affected_cvars: {},
+        };
+      }
+      return this.checkpointHandler({ warp: tokens.slice(1).join(' ') });
     }
     const cmd = tokens[0].toLowerCase();
 

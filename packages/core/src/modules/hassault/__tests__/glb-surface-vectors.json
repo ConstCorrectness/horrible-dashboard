@@ -858,6 +858,10 @@
       "kind": "painted_metal"
     },
     {
+      "name": "Mat_Jump_Stripe_White",
+      "kind": "none"
+    },
+    {
       "name": "Mat_Jump_Summit_Glow",
       "kind": "none"
     },

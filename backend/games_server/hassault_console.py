@@ -45,7 +45,7 @@ from pydantic import BaseModel
 
 from backend.games_server import auth, store
 from backend.games_server.hassault_rooms import referee
-from backend.modules.hassault import bots
+from backend.modules.hassault import bots, physics
 from backend.modules.hassault.match import MAX_PLAYERS, RoomSettings
 
 router = APIRouter(prefix="/api/hassault", tags=["hassault-console"])
@@ -364,7 +364,10 @@ async def _help(account_id: str, room: Any, call: Parsed, line: str) -> dict:
     who = "an admin" if role == "admin" else f"this room's {role}"
     out = [f"=== game server console — you are {who} ==="]
     for name, (needed, _, usage, about) in COMMANDS.items():
-        if _at_least(role, needed):
+        if needed == "practice_self":
+            if getattr(room.settings, "practice", False):
+                out.append(f"  {usage:40} {about}")
+        elif _at_least(role, needed):
             out.append(f"  {usage:40} {about}")
     if _at_least(role, "creator"):
         for name, (lo, hi) in GAMEPLAY_CVARS.items():
@@ -375,6 +378,47 @@ async def _help(account_id: str, room: Any, call: Parsed, line: str) -> dict:
 #: Command → (the least role that may run it, its handler, how to call it, what
 #: it does). Served as the console's definitions, so autocomplete offers exactly
 #: what this table accepts.
+async def _teleport(account_id: str, room: Any, call: Parsed, line: str) -> dict:
+    """Self-teleport in Practice mode rooms only (safe for guests on Fly)."""
+    if not getattr(room.settings, "practice", False):
+        raise HTTPException(
+            status_code=403, detail="player.teleport is only available in practice mode"
+        )
+    mine = [p for p in room.humans if getattr(p.conn, "account_id", None) == account_id]
+    if not mine:
+        raise HTTPException(
+            status_code=409, detail="join the room to teleport yourself"
+        )
+    raw_x = _arg(call, 0, "x")
+    raw_y = _arg(call, 1, "y")
+    if raw_x is None or raw_y is None:
+        raise HTTPException(
+            status_code=400, detail="player.teleport requires x and y coordinates"
+        )
+    try:
+        tx, ty = float(raw_x), float(raw_y)
+    except (TypeError, ValueError):
+        raise HTTPException(
+            status_code=400, detail="player.teleport coordinates must be numbers"
+        ) from None
+    player = mine[0]
+    x, y, z = physics.place_body(room.world, tx, ty)
+    player.state.x = x
+    player.state.y = y
+    player.state.z = z
+    player.state.vel_x = 0.0
+    player.state.vel_y = 0.0
+    player.state.vel_z = 0.0
+    player.state.on_ground = True
+    player.queue.clear()
+    return _reply(
+        line,
+        [f"[player] Teleported to ({x:.1f}, {y:.1f}, {z:.1f})."],
+        {},
+        {"x": x, "y": y, "z": z},
+    )
+
+
 COMMANDS: dict[str, tuple[str, Handler, str, str]] = {
     "help": ("host", _help, "help", "What you may run in this room"),
     "server.bots.add": (
@@ -402,6 +446,12 @@ COMMANDS: dict[str, tuple[str, Handler, str, str]] = {
         "Bots stand still and hold fire",
     ),
     "player.god": ("creator", _god, "player.god <0|1>", "Your own god mode"),
+    "player.teleport": (
+        "practice_self",
+        _teleport,
+        "player.teleport(x, y, z)",
+        "Teleport yourself (Practice mode only)",
+    ),
     "server.kick": (
         "admin",
         _kick,
@@ -423,7 +473,13 @@ async def execute(account_id: str, room: Any, line: str) -> dict[str, Any]:
             status_code=400,
             detail=f"{call.name!r} is not available on the game server (try: {allowed})",
         )
-    if not _at_least(role_of(account_id, room), needed):
+    if needed == "practice_self":
+        if not getattr(room.settings, "practice", False):
+            raise HTTPException(
+                status_code=403,
+                detail="player.teleport is only available in practice mode",
+            )
+    elif not _at_least(role_of(account_id, room), needed):
         raise HTTPException(
             status_code=403, detail=f"{WHO_MAY[needed]} can use {call.name} here"
         )
@@ -490,7 +546,14 @@ async def socket_console(conn: Any, data: dict[str, Any]) -> dict[str, Any]:
         return reply
     room = entry[0]
     try:
-        authorise(conn.account_id, room)
+        parsed = _parse(command)
+        is_practice_tp = (
+            parsed.name == "player.teleport"
+            and getattr(room.settings, "practice", False)
+            and room.mode.id not in RANKED_MODES
+        )
+        if not is_practice_tp:
+            authorise(conn.account_id, room)
         res = await execute(conn.account_id, room, command)
     except HTTPException as exc:
         reply["error"] = str(exc.detail)
@@ -559,14 +622,18 @@ def console_definitions() -> dict[str, Any]:
         {
             "name": name,
             "namespace": name.split(".", 1)[0] if "." in name else "system",
-            "description": f"{about} ({WHO_MAY[needed]})",
+            "description": (
+                f"{about} (practice rooms)"
+                if needed == "practice_self"
+                else f"{about} ({WHO_MAY[needed]})"
+            ),
             "signature": usage,
             "parameters": [],
             "flags": ["server"],
             "example": usage,
         }
         for name, (needed, _, usage, about) in COMMANDS.items()
-        if name not in ("player.god", "server.bots.freeze")
+        if name not in ("player.god", "server.bots.freeze", "player.teleport")
     ]
     cvars = [
         {

@@ -215,6 +215,15 @@ import {
   type TierSpec,
 } from './graphics';
 import { GrenadeController } from './utility';
+import {
+  HD_JUMP_STAGES,
+  JUMP_STAGE_PALETTE,
+  activeTechniqueTag,
+  checkStageGoal,
+  findStageWarp,
+  stageAt,
+  type JumpStage,
+} from './jump-course';
 import { TrainingRange, type DrillStatus } from './training';
 import { setWeaponTable, visualId, weaponIdAt } from './weapon-visuals';
 import {
@@ -1265,6 +1274,21 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     yaw: number;
     pitch: number;
   } | null>(null);
+  const completedStagesRef = useRef<Set<string>>(new Set());
+  const stageToastRef = useRef<{ stage: JumpStage; ttl: number } | null>(null);
+  const [jumpHud, setJumpHud] = useState<{
+    speed: number;
+    chainWindow: number;
+    lastJumpDist: number | null;
+    lastJumpGain: number;
+    technique: string | null;
+    hasCheckpoint: boolean;
+    keys: { w: boolean; a: boolean; s: boolean; d: boolean; jmp: boolean; ctl: boolean };
+    isJumpMap: boolean;
+    stage: JumpStage | null;
+    clearedCount: number;
+    toastStage: JumpStage | null;
+  } | null>(null);
   /** Crouch is its own ref rather than an entry in `keysRef`, because in toggle
    * mode it outlives the keypress that set it. */
   const crouchRef = useRef(false);
@@ -1311,6 +1335,25 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
     };
     const w = window as unknown as { __hassaultBench?: typeof run };
     w.__hassaultBench = run;
+    const applyTeleport = (x: number, y: number, z: number, yaw?: number, pitch?: number) => {
+      const p = playerRef.current;
+      p.x = x;
+      p.y = y;
+      p.z = z;
+      p.velX = 0;
+      p.velY = 0;
+      p.velZ = 0;
+      if (yaw !== undefined) p.yaw = yaw;
+      if (pitch !== undefined) p.pitch = pitch;
+      if (
+        sessionRef.current?.state.status === 'joined' &&
+        sessionRef.current?.state.roomSettings?.practice
+      ) {
+        sessionRef.current.sendConsole(
+          `player.teleport(${x.toFixed(2)}, ${y.toFixed(2)}, ${z.toFixed(2)})`,
+        );
+      }
+    };
     const unhookCp = consoleExecutor.setCheckpointHandler((action) => {
       const p = playerRef.current;
       const canTp =
@@ -1329,9 +1372,37 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       if (!canTp) {
         return {
           ok: false,
-          command: 'tp',
+          command: typeof action === 'string' ? 'tp' : 'stage',
           output: [],
-          error: 'tp requires offline or practice mode',
+          error: 'requires offline or practice mode',
+          affected_cvars: {},
+        };
+      }
+      if (typeof action === 'object' && 'warp' in action) {
+        if (mapNameRef.current !== 'hd_jump') {
+          return {
+            ok: false,
+            command: `stage ${action.warp}`,
+            output: [],
+            error: 'stage warps are only available on hd_jump',
+            affected_cvars: {},
+          };
+        }
+        const target = findStageWarp(action.warp);
+        if (!target) {
+          return {
+            ok: false,
+            command: `stage ${action.warp}`,
+            output: [],
+            error: `unknown stage '${action.warp}' (try: hub, 1..8)`,
+            affected_cvars: {},
+          };
+        }
+        applyTeleport(target.x, target.y, target.z, (target.yaw * Math.PI) / 180, 0);
+        return {
+          ok: true,
+          command: `stage ${action.warp}`,
+          output: [`warped to ${target.label}`],
           affected_cvars: {},
         };
       }
@@ -1341,18 +1412,11 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
           ok: false,
           command: 'tp',
           output: [],
-          error: 'no checkpoint saved (type cp first)',
+          error: 'no checkpoint saved (press [ or type cp)',
           affected_cvars: {},
         };
       }
-      p.x = cp.x;
-      p.y = cp.y;
-      p.z = cp.z;
-      p.velX = 0;
-      p.velY = 0;
-      p.velZ = 0;
-      p.yaw = cp.yaw;
-      p.pitch = cp.pitch;
+      applyTeleport(cp.x, cp.y, cp.z, cp.yaw, cp.pitch);
       return {
         ok: true,
         command: 'tp',
@@ -2686,6 +2750,7 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
       let fpsAccum = 0;
       let fpsFrames = 0;
       let hudAccum = 0;
+      let speedAccum = 0;
       let pendingPredictedDecals = 0;
       let jumpTakeoffZ = 0;
       let jumpTakeoffXY: [number, number] | null = null;
@@ -4182,6 +4247,80 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         fpsAccum += dt;
         fpsFrames += 1;
         hudAccum += dt;
+        speedAccum += dt;
+        const isJumpMap = info?.name === 'hd_jump';
+        const showSpeedNow = isJumpMap || consoleRegistry.getBool('hud.speedometer');
+        if (isJumpMap) {
+          const cleared = checkStageGoal(
+            player.x,
+            player.y,
+            player.z,
+            player.onGround,
+            completedStagesRef.current,
+          );
+          if (cleared) {
+            completedStagesRef.current.add(cleared.id);
+            stageToastRef.current = { stage: cleared, ttl: 2.8 };
+          }
+          if (stageToastRef.current) {
+            stageToastRef.current.ttl -= dt;
+            if (stageToastRef.current.ttl <= 0) stageToastRef.current = null;
+          }
+        }
+        if (speedAccum >= 0.05) {
+          speedAccum = 0;
+          if (!showSpeedNow) {
+            setJumpHud((prev) => (prev === null ? prev : null));
+          } else {
+            const spd = Math.round(Math.hypot(player.velX, player.velY) * 10) / 10;
+            const cw = player.onGround
+              ? Math.max(0, Math.round((0.25 - (player.t - player.landedAt)) * 100) / 100)
+              : 0;
+            const holdingSlot = online
+              ? session?.state.you?.weapon
+              : rangeRef.current?.selfState().weapon;
+            const holdingKnife =
+              holdingSlot != null && weapons[holdingSlot]?.id === 'knife';
+            const tech = activeTechniqueTag({
+              speed: spd,
+              onGround: player.onGround,
+              crouch: player.crouch,
+              chainWindow: cw,
+              holdingKnife,
+              inWater: world ? player.z < world.waterlevel : false,
+              onLadder:
+                world && world.ladders
+                  ? world.ladders.some(
+                      (l) =>
+                        player.z >= l.base - 1 &&
+                        player.z <= l.top &&
+                        Math.hypot(l.x - player.x, l.y - player.y) <= 2.0,
+                    )
+                  : false,
+            });
+            const kset = keysRef.current;
+            setJumpHud({
+              speed: spd,
+              chainWindow: cw,
+              lastJumpDist,
+              lastJumpGain: Math.round(airPeakGain * 10) / 10,
+              technique: tech,
+              hasCheckpoint: Boolean(checkpointRef.current),
+              keys: {
+                w: kset.has('forward'),
+                a: kset.has('left'),
+                s: kset.has('back'),
+                d: kset.has('right'),
+                jmp: kset.has('jump'),
+                ctl: crouchRef.current || player.crouch > 0.2,
+              },
+              isJumpMap,
+              stage: isJumpMap ? stageAt(player.x, player.y, player.z) : null,
+              clearedCount: completedStagesRef.current.size,
+              toastStage: stageToastRef.current?.stage ?? null,
+            });
+          }
+        }
         if (hudAccum >= 0.25) {
           const nextFps = Math.round(fpsFrames / Math.max(fpsAccum, 1e-6));
           const nextX = Math.round(player.x * 10) / 10;
@@ -4906,6 +5045,39 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         }
         return;
       }
+      // Quick practice checkpoints ([ save / ] load) on offline, Practice, or hd_jump
+      if (
+        !e.repeat &&
+        (e.code === 'BracketLeft' || e.code === 'BracketRight') &&
+        (sessionRef.current?.state.status !== 'joined' ||
+          Boolean(sessionRef.current?.state.roomSettings?.practice) ||
+          mapNameRef.current === 'hd_jump')
+      ) {
+        e.preventDefault();
+        const p = playerRef.current;
+        if (e.code === 'BracketLeft') {
+          checkpointRef.current = { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch };
+        } else if (checkpointRef.current) {
+          const cp = checkpointRef.current;
+          p.x = cp.x;
+          p.y = cp.y;
+          p.z = cp.z;
+          p.velX = 0;
+          p.velY = 0;
+          p.velZ = 0;
+          p.yaw = cp.yaw;
+          p.pitch = cp.pitch;
+          if (
+            sessionRef.current?.state.status === 'joined' &&
+            sessionRef.current?.state.roomSettings?.practice
+          ) {
+            sessionRef.current.sendConsole(
+              `player.teleport(${cp.x.toFixed(2)}, ${cp.y.toFixed(2)}, ${cp.z.toFixed(2)})`,
+            );
+          }
+        }
+        return;
+      }
       const action = codesRef.current.get(e.code);
       // Only swallow keys the game is actually bound to, so the command palette
       // and every other shortcut keep working when the pointer isn't locked — and
@@ -5242,14 +5414,27 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
         range.setWeapons(weapons, Math.min(2, weapons.length - 1));
         // The range has no sides: the gun picked on its Range tab, any gun at
         // all, or else the T pick, validated as T.
+        // Default hd_jump training to shotgun + knife so Stage 06/08 shoot-jumps
+        // work immediately; mouse wheel still cycles every served weapon.
         const gun = rangeGunRef.current;
-        range.setLoadout(
-          gun ? loadoutSlots(weapons, gun) : loadoutSlots(weapons, loadoutChoice?.t, 't'),
-        );
-        // Placed relative to where we are about to stand, so the nearest dummies
-        // are the ones in front of you rather than the ones the map happens to
-        // list first.
-        if (world) range.place(world, playerRef.current.x, playerRef.current.y);
+        if (gun) {
+          range.setLoadout(loadoutSlots(weapons, gun));
+        } else if (mapNameRef.current === 'hd_jump') {
+          const sgIdx = weapons.findIndex((w) => w.id === 'shotgun');
+          const pIdx = weapons.findIndex((w) => w.id === 'pistol');
+          const kIdx = weapons.findIndex((w) => w.id === 'knife');
+          range.setLoadout({
+            primary: sgIdx >= 0 ? sgIdx : 0,
+            secondary: pIdx >= 0 ? pIdx : 0,
+            melee: kIdx >= 0 ? kIdx : 0,
+          });
+        } else {
+          range.setLoadout(loadoutSlots(weapons, loadoutChoice?.t, 't'));
+        }
+        // Skip aim-range dummies on hd_jump so the jump course stays clear.
+        if (world && mapNameRef.current !== 'hd_jump') {
+          range.place(world, playerRef.current.x, playerRef.current.y);
+        }
         // The map's own items, exactly where a match would put them: the server
         // resolved these heights, so the range never has to.
         if (itemTable && info) {
@@ -6578,77 +6763,315 @@ export function HorribleAssaultPanel(props: HorribleAssaultPanelProps = {}) {
                   buyKeyLabel={keyLabel(controls.buy[0] ?? 'B')}
                   jumpPeak={hud.jumpPeak ?? null}
                 />
-                {hud.showSpeedometer && (
-                  <div
-                    style={{
-                      position: 'absolute',
-                      bottom: 58,
-                      left: '50%',
-                      transform: 'translateX(-50%)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 10,
-                      padding: '4px 10px',
-                      background: 'rgba(22, 24, 29, 0.84)',
-                      border: '1px solid #262934',
-                      borderRadius: 6,
-                      fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
-                      fontSize: 11,
-                      fontVariantNumeric: 'tabular-nums',
-                      color: '#e2e8f0',
-                      pointerEvents: 'none',
-                      zIndex: 24,
-                      boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
-                    }}
-                  >
-                    <span
+                {jumpHud && (
+                  <>
+                    {/* Zone-aware Jump Coach card (hd_jump only) */}
+                    {jumpHud.isJumpMap && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 66,
+                          right: 16,
+                          width: 268,
+                          padding: '10px 12px',
+                          background: 'rgba(22, 24, 29, 0.86)',
+                          border: `1px solid ${
+                            jumpHud.stage
+                              ? JUMP_STAGE_PALETTE[jumpHud.stage.color].border
+                              : '#262934'
+                          }`,
+                          borderRadius: 8,
+                          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
+                          fontFamily: "'Inter', 'Geist', sans-serif",
+                          color: '#e2e8f0',
+                          pointerEvents: 'none',
+                          zIndex: 24,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            marginBottom: 6,
+                          }}
+                        >
+                          {jumpHud.stage ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: JUMP_STAGE_PALETTE[jumpHud.stage.color].bg,
+                                color: JUMP_STAGE_PALETTE[jumpHud.stage.color].hex,
+                                fontSize: 10,
+                                fontWeight: 700,
+                                fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                              }}
+                            >
+                              <span
+                                style={{
+                                  width: 6,
+                                  height: 6,
+                                  borderRadius: 999,
+                                  background: JUMP_STAGE_PALETTE[jumpHud.stage.color].hex,
+                                }}
+                              />
+                              STAGE {jumpHud.stage.number}
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: 'rgba(148, 163, 184, 0.14)',
+                                color: '#cbd5e1',
+                                fontSize: 10,
+                                fontWeight: 700,
+                                fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                              }}
+                            >
+                              HUB COURTYARD
+                            </span>
+                          )}
+                          <span
+                            style={{
+                              fontSize: 10,
+                              color: '#94a3b8',
+                              fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                            }}
+                          >
+                            {jumpHud.clearedCount} / {HD_JUMP_STAGES.length} CLEARED
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: '#f8fafc' }}>
+                          {jumpHud.stage ? jumpHud.stage.name : 'Choose a Color-Coded Lane'}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 10,
+                            color: jumpHud.stage
+                              ? JUMP_STAGE_PALETTE[jumpHud.stage.color].hex
+                              : '#94a3b8',
+                            fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                            marginTop: 2,
+                          }}
+                        >
+                          {jumpHud.stage
+                            ? jumpHud.stage.technique
+                            : 'Lime · Orange · Cyan · Magenta · Gold'}
+                        </div>
+                        <div style={{ fontSize: 11, color: '#cbd5e1', marginTop: 6, lineHeight: 1.35 }}>
+                          {jumpHud.stage
+                            ? jumpHud.stage.hint
+                            : 'Follow the colored floor strips or type stage 1..8 in console (~).'}
+                        </div>
+                        {jumpHud.stage && (
+                          <div
+                            style={{
+                              marginTop: 6,
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6,
+                              fontSize: 10,
+                              color: '#94a3b8',
+                              fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                            }}
+                          >
+                            <span>BEST:</span>
+                            <span style={{ color: '#f8fafc' }}>
+                              {jumpHud.stage.recommendedWeapon}
+                            </span>
+                          </div>
+                        )}
+                        <div
+                          style={{
+                            marginTop: 8,
+                            paddingTop: 6,
+                            borderTop: '1px solid #262934',
+                            fontSize: 10,
+                            color: '#64748b',
+                            fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                          }}
+                        >
+                          <span>[ Save · ] Load</span>
+                          <span>stage 1-8</span>
+                        </div>
+                      </div>
+                    )}
+                    {/* Completion toast */}
+                    {jumpHud.toastStage && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: 86,
+                          left: '50%',
+                          transform: 'translateX(-50%)',
+                          padding: '6px 14px',
+                          borderRadius: 999,
+                          background: 'rgba(22, 24, 29, 0.92)',
+                          border: `1px solid ${JUMP_STAGE_PALETTE[jumpHud.toastStage.color].hex}`,
+                          color: JUMP_STAGE_PALETTE[jumpHud.toastStage.color].hex,
+                          fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          pointerEvents: 'none',
+                          zIndex: 25,
+                        }}
+                      >
+                        CLEARED STAGE {jumpHud.toastStage.number} · {jumpHud.toastStage.name.toUpperCase()}
+                      </div>
+                    )}
+                    {/* 20 Hz Speedometer + CHAIN bar + Input Visualizer */}
+                    <div
                       style={{
-                        color:
-                          (hud.chainWindow ?? 0) > 0
-                            ? '#22d3ee'
-                            : hud.speed > 18.5
-                              ? '#f59e0b'
-                              : '#f8fafc',
-                        fontWeight: 700,
+                        position: 'absolute',
+                        bottom: 58,
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 4,
+                        pointerEvents: 'none',
+                        zIndex: 24,
                       }}
                     >
-                      SPD {hud.speed.toFixed(1)}
-                    </span>
-                    {hud.lastJumpDist != null && (
-                      <span style={{ color: '#cbd5e1' }}>
-                        LJ {hud.lastJumpDist.toFixed(1)}c
-                      </span>
-                    )}
-                    {(hud.chainWindow ?? 0) > 0 && (
-                      <span
+                      {/* Compact WASD · JMP · CTL key visualizer */}
+                      <div
                         style={{
-                          padding: '1px 6px',
-                          borderRadius: 999,
-                          background: 'rgba(34, 211, 238, 0.16)',
-                          color: '#22d3ee',
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 3,
+                          fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                          fontSize: 9,
                           fontWeight: 700,
-                          fontSize: 10,
                         }}
                       >
-                        CHAIN
-                      </span>
-                    )}
-                    {hud.hasCheckpoint && (
-                      <span
+                        {(
+                          [
+                            ['W', jumpHud.keys.w],
+                            ['A', jumpHud.keys.a],
+                            ['S', jumpHud.keys.s],
+                            ['D', jumpHud.keys.d],
+                            ['JMP', jumpHud.keys.jmp],
+                            ['CTL', jumpHud.keys.ctl],
+                          ] as const
+                        ).map(([lbl, on]) => (
+                          <span
+                            key={lbl}
+                            style={{
+                              padding: lbl.length > 1 ? '1px 5px' : '1px 4px',
+                              borderRadius: 3,
+                              background: on
+                                ? 'rgba(34, 211, 238, 0.25)'
+                                : 'rgba(22, 24, 29, 0.65)',
+                              border: `1px solid ${on ? '#22d3ee' : '#262934'}`,
+                              color: on ? '#22d3ee' : '#64748b',
+                            }}
+                          >
+                            {lbl}
+                          </span>
+                        ))}
+                      </div>
+                      <div
                         style={{
-                          padding: '1px 6px',
-                          borderRadius: 999,
-                          background: 'rgba(34, 197, 94, 0.16)',
-                          color: '#4ade80',
-                          fontWeight: 700,
-                          fontSize: 10,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          padding: '4px 10px',
+                          background: 'rgba(22, 24, 29, 0.84)',
+                          border: '1px solid #262934',
+                          borderRadius: 6,
+                          fontFamily: "'Geist Mono', 'JetBrains Mono', monospace",
+                          fontSize: 11,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: '#e2e8f0',
+                          boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
                         }}
                       >
-                        CP
-                      </span>
-                    )}
-                    <span style={{ color: '#64748b', fontSize: 10 }}>cp / tp</span>
-                  </div>
+                        <span
+                          style={{
+                            color:
+                              jumpHud.chainWindow > 0
+                                ? '#22d3ee'
+                                : jumpHud.speed > 18.5
+                                  ? '#f59e0b'
+                                  : '#f8fafc',
+                            fontWeight: 700,
+                          }}
+                        >
+                          SPD {jumpHud.speed.toFixed(1)}
+                        </span>
+                        {jumpHud.lastJumpDist != null && (
+                          <span style={{ color: '#cbd5e1' }}>
+                            LJ {jumpHud.lastJumpDist.toFixed(1)}c
+                          </span>
+                        )}
+                        {jumpHud.lastJumpGain > 0.2 && (
+                          <span style={{ color: '#a78bfa' }}>
+                            +{jumpHud.lastJumpGain.toFixed(1)}z
+                          </span>
+                        )}
+                        {jumpHud.technique && (
+                          <span
+                            style={{
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              background:
+                                jumpHud.technique === 'RECOIL BOOST'
+                                  ? 'rgba(236, 72, 153, 0.18)'
+                                  : 'rgba(34, 211, 238, 0.16)',
+                              color:
+                                jumpHud.technique === 'RECOIL BOOST'
+                                  ? '#f472b6'
+                                  : '#22d3ee',
+                              fontWeight: 700,
+                              fontSize: 10,
+                            }}
+                          >
+                            {jumpHud.technique}
+                          </span>
+                        )}
+                        {jumpHud.hasCheckpoint && (
+                          <span
+                            style={{
+                              padding: '1px 6px',
+                              borderRadius: 999,
+                              background: 'rgba(34, 197, 94, 0.16)',
+                              color: '#4ade80',
+                              fontWeight: 700,
+                              fontSize: 10,
+                            }}
+                          >
+                            CP
+                          </span>
+                        )}
+                      </div>
+                      {/* Live 250ms CHAIN bhop timing bar */}
+                      <div
+                        style={{
+                          width: 140,
+                          height: 3,
+                          borderRadius: 999,
+                          background: 'rgba(38, 41, 52, 0.85)',
+                          overflow: 'hidden',
+                        }}
+                      >
+                        <div
+                          style={{
+                            width: `${Math.min(100, (jumpHud.chainWindow / 0.25) * 100)}%`,
+                            height: '100%',
+                            background: '#22d3ee',
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </>
                 )}
                 <WeaponDockHud
                   you={you ?? null}

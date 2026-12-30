@@ -82,9 +82,10 @@ export const MAPS: MapEntry[] = [
   {
     id: 'hd_jump',
     title: 'Jump Course',
-    blurb: 'Seven-stage movement gauntlet: crouch-jumps, air-strafes, bhops, ladders, and shoot-jumps.',
+    blurb: 'Eight-stage jump training map: step-ups, real 5c crouch beams, knife LJs, air-strafes, bhops, ladders, and shoot-jumps.',
     sites: false,
     modes: ['practice', 'dm', 'tdm'],
+    range: true,
   },
 ];
 

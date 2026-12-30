@@ -4105,6 +4105,8 @@ const HD_DUST2_GLB_BYTES: &[u8] =
 const HD_OFFICE_GLB_BYTES: &[u8] =
     include_bytes!("../../../backend/modules/hassault/maps/hd_office.glb");
 const HD_AIM_GLB_BYTES: &[u8] = include_bytes!("../../../backend/modules/hassault/maps/hd_aim.glb");
+const HD_JUMP_GLB_BYTES: &[u8] =
+    include_bytes!("../../../backend/modules/hassault/maps/hd_jump.glb");
 const HD_ASSAULT_GLB_BYTES: &[u8] =
     include_bytes!("../../../backend/modules/hassault/maps/hd_assault.glb");
 const HD_BANK_GLB_BYTES: &[u8] =
@@ -4564,7 +4566,32 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
 
     let triangles = render_positions.len() / 9;
 
-    let (spawns, items) = if info.name == "hd_aim" {
+    let (spawns, items) = if info.name == "hd_jump" {
+        (
+            vec![
+                SpawnPoint { x: 150.0, y: 128.0, z: 4.0, yaw: 180.0, team: 1 },
+                SpawnPoint { x: 33.0, y: 41.0, z: 4.0, yaw: 0.0, team: 1 },
+                SpawnPoint { x: 182.0, y: 32.0, z: 4.0, yaw: 0.0, team: 1 },
+                SpawnPoint { x: 183.0, y: 91.0, z: 6.0, yaw: 0.0, team: 1 },
+                SpawnPoint { x: 216.0, y: 203.0, z: 6.0, yaw: 180.0, team: 1 },
+                SpawnPoint { x: 57.0, y: 147.0, z: 14.0, yaw: 180.0, team: 1 },
+                SpawnPoint { x: 35.0, y: 82.0, z: 4.0, yaw: 0.0, team: 1 },
+                SpawnPoint { x: 112.0, y: 112.0, z: 4.0, yaw: 45.0, team: 0 },
+                SpawnPoint { x: 144.0, y: 112.0, z: 4.0, yaw: 135.0, team: 0 },
+                SpawnPoint { x: 112.0, y: 144.0, z: 4.0, yaw: 315.0, team: 0 },
+                SpawnPoint { x: 144.0, y: 144.0, z: 4.0, yaw: 225.0, team: 0 },
+                SpawnPoint { x: 128.0, y: 106.0, z: 4.0, yaw: 90.0, team: 0 },
+                SpawnPoint { x: 128.0, y: 150.0, z: 4.0, yaw: 270.0, team: 0 },
+                SpawnPoint { x: 106.0, y: 128.0, z: 4.0, yaw: 0.0, team: 0 },
+            ],
+            vec![
+                ItemRow { id: 1, kind: "health".into(), x: 114.0, y: 128.0, z: 4.0 },
+                ItemRow { id: 2, kind: "health".into(), x: 142.0, y: 135.0, z: 4.0 },
+                ItemRow { id: 3, kind: "health".into(), x: 26.0, y: 48.0, z: -4.0 },
+                ItemRow { id: 4, kind: "health".into(), x: 184.0, y: 38.0, z: 4.0 },
+            ],
+        )
+    } else if info.name == "hd_aim" {
         (
             vec![
                 SpawnPoint {
@@ -5896,7 +5923,14 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
         )
     };
 
-    let bounds = if info.name == "hd_aim" {
+    let bounds = if info.name == "hd_jump" {
+        WorldBounds {
+            min: [16.0, 16.0, -4.0],
+            max: [240.0, 240.0, 54.0],
+            center: [128.0, 128.0, 25.0],
+            extent: 224.0,
+        }
+    } else if info.name == "hd_aim" {
         WorldBounds {
             min: [4.0, 4.0, 0.0],
             max: [124.0, 98.0, 24.0],
@@ -5977,7 +6011,9 @@ pub fn load_world_3d_from_glb(bytes: &[u8], info: MapInfo) -> Result<World3D, St
         col_materials,
         spawns,
         items,
-        waterlevel: if info.name == "hd_facility" {
+        waterlevel: if info.name == "hd_jump" {
+            2.0
+        } else if info.name == "hd_facility" {
             -10.5
         } else if info.name == "hd_junkflea" {
             -15.0
@@ -6100,6 +6136,20 @@ pub fn load_assault_glb(info: MapInfo) -> Result<World3D, String> {
     load_world_3d_from_glb(HD_ASSAULT_GLB_BYTES, info)
 }
 
+pub fn load_jump_glb(info: MapInfo) -> Result<World3D, String> {
+    for path in [
+        "../../backend/modules/hassault/maps/hd_jump.glb",
+        "backend/modules/hassault/maps/hd_jump.glb",
+        "assets/maps/hd_jump.glb",
+        "apps/web/public/hd_jump.glb",
+    ] {
+        if let Ok(bytes) = std::fs::read(path) {
+            return load_world_3d_from_glb(&bytes, info);
+        }
+    }
+    load_world_3d_from_glb(HD_JUMP_GLB_BYTES, info)
+}
+
 pub fn load_aim_glb(info: MapInfo) -> Result<World3D, String> {
     for path in [
         "../../backend/modules/hassault/maps/hd_aim.glb",
@@ -6186,7 +6236,7 @@ pub fn is_modelled(info: &MapInfo) -> bool {
     info.format.as_deref() == Some("gltf")
         || matches!(
             info.name.as_str(),
-            "hd_facility" | "hd_junkflea" | "hd_bank" | "hd_assault" | "hd_aim"
+            "hd_facility" | "hd_junkflea" | "hd_bank" | "hd_assault" | "hd_aim" | "hd_jump"
         )
 }
 
@@ -6252,6 +6302,13 @@ pub fn create_world_3d(info: MapInfo) -> World3D {
             Err(err) => {
                 eprintln!("hassault: failed to load GLB for hd_assault ({err}), falling back to procedural");
                 scale_fallback(create_procedural_assault_3d(info))
+            }
+        },
+        "hd_jump" => match load_jump_glb(info.clone()) {
+            Ok(w) => w,
+            Err(err) => {
+                eprintln!("hassault: failed to load GLB for hd_jump ({err}), falling back to procedural");
+                scale_fallback(create_procedural_facility_3d(info))
             }
         },
         "hd_aim" => {
